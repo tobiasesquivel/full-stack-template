@@ -340,7 +340,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         var internalImplementation = Implementation(featureType, MapInternalEndpoints, state);
         var internalLine = "\"" + name + ".Map(" + Group(endpoint, feature, featureType, MapInternalEndpoints, "internalApi", state, out var internalChoice) + ");\" en " + MapInternalEndpoints
             + (internalImplementation is null ? " (declarando public void MapInternalEndpoints(RouteGroupBuilder internalApi) en " + feature + "Feature)" : internalChoice);
-        var lines = publicLine + ", o " + internalLine + " si la ruta es interna; sin esa línea la ruta no existe";
+        var lines = "la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, " + publicLine + "; si es interna, " + internalLine + "; sin esa línea la ruta no existe";
         var maps = endpoint.GetMembers("Map").OfType<IMethodSymbol>()
             .Where(map => map.IsStatic && map.Parameters.Length == 1 && TakesRouteGroupType(map))
             .ToList();

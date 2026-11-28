@@ -78,9 +78,9 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Theory]
-    [InlineData(IssueInvoiceRoute, "backend/Features/Invoices/IssueInvoice/IssueInvoiceEndpoint.cs", "'IssueInvoiceEndpoint' no está registrado en InvoicesFeature: agregá \"IssueInvoice.IssueInvoiceEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs, o \"IssueInvoice.IssueInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints si la ruta es interna")]
+    [InlineData(IssueInvoiceRoute, "backend/Features/Invoices/IssueInvoice/IssueInvoiceEndpoint.cs", "'IssueInvoiceEndpoint' no está registrado en InvoicesFeature: agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueInvoice.IssueInvoiceEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs; si es interna, \"IssueInvoice.IssueInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints")]
     [InlineData(GetInvoiceRoute, "backend/Features/Invoices/GetInvoice/GetInvoiceEndpoint.cs", "\"GetInvoice.GetInvoiceEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs")]
-    [InlineData(SyncInvoiceRoute, "backend/Features/Invoices/SyncInvoice/SyncInvoiceEndpoint.cs", "\"SyncInvoice.SyncInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints si la ruta es interna")]
+    [InlineData(SyncInvoiceRoute, "backend/Features/Invoices/SyncInvoice/SyncInvoiceEndpoint.cs", "\"SyncInvoice.SyncInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints")]
     public async Task ARouteWithoutItsMap_Fails_WithTheLineToAdd(string removed, string slicePath, string expected)
     {
         var diagnostics = await AnalyzeAsync(Feature(AllRegistrations.Where(line => line != removed)));
@@ -111,7 +111,7 @@ public sealed class SliceRegistrationAnalyzerTests
         var diagnostics = await AnalyzeAsync(Feature(AllRegistrations.Where(line => line != IssueReceiptRoute)));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Contains("'IssueReceiptEndpoint' no está registrado en InvoicesFeature: agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' no está registrado en InvoicesFeature: agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
         Assert.Equal("backend/Features/Invoices/IssueReceipt/IssueReceiptEndpoint.cs", diagnostic.Location.SourceTree!.FilePath);
     }
 
@@ -348,7 +348,7 @@ public sealed class SliceRegistrationAnalyzerTests
             internalExtra: "RouteGroupBuilder internalInvoices = internalApi;"));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(internalInvoices);\" en MapInternalEndpoints si la ruta es interna", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(internalInvoices);\" en MapInternalEndpoints", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -541,7 +541,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -575,7 +575,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) inaccesible desde InvoicesFeature: hacelo public o internal y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) inaccesible desde InvoicesFeature: hacelo public o internal y agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -624,7 +624,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) y InvoicesFeature no lo puede registrar: declaralo y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) y InvoicesFeature no lo puede registrar: declaralo y agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
