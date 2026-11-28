@@ -498,11 +498,11 @@ jobs:
         run: node --test .github/scripts/run-workflow.test.mjs
       - name: Crear Acme.Shop (nombre con punto) con dotnet new fst, en una carpeta fuera del repo
         run: .github/scripts/crear-proyecto-fst.sh "$RUNNER_TEMP/Acme.Shop" "${{ github.sha }}"
-      - name: No queda TemplateApp ni templateapp, ni en el contenido ni en los nombres de archivo
+      - name: No queda TemplateApp, templateapp ni FullStackTemplate, ni en el contenido ni en los nombres de archivo
         working-directory: ${{ runner.temp }}/Acme.Shop
         run: |
-          if git grep -I -n -i templateapp; then echo "::error::quedó TemplateApp o templateapp en el proyecto generado"; exit 1; fi
-          if git ls-files | grep -i templateapp; then echo "::error::quedó un archivo con TemplateApp en el nombre"; exit 1; fi
+          if git grep -I -n -i -e templateapp -e fullstacktemplate; then echo "::error::quedó un nombre del laboratorio en el proyecto generado"; exit 1; fi
+          if git ls-files | grep -i -e templateapp -e fullstacktemplate; then echo "::error::quedó un archivo con un nombre del laboratorio"; exit 1; fi
       - name: fst.json guarda el sha del template
         run: node -e "const f = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); if (f.origen !== process.argv[2]) { console.error('fst.json guarda ' + f.origen); process.exit(1); }" "$RUNNER_TEMP/Acme.Shop/fst.json" "${{ github.sha }}"
       - name: Una violación a propósito hace fallar a Dune (DUNE0034, una feature sin su clase Feature)

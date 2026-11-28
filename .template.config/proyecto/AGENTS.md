@@ -38,7 +38,7 @@ Auth y Users son el ejemplo vivo de cada patrón: comando, query, evento, contra
 
 ```sh
 dotnet run --project backend/Hosts/Monolith/TemplateApp.csproj -- codegen write
-git init
+git init -b main
 git add -A
 git commit -m "Proyecto creado con dotnet new fst"
 ```
