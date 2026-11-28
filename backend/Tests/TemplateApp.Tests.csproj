@@ -10,6 +10,12 @@
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
 
+  <!--#if (LABORATORIO) -->
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);LABORATORIO</DefineConstants>
+  </PropertyGroup>
+  <!--#endif -->
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.12" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />

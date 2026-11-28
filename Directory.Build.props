@@ -1,9 +1,3 @@
 <Project>
   <Import Project="dune/Dune.props" />
-  <!--#if (LABORATORIO) -->
-
-  <PropertyGroup>
-    <DefineConstants>$(DefineConstants);LABORATORIO</DefineConstants>
-  </PropertyGroup>
-  <!--#endif -->
 </Project>

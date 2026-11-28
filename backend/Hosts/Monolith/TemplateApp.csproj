@@ -14,6 +14,12 @@
     <BackendRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</BackendRoot>
   </PropertyGroup>
 
+  <!--#if (LABORATORIO) -->
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);LABORATORIO</DefineConstants>
+  </PropertyGroup>
+  <!--#endif -->
+
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="Internal/Generated/**/*.cs" />
