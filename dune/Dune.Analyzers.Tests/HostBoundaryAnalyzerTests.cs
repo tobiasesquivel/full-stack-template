@@ -275,11 +275,36 @@ public sealed class HostBoundaryAnalyzerTests
         Assert.Empty(diagnostics);
     }
 
+    [Fact]
+    public async Task AHostThatDeclaresAllFeatures_TakesEveryFeature_AndStillRejectsTests()
+    {
+        var declaration = ImmutableDictionary<string, string>.Empty.Add(HostBoundaryAnalyzer.AllFeaturesOption, "true");
+
+        var accepted = await AnalyzeInventedHostAsync(
+            declaration,
+            "Hosts/Billing",
+            "Hosts/Billing/Program.cs",
+            "Features/Invoices/IssueInvoice/IssueInvoiceCommand.cs",
+            "Features/Health/GetLiveness/GetLivenessEndpoint.cs");
+        var rejected = await AnalyzeInventedHostAsync(
+            declaration,
+            "Hosts/Billing",
+            "Hosts/Billing/Program.cs",
+            "Features/Invoices/IssueInvoice/IssueInvoiceTests.cs");
+
+        Assert.Empty(accepted);
+        var diagnostic = Assert.Single(rejected);
+        Assert.Contains("'backend/Features/Invoices/IssueInvoice/IssueInvoiceTests.cs'", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
     [Theory]
-    [InlineData(null, null, "no declara qué features despliega; su .csproj lleva <DuneHostFeatures>")]
-    [InlineData(" , ", null, "no declara qué features despliega")]
-    [InlineData("Invoices", "Tasks", "declara DuneHostFeatures y DuneHostExcludedFeatures")]
-    public async Task AHost_ThatDoesNotDeclareExactlyOneList_Fails(string? features, string? excluded, string expected)
+    [InlineData(null, null, null, "no declara qué features despliega; su .csproj lleva <DuneHostFeatures>")]
+    [InlineData(" , ", null, null, "no declara qué features despliega")]
+    [InlineData(null, null, "false", "no declara qué features despliega; su .csproj lleva <DuneHostFeatures>A,B</DuneHostFeatures> (solo esas), <DuneHostExcludedFeatures>A</DuneHostExcludedFeatures> (todas salvo esas) o <DuneHostAllFeatures>true</DuneHostAllFeatures> (todas)")]
+    [InlineData("Invoices", "Tasks", null, "declara más de una entre DuneHostFeatures, DuneHostExcludedFeatures y DuneHostAllFeatures")]
+    [InlineData(null, "Tasks", "true", "declara más de una entre DuneHostFeatures, DuneHostExcludedFeatures y DuneHostAllFeatures")]
+    [InlineData("Invoices", null, "true", "declara más de una entre DuneHostFeatures, DuneHostExcludedFeatures y DuneHostAllFeatures")]
+    public async Task AHost_ThatDoesNotDeclareExactlyOneList_Fails(string? features, string? excluded, string? all, string expected)
     {
         var declaration = ImmutableDictionary<string, string>.Empty;
         if (features is not null)
@@ -290,6 +315,11 @@ public sealed class HostBoundaryAnalyzerTests
         if (excluded is not null)
         {
             declaration = declaration.Add(HostBoundaryAnalyzer.ExcludedFeaturesOption, excluded);
+        }
+
+        if (all is not null)
+        {
+            declaration = declaration.Add(HostBoundaryAnalyzer.AllFeaturesOption, all);
         }
 
         var diagnostics = await AnalyzeInventedHostAsync(declaration, "Hosts/Billing", "Hosts/Billing/Program.cs");

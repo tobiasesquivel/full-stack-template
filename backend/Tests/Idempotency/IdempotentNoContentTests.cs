@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TemplateApp.Features.Users.DeleteUser;
 using TemplateApp.Tests.Support.Clients;
+using TemplateApp.Tests.Support.Closures;
 using TemplateApp.Tests.Support.Hosts;
 using TemplateApp.Tests.Support.Probes;
 using Xunit;
@@ -32,7 +33,7 @@ public sealed class IdempotentNoContentTests : IDisposable
             kestrel: true);
         _apis.Add(api);
         TestSession alice = await api.SignUpAsync("alice");
-        (_, Guid closure, _) = await DeleteUserTests.ScheduleClosureAsync(alice, "api/v1/users/me");
+        (_, Guid closure, _) = await AccountClosures.ScheduleClosureAsync(alice, "api/v1/users/me");
         Dictionary<string, string> key = new() { ["Idempotency-Key"] = Guid.NewGuid().ToString() };
         string route = $"api/v1/users/closures/{closure}/cancel";
 

@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+FECHA-DE-CREACION	template	El proyecto nace del template fst de full-stack-template, en el commit SHA-DEL-TEMPLATE	Las decisiones anteriores a este proyecto están en la historia del template: https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/docs/decisions.tsv	fst.json	aceptada

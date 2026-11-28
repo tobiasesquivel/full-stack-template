@@ -48,7 +48,11 @@ internal static class TestAccounts
             Assert.Equal(userName, user.GetProperty("userName").GetString());
             Assert.Equal("UTC", user.GetProperty("timezone").GetString());
             string[] permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).ToArray();
+#if (LABORATORIO)
             Assert.Equal(["Permissions.Projects.Create", "Permissions.Tasks.Create"], permissions);
+#else
+            Assert.Empty(permissions);
+#endif
         }
 
         AssertSessionCookie(session);
@@ -123,6 +127,7 @@ internal static class TestAccounts
         return await db.IdempotencyKeys.CountAsync(k => k.OwnerId == authId);
     }
 
+#if (LABORATORIO)
     public static async Task<string> CreateTaskAsync(this TestSession session, string title)
     {
         SessionResponse created = await session.SendAsync(HttpMethod.Post, "api/v1/tasks", new { title });
@@ -167,4 +172,5 @@ internal static class TestAccounts
         using (fetched.Payload)
             return fetched.Payload.RootElement.GetProperty("version").GetUInt32();
     }
+#endif
 }

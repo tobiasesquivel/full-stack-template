@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -12,6 +12,16 @@ const ISOLATED = mkdtempSync(path.join(os.tmpdir(), 'dune-props-'));
 for (const file of ['Directory.Build.props', 'global.json', 'dune/Dune.props']) {
   mkdirSync(path.dirname(path.join(ISOLATED, file)), { recursive: true });
   copyFileSync(path.join(ROOT, file), path.join(ISOLATED, file));
+}
+
+function projectsUnder(folder) {
+  const found = [];
+  for (const entry of readdirSync(path.join(ROOT, folder), { withFileTypes: true })) {
+    const relative = `${folder}/${entry.name}`;
+    if (entry.isDirectory() && !['bin', 'obj', 'node_modules'].includes(entry.name.toLowerCase())) found.push(...projectsUnder(relative));
+    else if (entry.isFile() && entry.name.endsWith('.csproj')) found.push(relative);
+  }
+  return found.sort();
 }
 
 function probe(folder) {
@@ -45,13 +55,13 @@ function dune({ root, project }) {
 after(() => rmSync(ISOLATED, { recursive: true, force: true }));
 
 describe('Dune.props', () => {
-  for (const project of [
-    'backend/Hosts/Monolith/TemplateApp.csproj',
-    'backend/Hosts/Tasks/TemplateApp.Tasks.csproj',
-    'backend/Platform/TemplateApp.Platform.csproj',
-    'backend/Tests/TemplateApp.Tests.csproj',
-    'gateway/TemplateApp.Gateway.csproj',
-  ]) {
+  it('encuentra los proyectos del repo en backend/ y gateway/', () => {
+    for (const project of ['backend/Hosts/Monolith/TemplateApp.csproj', 'backend/Platform/TemplateApp.Platform.csproj', 'backend/Tests/TemplateApp.Tests.csproj', 'gateway/TemplateApp.Gateway.csproj']) {
+      assert.ok(projectsUnder(project.split('/')[0]).includes(project), project);
+    }
+  });
+
+  for (const project of [...projectsUnder('backend'), ...projectsUnder('gateway')]) {
     it(`carga Dune en ${project}`, () => {
       assert.deepEqual(dune({ root: ROOT, project }), { applies: true, errors: true, analyzer: true });
     });

@@ -27,7 +27,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Hosts\Monolith\TemplateApp.csproj" />
+    <!--#if (LABORATORIO) -->
     <ProjectReference Include="..\Hosts\Tasks\TemplateApp.Tasks.csproj" />
+    <!--#endif -->
     <ProjectReference Include="..\..\gateway\TemplateApp.Gateway.csproj" />
   </ItemGroup>
 

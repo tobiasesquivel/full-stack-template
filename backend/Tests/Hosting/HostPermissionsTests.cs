@@ -22,10 +22,12 @@ public sealed class HostPermissionsTests : IClassFixture<ApiFixture>
         Assert.DoesNotContain("Tasks", declared);
     }
 
+#if (LABORATORIO)
     [Fact]
     public void TheTasksHost_DeclaresOnlyTasks() =>
         Assert.Equal(["Tasks"], Declared(_fixture.TasksServices));
 
+#endif
     private static List<string> Declared(IServiceProvider services) =>
         services.GetRequiredService<HostPermissions>().All.Select(declaration => declaration.Feature).ToList();
 }

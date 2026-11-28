@@ -81,7 +81,7 @@ Cuando una slice o una feature hace algo distinto a propósito, lo declara ella,
 
 Una excepción en otro tipo, en una clase anidada del endpoint o en otro archivo de una clase `partial` no exime nada: la regla sigue fallando. No se usan `#pragma warning disable`, `SuppressMessage` ni `.editorconfig` para callar una regla de Dune: apagan el id entero, sin motivo, y no los vigila nada (pendiente en `progreso.md`).
 
-Cada host declara en su `.csproj` qué features despliega: `<DuneHostFeatures>Tasks,Health</DuneHostFeatures>` (solo esas) o `<DuneHostExcludedFeatures>Tasks</DuneHostExcludedFeatures>` (todas salvo esas, como el monolito). DUNE0032 y `check-host-items` comparan lo que el host compila con esa declaración. Un nombre que no es una carpeta de `backend/Features/` falla (`check-host-items`), y también una feature de `DuneHostFeatures` que el host no compila (DUNE0032).
+Cada host declara en su `.csproj` qué features despliega, con una sola de tres formas: `<DuneHostFeatures>A,B</DuneHostFeatures>` (solo esas), `<DuneHostExcludedFeatures>A</DuneHostExcludedFeatures>` (todas salvo esas) o `<DuneHostAllFeatures>true</DuneHostAllFeatures>` (todas). El monolito despliega todas mientras no excluya ninguna: su `DuneHostAllFeatures` lleva la condición `'$(DuneHostExcludedFeatures)' == ''`. DUNE0032 y `check-host-items` comparan lo que el host compila con esa declaración. Un nombre que no es una carpeta de `backend/Features/` falla (`check-host-items`), y también una feature de `DuneHostFeatures` que el host no compila (DUNE0032).
 
 ## Configuración
 

@@ -1,0 +1,164 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Tobi",
+  "classifications": [
+    "Web",
+    "API",
+    "Modular monolith"
+  ],
+  "identity": "FullStackTemplate.Fst",
+  "name": "Monolito modular .NET (full-stack-template)",
+  "shortName": "fst",
+  "description": "Backend ASP.NET Core 10 con Platform, Auth, Users y Health, gateway YARP, compose (PostgreSQL y RabbitMQ), deploy, CI y Dune.",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sourceName": "TemplateApp",
+  "preferNameDirectory": true,
+  "symbols": {
+    "LABORATORIO": {
+      "type": "computed",
+      "value": "false"
+    },
+    "origen": {
+      "type": "parameter",
+      "datatype": "string",
+      "isRequired": true,
+      "description": "Sha del commit de full-stack-template desde el que se crea el proyecto.",
+      "replaces": "SHA-DEL-TEMPLATE"
+    },
+    "fechaDeCreacion": {
+      "type": "generated",
+      "generator": "now",
+      "parameters": {
+        "format": "yyyy-MM-dd",
+        "utc": true
+      },
+      "replaces": "FECHA-DE-CREACION"
+    },
+    "nombreEnMinusculas": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "soloMinusculasYDigitos",
+      "replaces": "templateapp",
+      "fileRename": "templateapp"
+    },
+    "nombreDeArchivo": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "safe_namespace",
+      "fileRename": "TemplateApp"
+    }
+  },
+  "forms": {
+    "soloMinusculasYDigitos": {
+      "identifier": "chain",
+      "steps": [
+        "minusculas",
+        "sinSeparadores"
+      ]
+    },
+    "minusculas": {
+      "identifier": "lowerCaseInvariant"
+    },
+    "sinSeparadores": {
+      "identifier": "replace",
+      "pattern": "[^a-z0-9]",
+      "replacement": ""
+    }
+  },
+  "sources": [
+    {
+      "source": "./",
+      "target": "./",
+      "exclude": [
+        "**/[Bb]in/**",
+        "**/[Oo]bj/**",
+        ".template.config/**/*",
+        "**/*.filelist",
+        "**/*.user",
+        "**/*.lock.json",
+        ".git",
+        ".git/**",
+        "**/node_modules/**",
+        "**/TestResults/**",
+        "**/.vs/**",
+        "artifacts/**",
+        "otel-export/**",
+        "**/.env",
+        "**/appsettings.Local.json",
+        "**/appsettings.*.local.json",
+        "docs/**",
+        "frontend/**",
+        "backend/Features/Tasks/**",
+        "backend/Features/Projects/**",
+        "backend/Hosts/Tasks/**",
+        "backend/Hosts/Monolith/Internal/Generated/**",
+        "backend/Infrastructure/Persistence/Migrations/*.cs",
+        "backend/AGENTS.md",
+        ".agents/**",
+        ".claude/**",
+        ".mcp.json",
+        "skills-lock.json",
+        "AGENTS.md",
+        "README.md",
+        "CONTEXT.md",
+        "backend/Tests/Remote/**",
+        "backend/Tests/Messaging/MediatorContractTests.cs",
+        "backend/Tests/Messaging/MediatorFailureTests.cs",
+        "backend/Tests/Messaging/OutboxRelayTests.cs",
+        "backend/Tests/Messaging/RecordingConsumer.cs",
+        "backend/Tests/Messaging/ScriptedTaskCreatedConsumer.cs",
+        "backend/Tests/Messaging/TaskEvent*.cs",
+        "backend/Tests/Persistence/PerFeatureContextsTransitionTests.cs",
+        "backend/Tests/Persistence/TaskCompletionMigrationTests.cs",
+        "backend/Tests/Persistence/RegisteredContextTests.cs",
+        "backend/Tests/Auditing/AuditTrailTests.cs",
+        "backend/Tests/Authorization/FeaturePermissionsTests.cs",
+        "backend/Tests/Authorization/PermissionMemoTests.cs",
+        "backend/Tests/Hosting/AccountClosureParticipationTests.cs",
+        "backend/Tests/Support/Bus/TasksListener.cs",
+        "backend/Tests/Support/Faults/HeldOwnerLock.cs",
+        "backend/Tests/Support/Faults/RemoteFault.cs",
+        "backend/Tests/Support/HandlerCalls.cs",
+        "backend/Tests/Support/Hosts/ClosureParticipation.cs",
+        "backend/Tests/Support/Probes/PermissionProbe.cs",
+        "backend/Tests/Support/Rows/TaskCounterRows.cs",
+        "backend/Features/Users/OrchestrateAccountClosure/AccountClosureSagaTests.cs",
+        "backend/Features/Users/OrchestrateAccountClosure/AccountClosureUpgradeTests.cs",
+        "backend/Features/Users/OrchestrateAccountClosure/AccountClosureParticipantsTests.cs",
+        "backend/Features/Users/DeleteUser/DeleteUserBrokerTests.cs",
+        "backend/Tests/Messaging/RetiredBindingsTests.cs",
+        "backend/Features/Users/CancelAccountClosure/CancelAccountClosureTests.cs",
+        "backend/Features/Auth/DecideAccountClosure/DecideAccountClosureTests.cs",
+        "backend/Features/Users/CompleteAccountClosure/CompleteAccountClosureTests.cs",
+        "backend/Features/Users/ScheduleAccountClosure/AccountClosureGracePeriodRestartTests.cs",
+        "backend/Features/Users/ScheduleAccountClosure/AccountClosureGracePeriodTests.cs",
+        "backend/Tests/Support/TaskCounterScenario.cs",
+        "backend/Tests/Errors/ErrorContractTests.cs",
+        "backend/Tests/RateLimiting/RateLimitingTests.cs",
+        "dune/gates/check-frontend.mjs",
+        "dune/gates/check-frontend.test.mjs",
+        ".github/scripts/crear-proyecto-fst.sh",
+        ".github/scripts/run-workflow.mjs",
+        ".github/scripts/run-workflow.test.mjs",
+        ".github/pull_request_template.md"
+      ],
+      "modifiers": [
+        {
+          "include": [
+            "docs/conventions.md",
+            "docs/piramide-invertida.md",
+            "docs/adr/**",
+            "docs/operacion/**"
+          ]
+        }
+      ]
+    },
+    {
+      "source": ".template.config/proyecto/",
+      "target": "./"
+    }
+  ]
+}

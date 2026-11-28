@@ -4,6 +4,7 @@ using Npgsql;
 using TemplateApp.Features.Users.DeleteUser;
 using TemplateApp.Features.Users.ScheduleAccountClosure;
 using TemplateApp.Tests.Support.Clients;
+using TemplateApp.Tests.Support.Closures;
 using TemplateApp.Tests.Support.Hosts;
 using Xunit;
 
@@ -30,8 +31,8 @@ public sealed class GetAccountClosureHistoryTests : IDisposable
         TestSession eve = await api.SignUpAsync("eve");
         TestSession admin = await api.SignUpAsync("admin");
         await api.Pair.Monolith.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
-        (_, Guid closure, DateTimeOffset closesAt) = await DeleteUserTests.ScheduleClosureAsync(bob, "api/v1/users/me");
-        SessionResponse withdrawn = await AccountClosureGracePeriodTests.CancelAsync(admin, closure);
+        (_, Guid closure, DateTimeOffset closesAt) = await AccountClosures.ScheduleClosureAsync(bob, "api/v1/users/me");
+        SessionResponse withdrawn = await AccountClosures.CancelAsync(admin, closure);
         withdrawn.Payload?.Dispose();
 
         JsonElement seenByBob = await HistoryAsync(bob, closure);
@@ -54,7 +55,7 @@ public sealed class GetAccountClosureHistoryTests : IDisposable
         ProblemAssert.Problem(seenByEve, HttpStatusCode.Forbidden, "User.Forbidden");
         ProblemAssert.Problem(unknown, HttpStatusCode.NotFound, "User.ClosureNotFound");
         Assert.Equal((PostgresErrorCodes.RestrictViolation, PostgresErrorCodes.RestrictViolation), (update.SqlState, delete.SqlState));
-        Assert.Equal(["requested", "cancelled"], await AccountClosureGracePeriodTests.HistoryAsync(api, closure));
+        Assert.Equal(["requested", "cancelled"], await AccountClosures.HistoryAsync(api, closure));
     }
 
     [Fact]
@@ -66,7 +67,7 @@ public sealed class GetAccountClosureHistoryTests : IDisposable
         TestSession admin = await api.SignUpAsync("admin");
         await api.Pair.Monolith.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
 
-        (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, bob, "api/v1/users/me");
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         await api.DrainAsync();
         JsonElement afterTheAccount = await HistoryAsync(admin, closure);
 

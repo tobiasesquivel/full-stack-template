@@ -1,0 +1,19 @@
+# TemplateApp
+
+Backend ASP.NET Core 10 organizado como monolito modular, con PostgreSQL, RabbitMQ y un gateway YARP como única entrada. Lo creó el template `fst` de [full-stack-template](https://github.com/tobiasesquivel/full-stack-template); `fst.json` guarda el commit de origen.
+
+## Levantarlo
+
+Necesita el SDK de .NET de `global.json`, Node 26 y Docker.
+
+```sh
+cp .env.example .env
+docker compose up --build --wait
+node .github/scripts/smoke-gateway.mjs
+```
+
+El gateway queda en `http://localhost:8080`. La API responde bajo `/api/v1/`: `GET /api/v1/health/ready`, `POST /api/v1/auth/register` y `GET /api/v1/users/me`, entre otras.
+
+## Trabajar en el código
+
+[AGENTS.md](AGENTS.md) tiene el mapa del repo, las reglas de trabajo y los comandos de verificación. La arquitectura está en [docs/architecture.md](docs/architecture.md) y las reglas para escribir código en [docs/conventions.md](docs/conventions.md).

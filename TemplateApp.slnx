@@ -1,7 +1,9 @@
 <Solution>
   <Project Path="backend/Hosts/Monolith/TemplateApp.csproj" />
   <Project Path="backend/Platform/TemplateApp.Platform.csproj" />
+  <!--#if (LABORATORIO) -->
   <Project Path="backend/Hosts/Tasks/TemplateApp.Tasks.csproj" />
+  <!--#endif -->
   <Project Path="backend/Tests/TemplateApp.Tests.csproj" />
   <Project Path="gateway/TemplateApp.Gateway.csproj" />
   <Project Path="dune/Dune.Analyzers/Dune.Analyzers.csproj" />

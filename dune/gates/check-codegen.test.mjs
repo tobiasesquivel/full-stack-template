@@ -11,7 +11,7 @@ const [monolith, tasks] = targetsFor(['backend/Hosts/Monolith/TemplateApp.csproj
 describe('check-codegen', () => {
   it('revisa la carpeta Internal/Generated de cada host que encuentra en backend/Hosts', () => {
     const { projects } = discoverHosts(ROOT);
-    assert.ok(projects.length >= 2, projects.join(', '));
+    assert.ok(projects.includes('backend/Hosts/Monolith/TemplateApp.csproj'), projects.join(', '));
     for (const target of targetsFor(projects)) {
       assert.equal(target.generated, `${path.posix.dirname(target.project)}/Internal/Generated`);
     }

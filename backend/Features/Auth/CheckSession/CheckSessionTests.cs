@@ -30,9 +30,13 @@ public sealed class CheckSessionTests : IClassFixture<ApiFixture>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+#if (LABORATORIO)
         Assert.Equal(
             ["Permissions.Projects.Create", "Permissions.Tasks.Create"],
             body.RootElement.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+#else
+        Assert.Empty(body.RootElement.GetProperty("permissions").EnumerateArray());
+#endif
     }
 
     [Fact]

@@ -15,7 +15,11 @@ public sealed class MediatorTransactionTests : IClassFixture<ApiFixture>
 {
     private const string ModeTag = "TransactionMiddlewareMode";
 
+#if (LABORATORIO)
     private static readonly string[] MonolithFeatures = ["Auth", "Users", "Projects"];
+#else
+    private static readonly string[] MonolithFeatures = ["Auth", "Users"];
+#endif
 
     private readonly ApiFixture _fixture;
 
@@ -84,6 +88,7 @@ public sealed class MediatorTransactionTests : IClassFixture<ApiFixture>
         });
     }
 
+#if (LABORATORIO)
     [Fact]
     public void TheTasksHost_LeavesTheTransactionToItsSlices()
     {
@@ -98,5 +103,6 @@ public sealed class MediatorTransactionTests : IClassFixture<ApiFixture>
         });
     }
 
+#endif
     private static Type MessageOf(Type handler) => handler.GetMethod("Handle")!.GetParameters()[0].ParameterType;
 }

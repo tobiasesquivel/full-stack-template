@@ -3,6 +3,7 @@ using TemplateApp.Features.Users.DeleteUser;
 using TemplateApp.Features.Users.Domain;
 using TemplateApp.Tests.Support.Bus;
 using TemplateApp.Tests.Support.Clients;
+using TemplateApp.Tests.Support.Closures;
 using TemplateApp.Tests.Support.Hosts;
 using Xunit;
 
@@ -23,13 +24,13 @@ public sealed class AccountClosureGracePeriodRestartTests : IDisposable
     [Fact]
     public async Task TheMonolithRestartsWhileAReminderIsPending_AndTheGracePeriodResumes_EachStepOnce()
     {
-        Dictionary<string, string> settings = AccountClosureGracePeriodTests.GracePeriod(40, 20, 30);
+        Dictionary<string, string> settings = AccountClosures.GracePeriod(40, 20, 30);
         IsolatedApi before = await StartAsync(settings);
         TestSession bob = await before.SignUpAsync("bob");
 
         Stopwatch elapsed = Stopwatch.StartNew();
-        (_, Guid closure, _) = await DeleteUserTests.ScheduleClosureAsync(bob, "api/v1/users/me");
-        long pending = await AccountClosureGracePeriodTests.ScheduledTimersAsync(before);
+        (_, Guid closure, _) = await AccountClosures.ScheduleClosureAsync(bob, "api/v1/users/me");
+        long pending = await AccountClosures.ScheduledTimersAsync(before);
         before.Dispose();
         _apis.Remove(before);
         IsolatedApi after = IsolatedApi.StartOn(before.Database, _broker, before.Prefix, FastScheduledMessages.Install, settings: settings);
@@ -44,9 +45,9 @@ public sealed class AccountClosureGracePeriodRestartTests : IDisposable
         Assert.Equal(["reminder-sent:1", "reminder-sent:2", "grace-expired", "closure-started"], seen.Select(s => s.Fact));
         Assert.Equal(
             ["requested", "reminder-sent:1", "reminder-sent:2", "grace-expired", "closure-started", "completed"],
-            await AccountClosureGracePeriodTests.HistoryAsync(after, closure));
-        Assert.Equal(0, await AccountClosureGracePeriodTests.GracePeriodsAsync(after, closure));
-        Assert.Equal("Completed", await DeleteUserBrokerTests.SagaStateAsync(after, closure));
+            await AccountClosures.HistoryAsync(after, closure));
+        Assert.Equal(0, await AccountClosures.GracePeriodsAsync(after, closure));
+        Assert.Equal("Completed", await AccountClosures.SagaStateAsync(after, closure));
     }
 
     public void Dispose()

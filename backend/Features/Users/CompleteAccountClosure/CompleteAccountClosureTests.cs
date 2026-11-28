@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TemplateApp.Features.Users.DeleteUser;
 using TemplateApp.Features.Users.Domain;
 using TemplateApp.Features.Users.Persistence;
+using TemplateApp.Tests.Support.Closures;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Faults;
@@ -39,12 +40,12 @@ public sealed class CompleteAccountClosureTests : IDisposable
         await bob.CreateProjectAsync("Mudanza");
         await bob.CreateTaskAsync("Embalar");
 
-        (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, bob, "api/v1/users/me");
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         await api.DrainAsync();
 
         Assert.Equal(1, fault.Failures);
         Assert.Equal(["completed"], finished.Values.Select(v => (string)v.Tags["templateapp.account_closure.outcome"]!));
-        Assert.Equal("Completed", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
+        Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
         Assert.Empty((await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
         Assert.Equal(1, await api.Pair.Monolith.Services.CountAsync(
             $"""SELECT count(*) AS "Value" FROM users."OutboxMessages" WHERE "Type" = 'users.user-deleted' AND "Payload"->>'authId' = {bob.AuthId}"""));

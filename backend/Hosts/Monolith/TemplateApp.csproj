@@ -7,7 +7,10 @@
     <RootNamespace>TemplateApp</RootNamespace>
     <UserSecretsId>templateapp-backend-dev</UserSecretsId>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!--#if (LABORATORIO) -->
     <DuneHostExcludedFeatures>Tasks</DuneHostExcludedFeatures>
+    <!--#endif -->
+    <DuneHostAllFeatures Condition="'$(DuneHostExcludedFeatures)' == ''">true</DuneHostAllFeatures>
     <BackendRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</BackendRoot>
   </PropertyGroup>
 
@@ -15,7 +18,9 @@
     <Compile Include="*.cs" />
     <Compile Include="Internal/Generated/**/*.cs" />
     <Compile Include="$(BackendRoot)/Features/**/*.cs" />
+    <!--#if (LABORATORIO) -->
     <Compile Remove="$(BackendRoot)/Features/Tasks/**" />
+    <!--#endif -->
     <Compile Remove="$(BackendRoot)/Features/**/*Tests.cs" />
   </ItemGroup>
 

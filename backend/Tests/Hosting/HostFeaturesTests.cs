@@ -24,10 +24,12 @@ public sealed class HostFeaturesTests : IClassFixture<ApiFixture>
         Assert.DoesNotContain("Tasks", started);
     }
 
+#if (LABORATORIO)
     [Fact]
     public void TheTasksHost_StartsOnlyTasksAndHealth() =>
         Assert.Equal(["Health", "Tasks"], _fixture.TasksServices.GetRequiredService<HostFeatures>().Names);
 
+#endif
     private static List<string> CompiledFeatures(Assembly host) =>
         host.GetTypes()
             .Select(type => type.Namespace)

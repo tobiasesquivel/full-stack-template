@@ -68,6 +68,7 @@ public sealed class IssueCsrfTokenTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.OK, me.Status);
     }
 
+#if (LABORATORIO)
     [Theory]
     [InlineData("POST", "api/v1/tasks")]
     [InlineData("PUT", "api/v1/tasks/{task}")]
@@ -123,6 +124,7 @@ public sealed class IssueCsrfTokenTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Created, rotated.Status);
     }
 
+#endif
     private static void AssertAntiforgeryFailed(SessionResponse rejected)
     {
         Assert.Equal(HttpStatusCode.BadRequest, rejected.Status);

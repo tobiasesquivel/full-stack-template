@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const require = createRequire(path.join(here, '..', '..', 'frontend', 'package.json'));
+const require = createRequire(path.join(here, '..', 'package.json'));
 const ts = require('typescript');
 const postcss = require('postcss');
 const YAML = require('yaml');
@@ -22,6 +22,7 @@ const DOCKER_NAMES = new Set(['Dockerfile', 'dockerfile']);
 const SYMBOLS_NAMES = new Set(['BannedSymbols.txt']);
 const TS_DIRECTIVE = /^\/\/\s*@ts-expect-error\s*$/;
 const DOCKER_PARSER_DIRECTIVE = /^#\s*(syntax|escape|check)\s*=\s*\S/i;
+const TEMPLATE_DIRECTIVE = /^[ \t]*#(?:(?:if|elif) \(\w+\)|else|endif)[ \t]*$/gm;
 
 function toPosix(value) {
   return value.split(path.sep).join('/');
@@ -160,7 +161,8 @@ export function inspectCss(text, fileName) {
   return toDiagnostics(text, spans);
 }
 
-export function inspectYaml(text, fileName) {
+export function inspectYaml(source, fileName) {
+  const text = source.replace(TEMPLATE_DIRECTIVE, (directive) => ' '.repeat(directive.length));
   let documents;
   try {
     documents = YAML.parseAllDocuments(text);

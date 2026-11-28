@@ -21,19 +21,28 @@ function names(value) {
     .filter((name) => name.length > 0);
 }
 
-export function hostFromDeclaration(project, { DuneHostFeatures, DuneHostExcludedFeatures }, knownFeatures = null) {
+export function hostFromDeclaration(project, { DuneHostFeatures, DuneHostExcludedFeatures, DuneHostAllFeatures }, knownFeatures = null) {
   const features = names(DuneHostFeatures);
   const unknown = knownFeatures === null ? [] : [...features, ...names(DuneHostExcludedFeatures)].filter((name) => !knownFeatures.includes(name));
   if (unknown.length > 0) {
     return { problem: `${RULE}: ${project} declara ${unknown.join(', ')}, que no es una carpeta de backend/Features; corregí el nombre en su .csproj (hoy: ${knownFeatures.join(', ')})` };
   }
   const excluded = names(DuneHostExcludedFeatures).map((name) => name.toLowerCase());
-  if ((features.length > 0) === (excluded.length > 0)) {
+  const all = (DuneHostAllFeatures ?? '').trim().toLowerCase() === 'true';
+  const declarations = [features.length > 0, excluded.length > 0, all].filter(Boolean).length;
+  if (declarations !== 1) {
     return {
       problem:
-        features.length > 0
-          ? `${RULE}: ${project} declara DuneHostFeatures y DuneHostExcludedFeatures; su .csproj declara una sola: las features que despliega o las que deja afuera`
-          : `${RULE}: ${project} no declara qué features despliega; su .csproj lleva <DuneHostFeatures>A,B</DuneHostFeatures> (solo esas) o <DuneHostExcludedFeatures>A</DuneHostExcludedFeatures> (todas salvo esas)`,
+        declarations > 1
+          ? `${RULE}: ${project} declara más de una entre DuneHostFeatures, DuneHostExcludedFeatures y DuneHostAllFeatures; su .csproj declara una sola: las features que despliega, las que deja afuera o todas`
+          : `${RULE}: ${project} no declara qué features despliega; su .csproj lleva <DuneHostFeatures>A,B</DuneHostFeatures> (solo esas), <DuneHostExcludedFeatures>A</DuneHostExcludedFeatures> (todas salvo esas) o <DuneHostAllFeatures>true</DuneHostAllFeatures> (todas)`,
+    };
+  }
+  if (all) {
+    return {
+      project,
+      scope: 'el host compila sus archivos y todas las Features (DuneHostAllFeatures de su .csproj)',
+      compiles: ownsFeature(() => true),
     };
   }
   return features.length > 0
@@ -71,7 +80,7 @@ export function referenceViolations(host, references) {
 }
 
 function evaluatedItems(root, project, configuration) {
-  const result = spawnSync('dotnet', ['msbuild', project, '-nologo', '-getItem:Compile', '-getItem:ProjectReference', '-getProperty:DuneHostFeatures', '-getProperty:DuneHostExcludedFeatures', `-p:Configuration=${configuration}`], {
+  const result = spawnSync('dotnet', ['msbuild', project, '-nologo', '-getItem:Compile', '-getItem:ProjectReference', '-getProperty:DuneHostFeatures', '-getProperty:DuneHostExcludedFeatures', '-getProperty:DuneHostAllFeatures', `-p:Configuration=${configuration}`], {
     cwd: root,
     encoding: 'utf8',
     shell: process.platform === 'win32',

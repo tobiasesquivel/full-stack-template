@@ -65,7 +65,7 @@ public sealed class SecurityHeadersTests : IClassFixture<ApiFixture>
     public async Task NoSession_401_CarriesTheSecurityHeaders()
     {
         SessionResponse response = await new TestSession(_fixture.CreateClient())
-            .SendAsync(HttpMethod.Get, "api/v1/tasks", csrf: false);
+            .SendAsync(HttpMethod.Get, "api/v1/users/me", csrf: false);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.Status);
         AssertSecurityHeaders(response);
