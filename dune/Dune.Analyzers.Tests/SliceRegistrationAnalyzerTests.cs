@@ -78,7 +78,7 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Theory]
-    [InlineData(IssueInvoiceRoute, "backend/Features/Invoices/IssueInvoice/IssueInvoiceEndpoint.cs", "'IssueInvoiceEndpoint' no está registrado en InvoicesFeature: agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueInvoice.IssueInvoiceEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs; si es interna, \"IssueInvoice.IssueInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints")]
+    [InlineData(IssueInvoiceRoute, "backend/Features/Invoices/IssueInvoice/IssueInvoiceEndpoint.cs", "'IssueInvoiceEndpoint' no está registrado en InvoicesFeature: agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueInvoice.IssueInvoiceEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (elegí el grupo según el prefijo que le toca a esta ruta: invoices o api); si es interna, \"IssueInvoice.IssueInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints")]
     [InlineData(GetInvoiceRoute, "backend/Features/Invoices/GetInvoice/GetInvoiceEndpoint.cs", "\"GetInvoice.GetInvoiceEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs")]
     [InlineData(SyncInvoiceRoute, "backend/Features/Invoices/SyncInvoice/SyncInvoiceEndpoint.cs", "\"SyncInvoice.SyncInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints")]
     public async Task ARouteWithoutItsMap_Fails_WithTheLineToAdd(string removed, string slicePath, string expected)
@@ -361,7 +361,7 @@ public sealed class SliceRegistrationAnalyzerTests
             declareOther: true));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (elegí el grupo que le toca: invoices, other)", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (elegí el grupo según el prefijo que le toca a esta ruta: invoices, other o api)", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -397,7 +397,7 @@ public sealed class SliceRegistrationAnalyzerTests
             declareOther: true));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (elegí el grupo que le toca: invoices, other)", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (elegí el grupo según el prefijo que le toca a esta ruta: invoices, other o api)", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -464,6 +464,17 @@ public sealed class SliceRegistrationAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.DoesNotContain("Map(live)", diagnostic.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnInternalSubgroup_DoesNotHideTheBaseGroup()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != SyncInvoiceRoute),
+            internalExtra: "RouteGroupBuilder permissions = internalApi; IssueInvoice.IssueInvoiceEndpoint.Map(permissions);"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(permissions);\" en MapInternalEndpoints (elegí el grupo según el prefijo que le toca a esta ruta: permissions o internalApi)", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]

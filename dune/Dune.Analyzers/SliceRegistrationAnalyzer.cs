@@ -440,11 +440,16 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
                 && SymbolEqualityComparer.Default.Equals(group.Endpoint.OriginalDefinition, endpoint.OriginalDefinition))
             .Select(group => group.Name)
             .FirstOrDefault();
-        var others = state.RouteGroups.Where(Here).Select(group => group.Name)
-            .Concat(state.Groups.Where(Here).Select(group => group.Name))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal)
+        var used = state.RouteGroups.Where(Here)
+            .GroupBy(group => group.Name, StringComparer.Ordinal)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => group.Key)
             .ToList();
+        var declared = state.Groups.Where(Here).Select(group => group.Name).OrderBy(name => name, StringComparer.Ordinal).ToList();
+        var parameter = Implementation(featureType, member, state)?.Parameters.FirstOrDefault();
+        var baseGroup = WrittenName(parameter, fallback);
+        var others = used.Concat(declared).Distinct(StringComparer.Ordinal).ToList();
         if (original is not null)
         {
             choice = " (con el grupo que ya usa, " + original + "; si está declarado dentro de un bloque, sacá su declaración a una línea suelta antes de esta)";
@@ -457,14 +462,13 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             return "grupo";
         }
 
-        if (others.Count > 1)
+        var candidates = others.Concat(new[] { baseGroup }).Distinct(StringComparer.Ordinal).ToList();
+        if (candidates.Count > 1)
         {
-            choice = " (elegí el grupo que le toca: " + string.Join(", ", others) + ")";
+            choice = " (elegí el grupo según el prefijo que le toca a esta ruta: " + string.Join(", ", candidates.Take(candidates.Count - 1)) + " o " + candidates[candidates.Count - 1] + ")";
         }
 
-        return others.Count > 0
-            ? others[0]
-            : WrittenName(Implementation(featureType, member, state)?.Parameters.FirstOrDefault(), fallback);
+        return others.Count > 0 ? others[0] : baseGroup;
     }
 
     private static string ConstantTransaction(IInvocationOperation invocation)
