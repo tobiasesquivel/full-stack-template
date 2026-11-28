@@ -44,6 +44,12 @@
       "replaces": "templateapp",
       "fileRename": "templateapp"
     },
+    "baseDeDesarrollo": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "soloMinusculasYDigitos",
+      "replaces": "FullStackTemplate"
+    },
     "nombreDeArchivo": {
       "type": "derived",
       "valueSource": "name",

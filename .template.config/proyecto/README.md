@@ -9,6 +9,7 @@ Necesita el SDK de .NET de `global.json`, Node 26 y Docker. La primera vez, gene
 ```sh
 dotnet run --project backend/Hosts/Monolith/TemplateApp.csproj -- codegen write
 cp .env.example .env
+mkdir -p otel-export && chmod 777 otel-export
 docker compose up --build --wait
 node .github/scripts/smoke-gateway.mjs
 ```

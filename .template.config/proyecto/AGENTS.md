@@ -66,6 +66,7 @@ Los tests necesitan Docker (PostgreSQL y RabbitMQ reales). `check-secrets` neces
 
 ```sh
 cp .env.example .env
+mkdir -p otel-export && chmod 777 otel-export
 docker compose up --build --wait
 node .github/scripts/smoke-gateway.mjs
 ```
