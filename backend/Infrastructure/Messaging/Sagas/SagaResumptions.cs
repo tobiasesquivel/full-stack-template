@@ -20,26 +20,19 @@ internal sealed partial class SagaResumptions : BackgroundService
         if (!await StartedAsync(stoppingToken))
             return;
 
-        IReadOnlyList<object> pending;
-        await using (AsyncServiceScope scope = _scopes.CreateAsyncScope())
+        try
         {
-            List<object> all = [];
+            await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
+            IMessageBus bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
             foreach (ISagaResumption resumption in scope.ServiceProvider.GetServices<ISagaResumption>())
-                all.AddRange(await resumption.PendingAsync(stoppingToken));
-            pending = all;
+            {
+                foreach (object message in await resumption.PendingAsync(stoppingToken))
+                    await bus.SendAsync(message);
+            }
         }
-
-        foreach (object message in pending)
+        catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {
-            try
-            {
-                await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IMessageBus>().SendAsync(message);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                LogNotResumed(error, message.GetType().Name);
-            }
+            LogNotResumed(error);
         }
     }
 
@@ -59,6 +52,6 @@ internal sealed partial class SagaResumptions : BackgroundService
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not resume a saga with {Message} at startup; it is tried again on the next start")]
-    private partial void LogNotResumed(Exception error, string message);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not resume the sagas saved by an earlier version at startup; they are tried again on the next start")]
+    private partial void LogNotResumed(Exception error);
 }
