@@ -87,6 +87,7 @@
         "artifacts/**",
         "otel-export/**",
         "**/.env",
+        "**/.env.*",
         "**/appsettings.Local.json",
         "**/appsettings.*.local.json",
         "docs/**",
@@ -151,7 +152,8 @@
             "docs/conventions.md",
             "docs/piramide-invertida.md",
             "docs/adr/**",
-            "docs/operacion/**"
+            "docs/operacion/**",
+            ".env.example"
           ]
         }
       ]

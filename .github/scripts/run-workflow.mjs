@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -203,7 +203,22 @@ function lines(value, separator = /[\n,]/) {
 
 function copyInto(source, destination) {
   mkdirSync(destination, { recursive: true });
+  if (statSync(source).isFile()) {
+    cpSync(source, path.join(destination, path.basename(source)));
+    return;
+  }
   for (const entry of readdirSync(source)) cpSync(path.join(source, entry), path.join(destination, entry), { recursive: true });
+}
+
+function containers() {
+  const result = spawnSync('docker', ['ps', '--all', '--quiet', '--no-trunc'], { encoding: 'utf8' });
+  return result.status === 0 ? new Set(result.stdout.split(/\s+/).filter(Boolean)) : new Set();
+}
+
+export function removeContainersSince(before) {
+  const left = [...containers()].filter((id) => !before.has(id));
+  if (left.length > 0) spawnSync('docker', ['rm', '--force', '--volumes', ...left], { stdio: 'ignore' });
+  return left.length;
 }
 
 function artifactPath(root, value, context) {
@@ -337,7 +352,13 @@ function runJob(name, job, base, results) {
     for (const [key, value] of Object.entries(job.env ?? {})) state.env[key] = interpolate(String(value), context);
     context.values.env = state.env;
     console.log(`${name}${Object.keys(matrix).length ? ` ${JSON.stringify(matrix)}` : ''}`);
-    for (const step of job.steps ?? []) runStep(step, job, context, state);
+    const before = containers();
+    try {
+      for (const step of job.steps ?? []) runStep(step, job, context, state);
+    } finally {
+      const removed = removeContainersSince(before);
+      if (removed > 0) console.log(`  - ${removed} contenedores del job borrados, como en un runner nuevo`);
+    }
     outputs = Object.fromEntries(Object.entries(job.outputs ?? {}).map(([key, value]) => [key, interpolate(String(value), context)]));
     if (context.status !== 'success') status = 'failure';
     rmSync(temp, { recursive: true, force: true });

@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
+import process from 'node:process';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { Unsupported, bakeSets, condition, evaluate, interpolate, jobsToRun, readFileCommands, runWorkflow, sinks } from './run-workflow.mjs';
@@ -116,6 +118,56 @@ jobs:
       assert.equal(results.b.result, 'skipped');
       assert.equal(readFileSync(path.join(root, 'log.txt'), 'utf8'), 'limpieza\n');
     } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('sube y baja un artefacto que es un archivo suelto', () => {
+    const root = project(`jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo '{"x":1}' > "$RUNNER_TEMP/tiempos.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tiempos
+          path: \${{ runner.temp }}/tiempos.json
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tiempos
+          path: \${{ runner.temp }}/in
+      - run: cp "$RUNNER_TEMP/in/tiempos.json" "$GITHUB_WORKSPACE/copia.json"
+`);
+    try {
+      const results = runWorkflow(root, 'b');
+      assert.equal(results.b.result, 'success');
+      assert.equal(readFileSync(path.join(root, 'copia.json'), 'utf8'), '{"x":1}\n');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('borra los contenedores de cada entrada de la matriz, como un runner nuevo', { skip: spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0 && 'sin Docker' }, () => {
+    const name = `run-workflow-${process.pid}`;
+    const root = project(`jobs:
+  shard:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        index: [1, 2]
+    steps:
+      - run: docker run --detach --name ${name} busybox:1.37 sleep 30
+`);
+    try {
+      const results = runWorkflow(root, 'shard');
+      assert.equal(results.shard.result, 'success');
+      assert.equal(spawnSync('docker', ['ps', '--all', '--quiet', '--filter', `name=^${name}$`], { encoding: 'utf8' }).stdout.trim(), '');
+    } finally {
+      spawnSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
       rmSync(root, { recursive: true, force: true });
     }
   });
