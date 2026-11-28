@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using RabbitMQ.Client;
 using TemplateApp.Features.Tasks.HoldOwnerTasks;
 using TemplateApp.Tests.Messaging;
 using TemplateApp.Tests.Support;
@@ -11,6 +13,8 @@ namespace TemplateApp.Features.Tasks.ReleaseOwnerTasks;
 
 public sealed class ReleaseOwnerTasksTests : IAsyncDisposable
 {
+    private const string Replies = "tests.closure-replies";
+
     private readonly string _server;
     private readonly RabbitMqFixture _rabbit;
     private readonly List<IsolatedApi> _apis = [];
@@ -64,12 +68,49 @@ public sealed class ReleaseOwnerTasksTests : IAsyncDisposable
         ProblemAssert.Problem(refused, HttpStatusCode.Conflict, "Task.OwnerClosing");
     }
 
+    [Fact]
+    public async Task AReleaseForAClosureTasksDoesNotHold_StillAnswersReleased_EveryTimeItArrives()
+    {
+        (IsolatedApi api, TaskEventsBroker broker) = await StartAsync();
+        await broker.ListenAsync(Replies, "users.closure-participants", "users.owner-data-released");
+        TestSession alice = await api.SignUpAsync("alice");
+        Guid closure = Guid.NewGuid();
+        Guid release = Guid.NewGuid();
+
+        await broker.PublishReleaseCommandAsync(release, closure, alice.AuthId);
+        JsonElement first = await NextReplyAsync(broker);
+        await broker.PublishReleaseCommandAsync(release, closure, alice.AuthId);
+        JsonElement redelivered = await NextReplyAsync(broker);
+
+        foreach (JsonElement reply in new[] { first, redelivered })
+            Assert.Equal((closure, alice.AuthId, "Tasks"), (reply.GetProperty("closureId").GetGuid(), reply.GetProperty("userId").GetString(), reply.GetProperty("participant").GetString()));
+        Assert.Equal(0, await ReleasedEventsAsync(api, closure));
+        await alice.CreateTaskAsync("Nunca estuvo retenida");
+    }
+
     public async ValueTask DisposeAsync()
     {
         foreach (TaskEventsBroker broker in _brokers)
             await broker.DisposeAsync();
         foreach (IsolatedApi api in _apis)
             api.Dispose();
+    }
+
+    private static async Task<JsonElement> NextReplyAsync(TaskEventsBroker broker)
+    {
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (await broker.TakeAsync(Replies) is BasicGetResult message)
+            {
+                using JsonDocument body = JsonDocument.Parse(message.Body);
+                return body.RootElement.Clone();
+            }
+
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        throw new TimeoutException("Tasks did not answer the release command in 60 s.");
     }
 
     private static Task<long> ReleasedEventsAsync(IsolatedApi api, Guid closureId) =>

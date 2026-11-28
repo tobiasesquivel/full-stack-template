@@ -33,7 +33,7 @@ internal sealed partial class ReleaseOwnerTasks
         {
             await OwnerTombstones.LockExclusiveAsync(_db, ownerId, ct);
             hold = await _db.OwnerHolds.SingleOrDefaultAsync(h => h.OwnerId == ownerId && h.ClosureId == closureId, ct);
-            if (hold is not null && await _db.TryAcceptAsync(context, ct))
+            if (await _db.TryAcceptAsync(context, ct) && hold is not null)
             {
                 hold.Release(_clock.GetUtcNow());
                 _db.OwnerHolds.Remove(hold);

@@ -89,12 +89,15 @@ internal sealed class TaskEventsBroker : IAsyncDisposable
             await _channel.QueueBindAsync(Name(Probe), Name(Exchange), type);
     }
 
-    public async Task ListenAsParticipantAsync(string queue)
+    public Task ListenAsParticipantAsync(string queue) =>
+        ListenAsync(queue, "users.closure-participants", "users.hold-owner-data", "users.release-owner-data");
+
+    public async Task ListenAsync(string queue, string exchange, params string[] routingKeys)
     {
-        await _channel.ExchangeDeclareAsync(Name("users.closure-participants"), ExchangeType.Direct, durable: true);
+        await _channel.ExchangeDeclareAsync(Name(exchange), ExchangeType.Direct, durable: true);
         await _channel.QueueDeclareAsync(Name(queue), durable: true, exclusive: false, autoDelete: false);
-        foreach (string command in new[] { "users.hold-owner-data", "users.release-owner-data" })
-            await _channel.QueueBindAsync(Name(queue), Name("users.closure-participants"), command);
+        foreach (string routingKey in routingKeys)
+            await _channel.QueueBindAsync(Name(queue), Name(exchange), routingKey);
     }
 
     public async Task PurgeAsync(string queue) =>

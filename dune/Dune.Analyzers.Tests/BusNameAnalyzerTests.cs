@@ -45,24 +45,15 @@ public sealed class BusNameAnalyzerTests
         }
         """;
 
-    private const string RetiredBindingRegistration = """
-        namespace TemplateApp.Infrastructure.Messaging.Bus
-        {
-            using Stub.DependencyInjection;
-            public static class RetiredBindingRegistration
-            {
-                public static IServices AddRetiredBinding(this IServices services, string exchange, string routingKey, string queue) => services;
-            }
-        }
-        """;
+    private const string SagaMessageRegistration = "public static IServices AddSagaMessage<TMessage>(this IServices services, string name, int version, string exchange, string queue) => services;";
 
-    private const string RetiredBindingMovedOut = """
+    private const string SagaMessageMovedOut = """
         namespace TemplateApp.Infrastructure.Topology
         {
             using Stub.DependencyInjection;
-            public static class RetiredBindingRegistration
+            public static class SagaRegistration
             {
-                public static IServices AddRetiredBinding(this IServices services, string exchange, string routingKey, string queue) => services;
+                public static IServices AddSagaMessage<TMessage>(this IServices services, string name, int version, string exchange, string queue) => services;
             }
         }
         """;
@@ -122,7 +113,6 @@ public sealed class BusNameAnalyzerTests
                         services.AddIntegrationEventHandler<TaskCreatedIntegrationEvent, TaskEventsConsumer>(TaskEvents.Created, TaskEvents.Version, TaskEvents.Exchange, OwnerTombstones.Consumer);
                         services.AddIntegrationCommand<HoldOwnerTasksIntegrationCommand>(TaskEvents.Created, TaskEvents.Version, TaskEvents.Exchange);
                         services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, TaskEvents.Exchange, OwnerTombstones.Consumer);
-                        services.AddRetiredBinding(UserEvents.Exchange, UserEvents.AccountClosureRequested, OwnerTombstones.Consumer);
                         services.AddSingleton(new RetiredBinding(UserEvents.Exchange, UserEvents.AccountClosureRequested, "tasks.anything"));
                         return services.AddMessaging("tasks.anything");
                     }
@@ -174,7 +164,7 @@ public sealed class BusNameAnalyzerTests
                         services.AddIntegrationCommand<HoldOwnerTasksIntegrationCommand>(TaskEvents.Reopened, unchecked((byte)TaskEvents.Version), TaskEvents.Exchange);
                         services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, "tasks.task-events", OwnerTombstones.Consumer);
                         services.AddSingleton(new RetiredBinding("tasks.task-events", TaskEvents.Created, "tasks.anything"));
-                        return services.AddRetiredBinding(exchange: TaskEvents.Exchange, routingKey: TaskEvents.Created + "-v2", queue: "tasks.anything");
+                        return services.AddSingleton(new RetiredBinding(Exchange: TaskEvents.Exchange, RoutingKey: TaskEvents.Created + "-v2", Queue: "tasks.anything"));
                     }
                 }
                 """));
@@ -261,7 +251,7 @@ public sealed class BusNameAnalyzerTests
     public async Task WhenOneRegistrationMovesOutOfMessaging_TheRuleSaysItWentBlindForThatOne()
     {
         var diagnostics = await AnalyzeWithAsync(
-            RetiredBindingMovedOut,
+            Registrations.Replace(SagaMessageRegistration, string.Empty, System.StringComparison.Ordinal) + SagaMessageMovedOut,
             ("backend/Features/Tasks/TasksFeature.cs", """
                 using Stub.DependencyInjection;
                 using TemplateApp.Features.Tasks.MessageNames;
@@ -273,54 +263,73 @@ public sealed class BusNameAnalyzerTests
                     public static IServices AddTasksFeature(this IServices services)
                     {
                         services.AddOutboxEvent<TaskCreated>(TaskEvents.Created, TaskEvents.Version);
-                        return services.AddRetiredBinding("tasks.task-events", "tasks.task-created", "tasks.anything");
+                        return services.AddSagaMessage<TaskCreatedIntegrationEvent>("tasks.task-created", 1, "tasks.task-events", "tasks.anything");
                     }
                 }
                 """));
 
         Assert.Equal(new[] { (string.Empty, 0) }, Locations(diagnostics));
-        Assert.Contains("AddRetiredBinding", diagnostics.Single(diagnostic => diagnostic.Id == "DUNE0030").GetMessage(), System.StringComparison.Ordinal);
+        Assert.Contains("AddSagaMessage", diagnostics.Single(diagnostic => diagnostic.Id == "DUNE0030").GetMessage(), System.StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task WhenARegistrationRenamesOneOfItsNameParameters_TheRuleSaysItWentBlindForThatOne()
     {
         var diagnostics = await AnalyzeWithAsync(
-            RetiredBindingRegistration.Replace("string routingKey", "string key", System.StringComparison.Ordinal),
+            Registrations.Replace(SagaMessageRegistration, SagaMessageRegistration.Replace("string exchange", "string topic", System.StringComparison.Ordinal), System.StringComparison.Ordinal),
             ("backend/Features/Tasks/TasksFeature.cs", """
                 using Stub.DependencyInjection;
                 using TemplateApp.Features.Tasks.MessageNames;
-                using TemplateApp.Infrastructure.Messaging.Bus;
+                using TemplateApp.Infrastructure.Messaging;
                 namespace TemplateApp.Features.Tasks;
                 internal static class TasksFeature
                 {
                     public static IServices AddTasksFeature(this IServices services) =>
-                        services.AddRetiredBinding(TaskEvents.Exchange, "tasks.task-created", "tasks.anything");
+                        services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, "tasks.task-events", "tasks.anything");
                 }
                 """));
 
         Assert.Equal(new[] { (string.Empty, 0) }, Locations(diagnostics));
-        Assert.Contains("AddRetiredBinding", diagnostics.Single(diagnostic => diagnostic.Id == "DUNE0030").GetMessage(), System.StringComparison.Ordinal);
+        Assert.Contains("AddSagaMessage", diagnostics.Single(diagnostic => diagnostic.Id == "DUNE0030").GetMessage(), System.StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ARegistrationThatOnlyChangesTheCaseOfAParameter_IsStillCovered()
     {
         var diagnostics = await AnalyzeWithAsync(
-            RetiredBindingRegistration.Replace("string routingKey", "string RoutingKey", System.StringComparison.Ordinal),
+            Registrations.Replace(SagaMessageRegistration, SagaMessageRegistration.Replace("string exchange", "string Exchange", System.StringComparison.Ordinal), System.StringComparison.Ordinal),
             ("backend/Features/Tasks/TasksFeature.cs", """
                 using Stub.DependencyInjection;
                 using TemplateApp.Features.Tasks.MessageNames;
-                using TemplateApp.Infrastructure.Messaging.Bus;
+                using TemplateApp.Infrastructure.Messaging;
                 namespace TemplateApp.Features.Tasks;
                 internal static class TasksFeature
                 {
                     public static IServices AddTasksFeature(this IServices services) =>
-                        services.AddRetiredBinding(TaskEvents.Exchange, "tasks.task-created", "tasks.anything");
+                        services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, "tasks.task-events", "tasks.anything");
                 }
                 """));
 
         Assert.Equal(new[] { ("backend/Features/Tasks/TasksFeature.cs", 8) }, Locations(diagnostics));
+    }
+
+    [Fact]
+    public async Task RetiredBindingsLiveInTheHostConfiguration_SoTheRuleNoLongerAsksForAddRetiredBinding()
+    {
+        var diagnostics = await AnalyzeAsync(
+            ("backend/Features/Tasks/TasksFeature.cs", """
+                using Stub.DependencyInjection;
+                using TemplateApp.Features.Tasks.MessageNames;
+                using TemplateApp.Infrastructure.Messaging.Outbox;
+                namespace TemplateApp.Features.Tasks;
+                internal static class TasksFeature
+                {
+                    public static IServices AddTasksFeature(this IServices services) =>
+                        services.AddOutboxEvent<TaskCreated>(TaskEvents.Created, TaskEvents.Version);
+                }
+                """));
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "DUNE0030");
     }
 
     [Fact]
@@ -334,7 +343,7 @@ public sealed class BusNameAnalyzerTests
                 internal static class CreateTaskTests
                 {
                     public static IServices Arrange(IServices services) =>
-                        services.AddRetiredBinding("tasks.task-events", "tasks.task-created", "tests.queue");
+                        services.AddSingleton(new RetiredBinding("tasks.task-events", "tasks.task-created", "tests.queue"));
                 }
                 """));
 
@@ -343,17 +352,16 @@ public sealed class BusNameAnalyzerTests
 
     private static Task<System.Collections.Immutable.ImmutableArray<Diagnostic>> AnalyzeAsync(
         params (string Path, string Source)[] files) =>
-        AnalyzeWithAsync(RetiredBindingRegistration, files);
+        AnalyzeWithAsync(Registrations, files);
 
     private static Task<System.Collections.Immutable.ImmutableArray<Diagnostic>> AnalyzeWithAsync(
-        string retiredBinding,
+        string registrations,
         params (string Path, string Source)[] files) =>
         AnalyzerHost.AnalyzeAsync(
             new List<(string, string)>(files)
             {
                 ("packages/Services.cs", Services),
-                ("packages/Messaging.cs", Registrations),
-                ("packages/RetiredBinding.cs", retiredBinding),
+                ("packages/Messaging.cs", registrations),
                 ("backend/Features/Tasks/MessageNames/TaskEvents.cs", TaskEvents),
                 ("backend/Features/Tasks/MessageNames/UserEvents.cs", UserEvents),
                 ("backend/Features/Tasks/OwnerTombstones.cs", OwnerTombstones),
