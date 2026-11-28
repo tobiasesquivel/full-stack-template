@@ -22,9 +22,7 @@ public sealed class MediatorHandlerShapeAnalyzer : DiagnosticAnalyzer
     private static void Analyze(SymbolAnalysisContext context)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        if (type.ContainingType is not { } container
-            || type.DeclaredAccessibility != Accessibility.Public
-            || !type.GetMembers("Handle").OfType<IMethodSymbol>().Any())
+        if (!MediatorRegistrations.IsNestedHandler(type) || type.ContainingType is not { } container)
         {
             return;
         }

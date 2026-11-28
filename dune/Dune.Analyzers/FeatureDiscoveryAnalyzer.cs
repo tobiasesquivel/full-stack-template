@@ -61,7 +61,7 @@ public sealed class FeatureDiscoveryAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static bool IsTestsProject(AnalyzerConfigOptions options) =>
+    internal static bool IsTestsProject(AnalyzerConfigOptions options) =>
         options.TryGetValue(HostBoundaryAnalyzer.ProjectPathOption, out var projectPath)
         && DunePaths.Normalize(projectPath).TrimStart('/').StartsWith(TestsProject, StringComparison.OrdinalIgnoreCase);
 
