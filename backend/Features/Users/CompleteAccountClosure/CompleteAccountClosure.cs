@@ -1,23 +1,23 @@
 using Microsoft.EntityFrameworkCore;
-using TemplateApp.Features.Projects.Contracts;
 using TemplateApp.Features.Users.Domain;
 using TemplateApp.Features.Users.Persistence;
 using TemplateApp.Features.Users.Telemetry;
 using TemplateApp.Infrastructure.Persistence.Idempotency;
+using TemplateApp.Infrastructure.Persistence.Ownership;
 
 namespace TemplateApp.Features.Users.CompleteAccountClosure;
 
 internal sealed partial class CompleteAccountClosure
 {
     private readonly UsersDbContext _db;
-    private readonly IProjectsModule _projects;
+    private readonly IEnumerable<IAccountClosureParticipant> _participants;
     private readonly IdempotencyKeys _keys;
     private readonly ILogger<CompleteAccountClosure> _logger;
 
-    public CompleteAccountClosure(UsersDbContext db, IProjectsModule projects, IdempotencyKeys keys, ILogger<CompleteAccountClosure> logger)
+    public CompleteAccountClosure(UsersDbContext db, IEnumerable<IAccountClosureParticipant> participants, IdempotencyKeys keys, ILogger<CompleteAccountClosure> logger)
     {
         _db = db;
-        _projects = projects;
+        _participants = participants;
         _keys = keys;
         _logger = logger;
     }
@@ -28,7 +28,9 @@ internal sealed partial class CompleteAccountClosure
             throw new InvalidOperationException("The profile purge saves inside the transaction of the closure step that calls it.");
 
         AccountClosureTrace.Mark(closureId);
-        await _projects.DeleteOwnedProjectsAsync(userId, ct);
+        foreach (IAccountClosureParticipant participant in _participants)
+            await participant.EraseOwnerDataAsync(userId, ct);
+
         await _keys.ForgetOwnerAsync(userId, ct);
         UserProfile? profile = await _db.UserProfiles.SingleOrDefaultAsync(p => p.AuthId == userId, ct);
         if (profile is null)
@@ -40,6 +42,6 @@ internal sealed partial class CompleteAccountClosure
         return true;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId} completed: Users purged the projects, keys and profile of user {UserId}")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId} completed: Users purged the data of its participants, the keys and the profile of user {UserId}")]
     private partial void LogCompleted(Guid closureId, string userId);
 }

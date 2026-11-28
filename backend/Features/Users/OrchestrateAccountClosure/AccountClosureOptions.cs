@@ -1,8 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
 
 namespace TemplateApp.Features.Users.OrchestrateAccountClosure;
 
-internal sealed record AccountClosureOptions : IValidatableObject
+internal sealed partial record AccountClosureOptions : IValidatableObject
 {
     public const string Section = "AccountClosure";
 
@@ -16,6 +17,8 @@ internal sealed record AccountClosureOptions : IValidatableObject
 
     public int[]? ReminderOffsetsSeconds { get; init; }
 
+    public string[] RemoteParticipants { get; init; } = [];
+
     public TimeSpan OverdueAfter => TimeSpan.FromSeconds(OverdueAfterSeconds);
 
     public TimeSpan GracePeriod => TimeSpan.FromSeconds(GracePeriodSeconds);
@@ -24,6 +27,15 @@ internal sealed record AccountClosureOptions : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        for (int i = 0; i < RemoteParticipants.Length; i++)
+        {
+            if (RemoteParticipants[i] is not { } participant || !ParticipantName().IsMatch(participant))
+                return [new ValidationResult($"{Section}:RemoteParticipants must be feature names in PascalCase; participant {i + 1} is '{RemoteParticipants[i]}'.")];
+        }
+
+        if (RemoteParticipants.Distinct(StringComparer.Ordinal).Count() != RemoteParticipants.Length)
+            return [new ValidationResult($"{Section}:RemoteParticipants must not repeat a participant.")];
+
         int[] offsets = ReminderOffsetsSeconds ?? DefaultReminderOffsetsSeconds;
         for (int i = 0; i < offsets.Length; i++)
         {
@@ -36,4 +48,7 @@ internal sealed record AccountClosureOptions : IValidatableObject
 
         return [];
     }
+
+    [GeneratedRegex("^[A-Z][A-Za-z0-9]*$")]
+    private static partial Regex ParticipantName();
 }

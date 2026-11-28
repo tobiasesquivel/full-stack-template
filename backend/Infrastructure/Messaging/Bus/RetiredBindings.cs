@@ -11,11 +11,11 @@ internal sealed partial class RetiredBindings : IHostedService
     private readonly IReadOnlyList<RetiredBinding> _retired;
     private readonly ILogger<RetiredBindings> _logger;
 
-    public RetiredBindings(IWolverineRuntime runtime, IOptions<MessagingOptions> options, IEnumerable<RetiredBinding> retired, ILogger<RetiredBindings> logger)
+    public RetiredBindings(IWolverineRuntime runtime, IOptions<MessagingOptions> options, ILogger<RetiredBindings> logger)
     {
         _runtime = runtime;
         _options = options.Value;
-        _retired = retired.ToList();
+        _retired = _options.RetiredBindings.ToList();
         _logger = logger;
     }
 

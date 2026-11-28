@@ -33,8 +33,8 @@ internal sealed class TaskEventPublisher :
         _broker.PublishAsync(new TaskDeletedIntegrationEvent(@event.TaskId, @event.OwnerId, @event.ProjectId, @event.WasCompleted), context, ct);
 
     public Task HandleAsync(OwnerTasksHeld @event, EventContext context, CancellationToken ct) =>
-        _broker.PublishAsync(new OwnerTasksHeldIntegrationEvent(@event.ClosureId, @event.OwnerId, @event.HeldAt), context, ct);
+        _broker.PublishAsync(new OwnerTasksHeldIntegrationEvent(@event.ClosureId, @event.OwnerId, TasksFeature.ClosureParticipant, @event.HeldAt), context, ct);
 
     public Task HandleAsync(OwnerTasksReleased @event, EventContext context, CancellationToken ct) =>
-        _broker.PublishAsync(new OwnerTasksReleasedIntegrationEvent(@event.ClosureId, @event.OwnerId, @event.ReleasedAt), context, ct);
+        _broker.PublishAsync(new OwnerTasksReleasedIntegrationEvent(@event.ClosureId, @event.OwnerId, TasksFeature.ClosureParticipant, @event.ReleasedAt), context, ct);
 }

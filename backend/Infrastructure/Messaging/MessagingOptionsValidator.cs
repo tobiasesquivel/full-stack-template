@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
+using TemplateApp.Infrastructure.Messaging.Bus;
 
 namespace TemplateApp.Infrastructure.Messaging;
 
@@ -15,6 +16,13 @@ public sealed partial class MessagingOptionsValidator : IValidateOptions<Messagi
 
         if (!PrefixPattern().IsMatch(options.Prefix))
             failures.Add($"{MessagingOptions.Section}:Prefix may only use lowercase letters, digits and hyphens.");
+
+        for (int i = 0; i < options.RetiredBindings.Count; i++)
+        {
+            RetiredBinding binding = options.RetiredBindings[i];
+            if (string.IsNullOrWhiteSpace(binding.Exchange) || string.IsNullOrWhiteSpace(binding.RoutingKey) || string.IsNullOrWhiteSpace(binding.Queue))
+                failures.Add($"{MessagingOptions.Section}:RetiredBindings:{i} needs Exchange, RoutingKey and Queue.");
+        }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }

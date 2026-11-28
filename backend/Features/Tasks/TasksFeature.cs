@@ -21,6 +21,7 @@ internal sealed class TasksFeature : IFeature
 {
     public const string MonolithService = "Monolith";
     public const string PermissionsDeclarationCheck = "permissions";
+    public const string ClosureParticipant = "Tasks";
 
     public void AddServices(IServiceCollection services)
     {
@@ -45,8 +46,8 @@ internal sealed class TasksFeature : IFeature
         services.AddIntegrationEventPublication<PublishTaskEvents.TaskCompletedIntegrationEvent>(TaskEvents.Completed, TaskEvents.Version, TaskEvents.Exchange);
         services.AddIntegrationEventPublication<PublishTaskEvents.TaskReopenedIntegrationEvent>(TaskEvents.Reopened, TaskEvents.Version, TaskEvents.Exchange);
         services.AddIntegrationEventPublication<PublishTaskEvents.TaskDeletedIntegrationEvent>(TaskEvents.Deleted, TaskEvents.Version, TaskEvents.Exchange);
-        services.AddIntegrationEventPublication<PublishTaskEvents.OwnerTasksHeldIntegrationEvent>(TaskEvents.OwnerTasksHeld, TaskEvents.Version, TaskEvents.Exchange);
-        services.AddIntegrationEventPublication<PublishTaskEvents.OwnerTasksReleasedIntegrationEvent>(TaskEvents.OwnerTasksReleased, TaskEvents.Version, TaskEvents.Exchange);
+        services.AddIntegrationEventPublication<PublishTaskEvents.OwnerTasksHeldIntegrationEvent>(ClosureParticipants.OwnerDataHeld, ClosureParticipants.Version, ClosureParticipants.Exchange);
+        services.AddIntegrationEventPublication<PublishTaskEvents.OwnerTasksReleasedIntegrationEvent>(ClosureParticipants.OwnerDataReleased, ClosureParticipants.Version, ClosureParticipants.Exchange);
         services.AddEventHandler<TaskCreated, PublishTaskEvents.TaskEventPublisher>();
         services.AddEventHandler<TaskCompleted, PublishTaskEvents.TaskEventPublisher>();
         services.AddEventHandler<TaskReopened, PublishTaskEvents.TaskEventPublisher>();
@@ -54,10 +55,8 @@ internal sealed class TasksFeature : IFeature
         services.AddEventHandler<OwnerTasksHeld, PublishTaskEvents.TaskEventPublisher>();
         services.AddEventHandler<OwnerTasksReleased, PublishTaskEvents.TaskEventPublisher>();
         services.AddIntegrationEventHandler<DeleteOwnedTasks.UserDeletedIntegrationEvent, DeleteOwnedTasks.UserDeletionsConsumer>(UserEvents.Deleted, UserEvents.Version, UserEvents.Exchange, OwnerTombstones.Consumer);
-        services.AddRetiredBinding(UserEvents.Exchange, UserEvents.AccountClosureRequested, OwnerTombstones.ClosuresConsumer);
-        services.AddRetiredBinding(AuthEvents.Exchange, AuthEvents.AccountClosureRejected, OwnerTombstones.ClosuresConsumer);
-        services.AddIntegrationEventHandler<HoldOwnerTasks.HoldOwnerTasksIntegrationCommand, HoldOwnerTasks.HoldOwnerTasksCommandsConsumer>(TaskCommands.HoldOwnerTasks, TaskCommands.Version, TaskCommands.Exchange, OwnerTombstones.ClosuresConsumer);
-        services.AddIntegrationEventHandler<ReleaseOwnerTasks.ReleaseOwnerTasksIntegrationCommand, ReleaseOwnerTasks.ReleaseOwnerTasksCommandsConsumer>(TaskCommands.ReleaseOwnerTasks, TaskCommands.Version, TaskCommands.Exchange, OwnerTombstones.ClosuresConsumer);
+        services.AddIntegrationEventHandler<HoldOwnerTasks.HoldOwnerTasksIntegrationCommand, HoldOwnerTasks.HoldOwnerTasksCommandsConsumer>(ClosureParticipants.HoldOwnerData, ClosureParticipants.Version, ClosureParticipants.Exchange, OwnerTombstones.ClosuresConsumer);
+        services.AddIntegrationEventHandler<ReleaseOwnerTasks.ReleaseOwnerTasksIntegrationCommand, ReleaseOwnerTasks.ReleaseOwnerTasksCommandsConsumer>(ClosureParticipants.ReleaseOwnerData, ClosureParticipants.Version, ClosureParticipants.Exchange, OwnerTombstones.ClosuresConsumer);
 
         services.AddSingleton<TaskMetrics>();
         services.AddScoped<TaskAccess>();

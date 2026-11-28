@@ -17,21 +17,30 @@ public sealed class RetiredBindingsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task TheBindingsTheChoreographyLeft_AreRemovedWhenTheContractReleasesStart()
+    public async Task TheBindingsEachHostRetiresInItsConfiguration_AreRemovedWhenTheHostStarts()
     {
         IsolatedApi before = await IsolatedApi.StartAsync(_server, _rabbit.Uri);
         TaskEventsBroker broker = await TaskEventsBroker.ConnectAsync(_rabbit, before.Prefix);
         _brokers.Add(broker);
         await broker.BindLegacyAsync("tasks.task-events", "tasks.owner-tasks-held", "auth.account-closures");
+        await broker.BindLegacyAsync("tasks.task-events", "tasks.owner-tasks-held", "users.account-closures");
+        await broker.BindLegacyAsync("tasks.task-events", "tasks.owner-tasks-released", "users.account-closures");
         await broker.BindLegacyAsync("users.user-events", "users.account-closure-requested", "tasks.account-closures");
         await broker.BindLegacyAsync("auth.account-events", "auth.account-closure-rejected", "tasks.account-closures");
+        await broker.BindLegacyAsync("tasks.commands", "tasks.hold-owner-tasks", "tasks.account-closures");
+        await broker.BindLegacyAsync("tasks.commands", "tasks.release-owner-tasks", "tasks.account-closures");
         before.Dispose();
 
         _apis.Add(IsolatedApi.StartOn(before.Database, _rabbit.Uri, before.Prefix));
 
+        string participants = broker.Name("users.closure-participants");
+        string authEvents = broker.Name("auth.account-events");
         Assert.Equal([$"{broker.Name("auth.commands")}:auth.decide-account-closure"], await broker.BindingKeysAsync("auth.account-closures"));
         Assert.Equal(
-            [$"{broker.Name("tasks.commands")}:tasks.hold-owner-tasks", $"{broker.Name("tasks.commands")}:tasks.release-owner-tasks"],
+            [$"{authEvents}:auth.account-closure-rejected", $"{authEvents}:auth.account-deleted", $"{participants}:users.owner-data-held", $"{participants}:users.owner-data-released"],
+            await broker.BindingKeysAsync("users.account-closures"));
+        Assert.Equal(
+            [$"{participants}:users.hold-owner-data", $"{participants}:users.release-owner-data"],
             await broker.BindingKeysAsync("tasks.account-closures"));
     }
 

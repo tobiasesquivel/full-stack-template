@@ -26,6 +26,10 @@ internal sealed class AccountClosureSagaConfiguration : IEntityTypeConfiguration
         builder.Property(s => s.Reason)
             .HasMaxLength(100);
 
+        builder.Property(s => s.Awaiting)
+            .HasDefaultValueSql("'{}'::text[]")
+            .IsRequired();
+
         builder.Property(s => s.Version)
             .IsConcurrencyToken();
 

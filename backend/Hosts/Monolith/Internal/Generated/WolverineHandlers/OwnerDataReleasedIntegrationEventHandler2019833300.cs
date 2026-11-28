@@ -3,24 +3,21 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System;
-using System.Collections.Generic;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: OwnerTasksHeldIntegrationEventHandler467166336
+    // START: OwnerDataReleasedIntegrationEventHandler2019833300
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class OwnerTasksHeldIntegrationEventHandler467166336 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class OwnerDataReleasedIntegrationEventHandler2019833300 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga> _loggerOfAccountClosureSaga;
-        private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
         private readonly System.TimeProvider _timeProvider;
 
-        public OwnerTasksHeldIntegrationEventHandler467166336(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga> loggerOfAccountClosureSaga, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, System.TimeProvider timeProvider)
+        public OwnerDataReleasedIntegrationEventHandler2019833300(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga> loggerOfAccountClosureSaga, System.TimeProvider timeProvider)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfAccountClosureSaga = loggerOfAccountClosureSaga;
-            _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
             _timeProvider = timeProvider;
         }
 
@@ -28,14 +25,20 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.Runtime.ScopedMessageContextHolder>(serviceScope.ServiceProvider).Context = context;
+            
+            /*
+            * Concrete type TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSteps is not public, so requires service location
+            */
+            var accountClosureSteps = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TemplateApp.Features.Users.OrchestrateAccountClosure.IAccountClosureSteps>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var usersDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TemplateApp.Features.Users.Persistence.UsersDbContext>(serviceScope.ServiceProvider);
             // The actual message body
-            var ownerTasksHeldIntegrationEvent = (TemplateApp.Features.Users.OrchestrateAccountClosure.OwnerTasksHeldIntegrationEvent)context.Envelope.Message;
+            var ownerDataReleasedIntegrationEvent = (TemplateApp.Features.Users.OrchestrateAccountClosure.OwnerDataReleasedIntegrationEvent)context.Envelope.Message;
 
             
             // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(usersDbContext, context, _domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(usersDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             // Start the actual database transaction if one does not already exist
             if (usersDbContext.Database.CurrentTransaction == null)
@@ -46,12 +49,12 @@ namespace Internal.Generated.WolverineHandlers
             try
             {
                 // Application-specific Open Telemetry auditing
-                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("ClosureId", ownerTasksHeldIntegrationEvent.ClosureId);
+                Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("ClosureId", ownerDataReleasedIntegrationEvent.ClosureId);
                 TemplateApp.Infrastructure.Messaging.Bus.IntegrationEnvelopeCheck.Before(context.Envelope);
                 Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga");
                 Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga");
-                System.Guid sagaId = ownerTasksHeldIntegrationEvent.ClosureId;
-                if (sagaId == default && !System.Guid.TryParse(context.Envelope.SagaId, out sagaId)) sagaId = ownerTasksHeldIntegrationEvent.ClosureId;
+                System.Guid sagaId = ownerDataReleasedIntegrationEvent.ClosureId;
+                if (sagaId == default && !System.Guid.TryParse(context.Envelope.SagaId, out sagaId)) sagaId = ownerDataReleasedIntegrationEvent.ClosureId;
                 if (sagaId == System.Guid.Empty) throw new Wolverine.Persistence.Sagas.IndeterminateSagaStateIdException(context.Envelope, typeof(TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga), "ClosureId");
                 
                 // Trying to load the existing Saga data
@@ -60,7 +63,7 @@ namespace Internal.Generated.WolverineHandlers
                 {
                     
                     // The actual message execution
-                    TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga.NotFound(ownerTasksHeldIntegrationEvent, _loggerOfAccountClosureSaga);
+                    TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga.NotFound(ownerDataReleasedIntegrationEvent, _loggerOfAccountClosureSaga);
                 }
                 else
                 {
@@ -69,11 +72,7 @@ namespace Internal.Generated.WolverineHandlers
                     Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("wolverine.saga.type", "TemplateApp.Features.Users.OrchestrateAccountClosure.AccountClosureSaga");
                     
                     // The actual message execution
-                    var outgoing1 = accountClosureSaga.Handle(ownerTasksHeldIntegrationEvent, _timeProvider, _loggerOfAccountClosureSaga);
-
-                    
-                    // Outgoing, cascaded message
-                    await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+                    await accountClosureSaga.Handle(ownerDataReleasedIntegrationEvent, accountClosureSteps, _timeProvider, _loggerOfAccountClosureSaga, cancellation).ConfigureAwait(false);
 
                     // Delete the saga if completed, otherwise update it
                     if (accountClosureSaga.IsCompleted())
@@ -125,7 +124,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: OwnerTasksHeldIntegrationEventHandler467166336
+    // END: OwnerDataReleasedIntegrationEventHandler2019833300
     
     
 }

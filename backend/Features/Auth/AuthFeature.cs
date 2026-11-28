@@ -36,7 +36,6 @@ internal sealed class AuthFeature : IFeature
         services.AddEventHandler<AccountDeleted, PublishAuthEvents.AuthEventPublisher>();
         services.AddEventHandler<AccountClosureRejected, PublishAuthEvents.AuthEventPublisher>();
         services.AddIntegrationEventHandler<DecideAccountClosureInfo, DecideAccountClosure.DecideAccountClosureCommandsConsumer>(AuthCommands.DecideAccountClosure, AuthCommands.Version, AuthCommands.Exchange, DecideAccountClosure.DecideAccountClosure.Consumer);
-        services.AddRetiredBinding(TaskEvents.Exchange, TaskEvents.OwnerTasksHeld, DecideAccountClosure.DecideAccountClosure.Consumer);
         AddAuthIdentity(services);
         AddAuthSession(services);
         AddAuthHttpPolicy(services);

@@ -53,7 +53,7 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         using RecordedMeasurements finished = new(after.Pair.Monolith.Services, "TemplateApp.Users", "templateapp.account_closures.finished");
         await after.DrainAsync();
 
-        Assert.Equal("HoldingTasks", midState);
+        Assert.Equal("Holding", midState);
         Assert.Equal("Completed", await DeleteUserBrokerTests.SagaStateAsync(after, closure));
         Assert.Equal("Completed", await DeleteUserBrokerTests.DecisionAsync(after, closure));
         Assert.Equal(1, await HeldRepliesAsync(after, closure));
@@ -76,14 +76,14 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         Assert.Equal("Rejected", await Eventually.Async(() => DeleteUserBrokerTests.DecisionAsync(api, closure), decision => decision == "Rejected", Wait));
         Assert.Equal("Deciding", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
         await api.PublishOutboxAsync<AuthDbContext>();
-        Assert.Equal("ReleasingTasks", await Eventually.Async(() => DeleteUserBrokerTests.SagaStateAsync(api, closure), state => state == "ReleasingTasks", Wait));
+        Assert.Equal("Releasing", await Eventually.Async(() => DeleteUserBrokerTests.SagaStateAsync(api, closure), state => state == "Releasing", Wait));
         JsonElement whileReleasing = await DeleteUserTests.MeAsync(alice, "api/v1/users/me");
         JsonElement closureWhileReleasing = await ClosureAsync(alice, closure);
         await TasksListener.StartAsync(api);
         await api.DrainAsync();
 
         Assert.Equal("closing", whileReleasing.GetProperty("accountStatus").GetString());
-        Assert.Equal(("releasingTasks", "Auth.LastSuperAdmin"), (closureWhileReleasing.GetProperty("state").GetString(), closureWhileReleasing.GetProperty("reason").GetString()));
+        Assert.Equal(("releasing", "Auth.LastSuperAdmin"), (closureWhileReleasing.GetProperty("state").GetString(), closureWhileReleasing.GetProperty("reason").GetString()));
         JsonElement me = await DeleteUserTests.MeAsync(alice, "api/v1/users/me");
         Assert.Equal("active", me.GetProperty("accountStatus").GetString());
         Assert.Equal("Rejected", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
@@ -107,8 +107,8 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         await TasksListener.StartAsync(api);
         await api.DrainAsync();
 
-        Assert.Equal(("holdingTasks", true), (stuck.GetProperty("state").GetString(), stuck.GetProperty("overdue").GetBoolean()));
-        Assert.Equal(["HoldingTasks"], overdue.Values.Select(v => (string)v.Tags["templateapp.account_closure.state"]!));
+        Assert.Equal(("holding", true), (stuck.GetProperty("state").GetString(), stuck.GetProperty("overdue").GetBoolean()));
+        Assert.Equal(["Holding"], overdue.Values.Select(v => (string)v.Tags["templateapp.account_closure.state"]!));
         Assert.Equal("Completed", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
         Assert.True(await OverdueAsync(api, closure));
     }
@@ -122,15 +122,15 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         await TasksListener.StopAsync(api);
         await MonolithListener.StopAsync(api, MonolithListener.Closures);
         (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, bob, "api/v1/users/me");
-        await broker.BindLegacyAsync("tasks.task-events", "tasks.owner-tasks-held", "auth.account-closures");
+        await broker.BindLegacyAsync("users.closure-participants", "users.owner-data-held", "auth.account-closures");
 
-        await broker.PublishAsync("tasks.owner-tasks-held", Guid.NewGuid(), new { closureId = closure, userId = bob.AuthId, heldAt = DateTimeOffset.UtcNow });
-        string? state = await Eventually.Async(() => DeleteUserBrokerTests.SagaStateAsync(api, closure), current => current != "HoldingTasks", Wait);
+        await broker.PublishHeldReplyAsync(Guid.NewGuid(), closure, bob.AuthId, "Tasks");
+        string? state = await Eventually.Async(() => DeleteUserBrokerTests.SagaStateAsync(api, closure), current => current != "Holding", Wait);
         await TasksListener.StartAsync(api);
         await MonolithListener.StartAsync(api, MonolithListener.Closures);
         await api.DrainAsync();
 
-        Assert.NotEqual("HoldingTasks", state);
+        Assert.NotEqual("Holding", state);
         Assert.Equal("Completed", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
     }
 
@@ -163,7 +163,7 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         await api.DrainAsync();
         Guid duplicate = Guid.NewGuid();
 
-        await broker.PublishAsync("tasks.owner-tasks-held", duplicate, new { closureId = closure, userId = bob.AuthId, heldAt = DateTimeOffset.UtcNow });
+        await broker.PublishHeldReplyAsync(duplicate, closure, bob.AuthId, "Tasks");
         Assert.Equal(1, await Eventually.Async(() => HandledAsync(api, duplicate), rows => rows == 1, Wait));
         await api.DrainAsync();
 
@@ -180,7 +180,7 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         Guid closure = Guid.CreateVersion7();
         Guid message = Guid.NewGuid();
 
-        await broker.PublishAsync("tasks.owner-tasks-held", message, new { closureId = closure, userId = bob.AuthId, heldAt = DateTimeOffset.UtcNow });
+        await broker.PublishHeldReplyAsync(message, closure, bob.AuthId, "Tasks");
         Assert.Equal(1, await Eventually.Async(() => HandledAsync(api, message), rows => rows == 1, Wait));
         await api.DrainAsync();
 

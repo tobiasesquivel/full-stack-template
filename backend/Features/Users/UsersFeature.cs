@@ -10,6 +10,7 @@ using TemplateApp.Infrastructure.Hosting;
 using TemplateApp.Infrastructure.Messaging;
 using TemplateApp.Infrastructure.Messaging.Mediator;
 using TemplateApp.Infrastructure.Messaging.Outbox;
+using TemplateApp.Infrastructure.Messaging.Sagas;
 using TemplateApp.Infrastructure.Persistence;
 
 namespace TemplateApp.Features.Users;
@@ -29,11 +30,11 @@ internal sealed class UsersFeature : IFeature
         services.AddEventHandler<UserDeleted, PublishUserEvents.UserEventPublisher>();
         services.AddSaga<AccountClosureSaga, UsersDbContext>();
         services.AddSaga<ScheduleAccountClosure.AccountClosureGracePeriod, UsersDbContext>();
-        services.AddIntegrationCommand<HoldOwnerTasksIntegrationCommand>(TaskCommands.HoldOwnerTasks, TaskCommands.Version, TaskCommands.Exchange);
-        services.AddIntegrationCommand<ReleaseOwnerTasksIntegrationCommand>(TaskCommands.ReleaseOwnerTasks, TaskCommands.Version, TaskCommands.Exchange);
+        services.AddIntegrationCommand<HoldOwnerDataIntegrationCommand>(ClosureParticipants.HoldOwnerData, ClosureParticipants.Version, ClosureParticipants.Exchange);
+        services.AddIntegrationCommand<ReleaseOwnerDataIntegrationCommand>(ClosureParticipants.ReleaseOwnerData, ClosureParticipants.Version, ClosureParticipants.Exchange);
         services.AddIntegrationCommand<DecideAccountClosureInfo>(AuthCommands.DecideAccountClosure, AuthCommands.Version, AuthCommands.Exchange);
-        services.AddSagaMessage<OwnerTasksHeldIntegrationEvent>(TaskEvents.OwnerTasksHeld, TaskEvents.Version, TaskEvents.Exchange, ClosuresConsumer);
-        services.AddSagaMessage<OwnerTasksReleasedIntegrationEvent>(TaskEvents.OwnerTasksReleased, TaskEvents.Version, TaskEvents.Exchange, ClosuresConsumer);
+        services.AddSagaMessage<OwnerDataHeldIntegrationEvent>(ClosureParticipants.OwnerDataHeld, ClosureParticipants.Version, ClosureParticipants.Exchange, ClosuresConsumer);
+        services.AddSagaMessage<OwnerDataReleasedIntegrationEvent>(ClosureParticipants.OwnerDataReleased, ClosureParticipants.Version, ClosureParticipants.Exchange, ClosuresConsumer);
         services.AddSagaMessage<AccountDeletedInfo>(AuthEvents.AccountDeleted, AuthEvents.Version, AuthEvents.Exchange, ClosuresConsumer);
         services.AddSagaMessage<AccountClosureRejectedInfo>(AuthEvents.AccountClosureRejected, AuthEvents.Version, AuthEvents.Exchange, ClosuresConsumer);
         services.AddSingleton<UserMetrics>();
@@ -49,6 +50,7 @@ internal sealed class UsersFeature : IFeature
         services.AddScoped<CancelAccountClosure.CancelAccountClosure>();
         services.AddAfterCommit<UsersDbContext>();
         services.AddScoped<IAccountClosureSteps, AccountClosureSteps>();
+        services.AddScoped<ISagaResumption, AccountClosureResumption>();
         services.AddScoped<AccountClosureHistory>();
         services.AddScoped<StartAccountClosure.StartAccountClosure>();
         services.AddScoped<RemindAccountClosure.RemindAccountClosure>();

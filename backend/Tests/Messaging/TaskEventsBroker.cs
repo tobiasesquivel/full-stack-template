@@ -51,10 +51,16 @@ internal sealed class TaskEventsBroker : IAsyncDisposable
         PublishAsync("auth.account-events", "auth.account-closure-rejected", messageId, new { closureId, userId, reason = "Auth.LastSuperAdmin", rejectedAt = DateTimeOffset.UtcNow });
 
     public Task PublishHoldCommandAsync(Guid messageId, Guid closureId, string userId) =>
-        PublishAsync("tasks.commands", "tasks.hold-owner-tasks", messageId, new { closureId, userId, requestedAt = DateTimeOffset.UtcNow });
+        PublishAsync("users.closure-participants", "users.hold-owner-data", messageId, new { closureId, userId, requestedAt = DateTimeOffset.UtcNow });
 
     public Task PublishReleaseCommandAsync(Guid messageId, Guid closureId, string userId) =>
-        PublishAsync("tasks.commands", "tasks.release-owner-tasks", messageId, new { closureId, userId });
+        PublishAsync("users.closure-participants", "users.release-owner-data", messageId, new { closureId, userId });
+
+    public Task PublishHeldReplyAsync(Guid messageId, Guid closureId, string userId, string participant) =>
+        PublishAsync("users.closure-participants", "users.owner-data-held", messageId, new { closureId, userId, participant, heldAt = DateTimeOffset.UtcNow });
+
+    public Task PublishReleasedReplyAsync(Guid messageId, Guid closureId, string userId, string participant) =>
+        PublishAsync("users.closure-participants", "users.owner-data-released", messageId, new { closureId, userId, participant, releasedAt = DateTimeOffset.UtcNow });
 
     public async Task PublishAsync(string exchange, string type, Guid messageId, object payload, string version = "1")
     {
@@ -82,6 +88,17 @@ internal sealed class TaskEventsBroker : IAsyncDisposable
         foreach (string type in new[] { "tasks.task-created", "tasks.task-completed", "tasks.task-reopened", "tasks.task-deleted" })
             await _channel.QueueBindAsync(Name(Probe), Name(Exchange), type);
     }
+
+    public async Task ListenAsParticipantAsync(string queue)
+    {
+        await _channel.ExchangeDeclareAsync(Name("users.closure-participants"), ExchangeType.Direct, durable: true);
+        await _channel.QueueDeclareAsync(Name(queue), durable: true, exclusive: false, autoDelete: false);
+        foreach (string command in new[] { "users.hold-owner-data", "users.release-owner-data" })
+            await _channel.QueueBindAsync(Name(queue), Name("users.closure-participants"), command);
+    }
+
+    public async Task PurgeAsync(string queue) =>
+        await _channel.QueuePurgeAsync(Name(queue));
 
     public async Task<BasicGetResult?> TakeAsync(string queue) =>
         await _channel.BasicGetAsync(Name(queue), autoAck: true);
