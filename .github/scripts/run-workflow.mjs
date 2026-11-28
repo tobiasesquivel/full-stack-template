@@ -217,8 +217,17 @@ function containers() {
 
 export function removeContainersSince(before) {
   const left = [...containers()].filter((id) => !before.has(id));
-  if (left.length > 0) spawnSync('docker', ['rm', '--force', '--volumes', ...left], { stdio: 'ignore' });
+  if (left.length === 0) return 0;
+  const removed = spawnSync('docker', ['rm', '--force', '--volumes', ...left], { encoding: 'utf8' });
+  if (removed.status !== 0) throw new Error(`docker rm de los contenedores del job terminó con ${removed.status}: ${removed.stderr.trim()}`);
   return left.length;
+}
+
+function checkout(root) {
+  const workspace = mkdtempSync(path.join(os.tmpdir(), 'workflow-workspace-'));
+  const cloned = spawnSync('git', ['clone', '--quiet', '--no-hardlinks', root, workspace], { encoding: 'utf8' });
+  if (cloned.status !== 0) throw new Unsupported(`no pude clonar ${root}; el proyecto tiene que ser un repo git con un commit: ${cloned.stderr.trim()}`);
+  return workspace;
 }
 
 function artifactPath(root, value, context) {
@@ -344,30 +353,39 @@ function runJob(name, job, base, results) {
   let outputs = {};
   let status = 'success';
   for (const matrix of entries) {
-    const context = { status: 'success', values: { ...values, matrix, steps: {} } };
+    const workspace = checkout(base.root);
+    const context = { status: 'success', values: { ...values, github: { ...values.github, workspace }, matrix, steps: {} } };
     const temp = mkdtempSync(path.join(os.tmpdir(), `workflow-${name}-`));
     context.values.runner = { temp, os: 'Linux' };
-    const env = { ...process.env, ...base.env, RUNNER_TEMP: temp, GITHUB_WORKSPACE: base.root, CI: 'true' };
-    const state = { root: base.root, temp, artifacts: base.artifacts, env, counter: 0 };
+    const env = { ...process.env, ...base.env, RUNNER_TEMP: temp, GITHUB_WORKSPACE: workspace, CI: 'true' };
+    const state = { root: workspace, temp, artifacts: base.artifacts, env, counter: 0 };
     for (const [key, value] of Object.entries(job.env ?? {})) state.env[key] = interpolate(String(value), context);
     context.values.env = state.env;
     console.log(`${name}${Object.keys(matrix).length ? ` ${JSON.stringify(matrix)}` : ''}`);
-    const before = containers();
+    const before = base.dedicatedRunner ? containers() : null;
     try {
       for (const step of job.steps ?? []) runStep(step, job, context, state);
     } finally {
-      const removed = removeContainersSince(before);
-      if (removed > 0) console.log(`  - ${removed} contenedores del job borrados, como en un runner nuevo`);
+      if (before) {
+        try {
+          const removed = removeContainersSince(before);
+          if (removed > 0) console.log(`  - ${removed} contenedores del job borrados, como en un runner nuevo`);
+        } catch (error) {
+          console.log(`  - limpieza de contenedores: FAIL (${error.message})`);
+          context.status = 'failure';
+        }
+      }
     }
     outputs = Object.fromEntries(Object.entries(job.outputs ?? {}).map(([key, value]) => [key, interpolate(String(value), context)]));
     if (context.status !== 'success') status = 'failure';
     rmSync(temp, { recursive: true, force: true });
+    rmSync(workspace, { recursive: true, force: true });
   }
   console.log(`${name}: ${status === 'success' ? 'PASS' : 'FAIL'}`);
   return { result: status, outputs };
 }
 
-export function runWorkflow(root, target, { workflowFile = '.github/workflows/ci.yml' } = {}) {
+export function runWorkflow(root, target, { workflowFile = '.github/workflows/ci.yml', dedicatedRunner = false } = {}) {
   const workflow = YAML.parse(readFileSync(path.join(root, workflowFile), 'utf8'));
   const artifacts = mkdtempSync(path.join(os.tmpdir(), 'workflow-artifacts-'));
   const github = {
@@ -382,7 +400,7 @@ export function runWorkflow(root, target, { workflowFile = '.github/workflows/ci
   };
   const baseContext = { status: 'success', values: { github, env: {}, runner: { temp: os.tmpdir(), os: 'Linux' } } };
   const env = Object.fromEntries(Object.entries(workflow.env ?? {}).map(([key, value]) => [key, interpolate(String(value), baseContext)]));
-  const base = { root, artifacts, env, values: { ...baseContext.values, env } };
+  const base = { root, artifacts, env, dedicatedRunner, values: { ...baseContext.values, env } };
   const results = {};
   try {
     for (const name of jobsToRun(workflow, target)) {
@@ -416,11 +434,11 @@ function main(args) {
   }
   const target = option('--job');
   if (!target) {
-    console.error('uso: node .github/scripts/run-workflow.mjs --root <proyecto> (--job <job> | --sinks) [--workflow <archivo>]');
+    console.error('uso: node .github/scripts/run-workflow.mjs --root <proyecto> (--job <job> | --sinks) [--workflow <archivo>] [--runner-dedicado]');
     process.exit(2);
   }
   try {
-    const results = runWorkflow(root, target, { workflowFile });
+    const results = runWorkflow(root, target, { workflowFile, dedicatedRunner: args.includes('--runner-dedicado') });
     const failed = Object.entries(results).filter(([, result]) => result.result !== 'success');
     console.log(`run-workflow ${target}: ${failed.length === 0 ? 'PASS' : `FAIL (${failed.map(([name, result]) => `${name} ${result.result}`).join(', ')})`}`);
     if (failed.length > 0) process.exit(1);

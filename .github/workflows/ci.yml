@@ -550,7 +550,7 @@ jobs:
       - name: Crear Acme.Shop con dotnet new fst, en una carpeta fuera del repo
         run: .github/scripts/crear-proyecto-fst.sh "$RUNNER_TEMP/Acme.Shop" "${{ github.sha }}"
       - name: El job ${{ matrix.job }} y los que necesita, corridos desde la copia limpia del proyecto generado
-        run: node .github/scripts/run-workflow.mjs --root "$RUNNER_TEMP/Acme.Shop" --job "${{ matrix.job }}"
+        run: node .github/scripts/run-workflow.mjs --root "$RUNNER_TEMP/Acme.Shop" --job "${{ matrix.job }}" --runner-dedicado
         env:
           GITHUB_TOKEN: ${{ github.token }}
 #endif

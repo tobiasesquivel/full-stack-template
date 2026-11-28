@@ -9,11 +9,21 @@ import { Unsupported, bakeSets, condition, evaluate, interpolate, jobsToRun, rea
 
 const context = (values = {}, status = 'success') => ({ status, values: { github: { ref: 'refs/heads/main', sha: 'abc' }, env: { A: 'uno' }, ...values } });
 
-function project(workflow) {
+function git(root, ...args) {
+  const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+}
+
+function project(workflow, files = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'run-workflow-'));
+  const out = mkdtempSync(path.join(os.tmpdir(), 'run-workflow-out-'));
   mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
-  writeFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), workflow);
-  return root;
+  writeFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), workflow.replaceAll('@OUT@', out.replaceAll(path.sep, '/')));
+  for (const [file, content] of Object.entries(files)) writeFileSync(path.join(root, file), content);
+  git(root, 'init', '--quiet');
+  git(root, 'add', '-A');
+  git(root, 'commit', '--quiet', '-m', 'proyecto');
+  return { root, out, cleanup: () => [root, out].forEach((dir) => rmSync(dir, { recursive: true, force: true })) };
 }
 
 describe('run-workflow', () => {
@@ -56,7 +66,7 @@ describe('run-workflow', () => {
   });
 
   it('corre un workflow con salidas entre jobs, matriz y artefactos', () => {
-    const root = project(`name: Prueba
+    const { root, out, cleanup } = project(`name: Prueba
 env:
   SALUDO: hola
 jobs:
@@ -85,45 +95,45 @@ jobs:
         with:
           name: saludo
           path: \${{ runner.temp }}/in
-      - run: cat "$RUNNER_TEMP/in/saludo.txt" >> "$GITHUB_WORKSPACE/shards.txt" && echo "\${{ matrix.index }}" >> "$GITHUB_WORKSPACE/shards.txt"
+      - run: cat "$RUNNER_TEMP/in/saludo.txt" >> "@OUT@/shards.txt" && echo "\${{ matrix.index }}" >> "@OUT@/shards.txt"
 `);
     try {
       const results = runWorkflow(root, 'shard');
       assert.equal(results.plan.result, 'success');
       assert.equal(results.shard.result, 'success');
-      assert.equal(readFileSync(path.join(root, 'shards.txt'), 'utf8'), 'hola\n1\nhola\n2\n');
+      assert.equal(readFileSync(path.join(out, 'shards.txt'), 'utf8'), 'hola\n1\nhola\n2\n');
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      cleanup();
     }
   });
 
   it('marca el job como fallido, corre los pasos de limpieza y no corre los jobs que dependen de él', () => {
-    const root = project(`jobs:
+    const { root, out, cleanup } = project(`jobs:
   a:
     runs-on: ubuntu-latest
     steps:
       - run: exit 3
-      - run: echo no >> "$GITHUB_WORKSPACE/log.txt"
+      - run: echo no >> "@OUT@/log.txt"
       - if: always()
-        run: echo limpieza >> "$GITHUB_WORKSPACE/log.txt"
+        run: echo limpieza >> "@OUT@/log.txt"
   b:
     needs: a
     runs-on: ubuntu-latest
     steps:
-      - run: echo b >> "$GITHUB_WORKSPACE/log.txt"
+      - run: echo b >> "@OUT@/log.txt"
 `);
     try {
       const results = runWorkflow(root, 'b');
       assert.equal(results.a.result, 'failure');
       assert.equal(results.b.result, 'skipped');
-      assert.equal(readFileSync(path.join(root, 'log.txt'), 'utf8'), 'limpieza\n');
+      assert.equal(readFileSync(path.join(out, 'log.txt'), 'utf8'), 'limpieza\n');
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      cleanup();
     }
   });
 
   it('sube y baja un artefacto que es un archivo suelto', () => {
-    const root = project(`jobs:
+    const { root, out, cleanup } = project(`jobs:
   a:
     runs-on: ubuntu-latest
     steps:
@@ -140,20 +150,40 @@ jobs:
         with:
           name: tiempos
           path: \${{ runner.temp }}/in
-      - run: cp "$RUNNER_TEMP/in/tiempos.json" "$GITHUB_WORKSPACE/copia.json"
+      - run: cp "$RUNNER_TEMP/in/tiempos.json" "@OUT@/copia.json"
 `);
     try {
       const results = runWorkflow(root, 'b');
       assert.equal(results.b.result, 'success');
-      assert.equal(readFileSync(path.join(root, 'copia.json'), 'utf8'), '{"x":1}\n');
+      assert.equal(readFileSync(path.join(out, 'copia.json'), 'utf8'), '{"x":1}\n');
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      cleanup();
     }
   });
 
-  it('borra los contenedores de cada entrada de la matriz, como un runner nuevo', { skip: spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0 && 'sin Docker' }, () => {
+  it('corre cada job en un checkout limpio: no ve lo que otro job dejó en disco', () => {
+    const { root, cleanup } = project(`jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p bin && echo viejo > bin/app.dll
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: test ! -e bin/app.dll && test -f versionado.txt
+`, { 'versionado.txt': 'sí\n' });
+    try {
+      const results = runWorkflow(root, 'test');
+      assert.equal(results.test.result, 'success');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('en un runner dedicado borra los contenedores de cada entrada de la matriz, como un runner nuevo', { skip: spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0 && 'sin Docker' }, () => {
     const name = `run-workflow-${process.pid}`;
-    const root = project(`jobs:
+    const { root, cleanup } = project(`jobs:
   shard:
     runs-on: ubuntu-latest
     strategy:
@@ -163,17 +193,34 @@ jobs:
       - run: docker run --detach --name ${name} busybox:1.37 sleep 30
 `);
     try {
-      const results = runWorkflow(root, 'shard');
+      const results = runWorkflow(root, 'shard', { dedicatedRunner: true });
       assert.equal(results.shard.result, 'success');
       assert.equal(spawnSync('docker', ['ps', '--all', '--quiet', '--filter', `name=^${name}$`], { encoding: 'utf8' }).stdout.trim(), '');
     } finally {
       spawnSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
-      rmSync(root, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+
+  it('fuera de un runner dedicado no toca los contenedores', { skip: spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0 && 'sin Docker' }, () => {
+    const name = `run-workflow-ajeno-${process.pid}`;
+    const { root, cleanup } = project(`jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker run --detach --name ${name} busybox:1.37 sleep 30
+`);
+    try {
+      assert.equal(runWorkflow(root, 'a').a.result, 'success');
+      assert.notEqual(spawnSync('docker', ['ps', '--all', '--quiet', '--filter', `name=^${name}$`], { encoding: 'utf8' }).stdout.trim(), '');
+    } finally {
+      spawnSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
+      cleanup();
     }
   });
 
   it('falla con una acción que no sabe correr acá', () => {
-    const root = project(`jobs:
+    const { root, out, cleanup } = project(`jobs:
   a:
     runs-on: ubuntu-latest
     steps:
@@ -182,7 +229,7 @@ jobs:
     try {
       assert.throws(() => runWorkflow(root, 'a'), (error) => error instanceof Unsupported && /some\/unknown-action/.test(error.message));
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      cleanup();
     }
   });
 });
