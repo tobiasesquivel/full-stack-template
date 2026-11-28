@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -10,16 +11,32 @@ internal static class MediatorRegistrations
     public const string Eager = "Eager";
     public const string None = "None";
 
-    public static bool TryRead(IInvocationOperation invocation, out INamedTypeSymbol handler, out string transaction)
+    public static bool IsNestedHandler(INamedTypeSymbol type) =>
+        type.ContainingType is not null
+        && type.DeclaredAccessibility == Accessibility.Public
+        && type.GetMembers("Handle").OfType<IMethodSymbol>().Any();
+
+    public static bool TryReadHandler(IInvocationOperation invocation, out INamedTypeSymbol handler)
     {
         handler = null!;
-        transaction = string.Empty;
         var method = invocation.TargetMethod;
         if (!method.Name.Equals("AddMediatorHandler", StringComparison.Ordinal)
             || !method.ContainingType.Name.Equals("MessagingRegistration", StringComparison.Ordinal)
             || !DuneSymbols.NamespaceOf(method.ContainingType).Equals("TemplateApp.Infrastructure.Messaging", StringComparison.Ordinal)
             || method.TypeArguments.Length != 1
             || method.TypeArguments[0] is not INamedTypeSymbol registered)
+        {
+            return false;
+        }
+
+        handler = registered;
+        return true;
+    }
+
+    public static bool TryRead(IInvocationOperation invocation, out INamedTypeSymbol handler, out string transaction)
+    {
+        transaction = string.Empty;
+        if (!TryReadHandler(invocation, out handler))
         {
             return false;
         }
@@ -38,7 +55,6 @@ internal static class MediatorRegistrations
             }
         }
 
-        handler = registered;
         return transaction.Length > 0;
     }
 

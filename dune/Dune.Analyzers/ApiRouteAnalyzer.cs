@@ -129,7 +129,7 @@ public sealed class ApiRouteAnalyzer : DiagnosticAnalyzer
         && (method.Name.Equals("MapGroup", StringComparison.Ordinal) || UnsafeMaps.Contains(method.Name))
         && DuneSymbols.InNamespace(method.ContainingType, "Microsoft.AspNetCore");
 
-    private static bool IsSliceEndpointMap(IMethodSymbol method) =>
+    internal static bool IsSliceEndpointMap(IMethodSymbol method) =>
         method.IsStatic
         && method.Name.Equals("Map", StringComparison.Ordinal)
         && method.Parameters.Length == 1
