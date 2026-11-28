@@ -21,9 +21,15 @@ internal sealed partial class HoldOwnerTasks
         _logger = logger;
     }
 
-    public async Task ExecuteAsync(Guid closureId, string ownerId, EventContext context, CancellationToken ct)
+    public async Task ExecuteAsync(Guid closureId, string ownerId, Guid attempt, IReadOnlyCollection<string> participants, EventContext context, CancellationToken ct)
     {
         AccountClosureTrace.Mark(closureId);
+        if (!participants.Contains(TasksFeature.ClosureParticipant, StringComparer.Ordinal))
+        {
+            LogNotAsked(closureId, ownerId);
+            return;
+        }
+
         await using IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct);
         await OwnerTombstones.LockExclusiveAsync(_db, ownerId, ct);
         bool held = await _db.TryAcceptAsync(context, ct);
@@ -32,9 +38,9 @@ internal sealed partial class HoldOwnerTasks
             DateTimeOffset now = _clock.GetUtcNow();
             OwnerHold? hold = await _db.OwnerHolds.SingleOrDefaultAsync(h => h.OwnerId == ownerId, ct);
             if (hold is null)
-                _db.OwnerHolds.Add(OwnerHold.Hold(ownerId, closureId, now));
+                _db.OwnerHolds.Add(OwnerHold.Hold(ownerId, closureId, attempt, now));
             else
-                hold.Renew(closureId, now);
+                hold.Renew(closureId, attempt, now);
 
             await _db.SaveChangesAsync(ct);
         }
@@ -46,4 +52,7 @@ internal sealed partial class HoldOwnerTasks
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: Tasks holds the tasks of user {UserId}")]
     private partial void LogHeld(Guid closureId, string userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the hold command for user {UserId} does not name Tasks as a participant, Tasks ignores it")]
+    private partial void LogNotAsked(Guid closureId, string userId);
 }

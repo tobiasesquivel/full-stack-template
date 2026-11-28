@@ -13,8 +13,8 @@ using TemplateApp.Features.Users.Persistence;
 namespace TemplateApp.Features.Users.Persistence.Migrations
 {
     [DbContext(typeof(UsersDbContext))]
-    [Migration("20261128054012_TranslateAccountClosureStates")]
-    partial class TranslateAccountClosureStates
+    [Migration("20261128153610_AddAccountClosureParticipants")]
+    partial class AddAccountClosureParticipants
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -120,6 +120,9 @@ namespace TemplateApp.Features.Users.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("ClosureId");
+
+                    b.Property<Guid>("Attempt")
+                        .HasColumnType("uuid");
 
                     b.PrimitiveCollection<List<string>>("Awaiting")
                         .IsRequired()

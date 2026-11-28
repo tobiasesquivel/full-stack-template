@@ -10,6 +10,21 @@ namespace TemplateApp.Tests.Hosting;
 
 public sealed class AccountClosureParticipationTests : IDisposable
 {
+    private static readonly BusName[] TasksListens =
+    [
+        new("Tasks", ClosureParticipation.HoldCommand, ClosureParticipation.Exchange),
+        new("Tasks", ClosureParticipation.ReleaseCommand, ClosureParticipation.Exchange),
+        new("Tasks", ClosureParticipation.UserDeleted, ClosureParticipation.UserEvents),
+    ];
+
+    private static readonly BusName[] TasksAnswers =
+    [
+        new("Tasks", ClosureParticipation.HeldReply, ClosureParticipation.Exchange),
+        new("Tasks", ClosureParticipation.ReleasedReply, ClosureParticipation.Exchange),
+    ];
+
+    private static readonly HostFacts Monolith = new(["Auth", "Projects", "Users"], ["Projects"], [], []);
+
     private readonly string _server;
     private readonly RabbitMqFixture _rabbit;
     private readonly List<IsolatedApi> _apis = [];
@@ -38,16 +53,25 @@ public sealed class AccountClosureParticipationTests : IDisposable
             services.AddScoped<IAccountClosureParticipant, ProbeClosureParticipant>();
         }));
 
-        Assert.Equal(["Monolith: TemplateApp.Tests.Support.Contexts"], ClosureParticipation.MissingParticipants(without.Pair));
+        Assert.Equal(["Monolith: TemplateApp.Tests.Support.Contexts no implementa IAccountClosureParticipant"], ClosureParticipation.MissingParticipants(without.Pair));
         Assert.Empty(ClosureParticipation.MissingParticipants(with.Pair));
     }
 
     [Fact]
-    public async Task AContextInAnotherProcessWithRowsOfAnOwner_FailsWhenItDoesNotListenToTheClosure()
+    public async Task AContextInAnotherProcessWithRowsOfAnOwner_FailsWhenItDoesNotTakePartByTheBus()
     {
         IsolatedApi api = await StartAsync(configureTasks: ProbeDbContext.Register);
 
-        Assert.Equal(["Tasks: TemplateApp.Tests.Support.Contexts"], ClosureParticipation.MissingParticipants(api.Pair));
+        Assert.Equal(
+            [
+                "Tasks: TemplateApp.Tests.Support.Contexts no está en AccountClosure:RemoteParticipants",
+                "Tasks: TemplateApp.Tests.Support.Contexts no escucha users.hold-owner-data en users.closure-participants",
+                "Tasks: TemplateApp.Tests.Support.Contexts no escucha users.release-owner-data en users.closure-participants",
+                "Tasks: TemplateApp.Tests.Support.Contexts no publica users.owner-data-held en users.closure-participants",
+                "Tasks: TemplateApp.Tests.Support.Contexts no publica users.owner-data-released en users.closure-participants",
+                "Tasks: TemplateApp.Tests.Support.Contexts no escucha users.user-deleted en users.user-events",
+            ],
+            ClosureParticipation.MissingParticipants(api.Pair));
     }
 
     [Fact]
@@ -56,7 +80,23 @@ public sealed class AccountClosureParticipationTests : IDisposable
         IsolatedApi api = await StartAsync(configure: services =>
             services.AddSingleton<IOptions<AccountClosureOptions>>(Options.Create(new AccountClosureOptions())));
 
-        Assert.Equal(["Tasks: Tasks"], ClosureParticipation.MissingParticipants(api.Pair));
+        Assert.Equal(["Tasks: Tasks no está en AccountClosure:RemoteParticipants"], ClosureParticipation.MissingParticipants(api.Pair));
+    }
+
+    [Fact]
+    public void ARemoteParticipant_ThatListensOnAnotherExchange_AnswersNothing_OrIgnoresTheDeletion_IsReported()
+    {
+        HostFacts complete = new(["Tasks"], [], TasksListens, TasksAnswers);
+        HostFacts otherExchange = complete with { Subscriptions = [.. TasksListens.Select(s => s.Name == ClosureParticipation.HoldCommand ? s with { Exchange = "tasks.commands" } : s)] };
+        HostFacts silent = complete with { Publications = [] };
+        HostFacts keepsDeletedRows = complete with { Subscriptions = [.. TasksListens.Where(s => s.Name != ClosureParticipation.UserDeleted)] };
+
+        Assert.Empty(ClosureParticipation.Missing(Monolith, complete, ["Tasks"]));
+        Assert.Equal(["Tasks: Tasks no escucha users.hold-owner-data en users.closure-participants"], ClosureParticipation.Missing(Monolith, otherExchange, ["Tasks"]));
+        Assert.Equal(
+            ["Tasks: Tasks no publica users.owner-data-held en users.closure-participants", "Tasks: Tasks no publica users.owner-data-released en users.closure-participants"],
+            ClosureParticipation.Missing(Monolith, silent, ["Tasks"]));
+        Assert.Equal(["Tasks: Tasks no escucha users.user-deleted en users.user-events"], ClosureParticipation.Missing(Monolith, keepsDeletedRows, ["Tasks"]));
     }
 
     public void Dispose()

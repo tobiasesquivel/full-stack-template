@@ -118,6 +118,9 @@ namespace TemplateApp.Features.Users.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("ClosureId");
 
+                    b.Property<Guid>("Attempt")
+                        .HasColumnType("uuid");
+
                     b.PrimitiveCollection<List<string>>("Awaiting")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

@@ -25,9 +25,15 @@ internal sealed partial class ReleaseOwnerTasks
         _logger = logger;
     }
 
-    public async Task ExecuteAsync(Guid closureId, string ownerId, EventContext context, CancellationToken ct)
+    public async Task ExecuteAsync(Guid closureId, string ownerId, Guid attempt, IReadOnlyCollection<string> participants, EventContext context, CancellationToken ct)
     {
         AccountClosureTrace.Mark(closureId);
+        if (!participants.Contains(TasksFeature.ClosureParticipant, StringComparer.Ordinal))
+        {
+            LogNotAsked(closureId, ownerId);
+            return;
+        }
+
         OwnerHold? hold;
         await using (IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct))
         {
@@ -35,7 +41,7 @@ internal sealed partial class ReleaseOwnerTasks
             hold = await _db.OwnerHolds.SingleOrDefaultAsync(h => h.OwnerId == ownerId && h.ClosureId == closureId, ct);
             if (await _db.TryAcceptAsync(context, ct) && hold is not null)
             {
-                hold.Release(_clock.GetUtcNow());
+                hold.Release(attempt, _clock.GetUtcNow());
                 _db.OwnerHolds.Remove(hold);
                 await _db.SaveChangesAsync(ct);
             }
@@ -51,7 +57,7 @@ internal sealed partial class ReleaseOwnerTasks
 
         DateTimeOffset now = _clock.GetUtcNow();
         await _broker.PublishAsync(
-            new OwnerTasksReleasedIntegrationEvent(closureId, ownerId, TasksFeature.ClosureParticipant, now),
+            new OwnerTasksReleasedIntegrationEvent(closureId, ownerId, TasksFeature.ClosureParticipant, attempt, now),
             new EventContext(Guid.NewGuid(), context.Consumer, now, now),
             ct);
         LogNothingHeld(closureId, ownerId);
@@ -62,4 +68,7 @@ internal sealed partial class ReleaseOwnerTasks
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId} was rejected: Tasks holds nothing of user {UserId} for it and answers released")]
     private partial void LogNothingHeld(Guid closureId, string userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the release command for user {UserId} does not name Tasks as a participant, Tasks ignores it")]
+    private partial void LogNotAsked(Guid closureId, string userId);
 }

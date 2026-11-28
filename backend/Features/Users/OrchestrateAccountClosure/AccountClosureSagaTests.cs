@@ -124,7 +124,7 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, bob, "api/v1/users/me");
         await broker.BindLegacyAsync("users.closure-participants", "users.owner-data-held", "auth.account-closures");
 
-        await broker.PublishHeldReplyAsync(Guid.NewGuid(), closure, bob.AuthId, "Tasks");
+        await broker.PublishHeldReplyAsync(Guid.NewGuid(), closure, bob.AuthId, "Tasks", await AttemptAsync(api, closure));
         string? state = await Eventually.Async(() => DeleteUserBrokerTests.SagaStateAsync(api, closure), current => current != "Holding", Wait);
         await TasksListener.StartAsync(api);
         await MonolithListener.StartAsync(api, MonolithListener.Closures);
@@ -163,7 +163,7 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         await api.DrainAsync();
         Guid duplicate = Guid.NewGuid();
 
-        await broker.PublishHeldReplyAsync(duplicate, closure, bob.AuthId, "Tasks");
+        await broker.PublishHeldReplyAsync(duplicate, closure, bob.AuthId, "Tasks", Guid.NewGuid());
         Assert.Equal(1, await Eventually.Async(() => HandledAsync(api, duplicate), rows => rows == 1, Wait));
         await api.DrainAsync();
 
@@ -180,7 +180,7 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
         Guid closure = Guid.CreateVersion7();
         Guid message = Guid.NewGuid();
 
-        await broker.PublishHeldReplyAsync(message, closure, bob.AuthId, "Tasks");
+        await broker.PublishHeldReplyAsync(message, closure, bob.AuthId, "Tasks", Guid.NewGuid());
         Assert.Equal(1, await Eventually.Async(() => HandledAsync(api, message), rows => rows == 1, Wait));
         await api.DrainAsync();
 
@@ -212,6 +212,9 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
     private static Task<long> HeldRepliesAsync(IsolatedApi api, Guid closureId) =>
         api.Pair.Monolith.Services.CountAsync(
             $"""SELECT count(*) AS "Value" FROM tasks."OutboxMessages" WHERE "Type" = 'tasks.owner-tasks-held' AND "Payload"->>'closureId' = {closureId.ToString()}""");
+
+    private static async Task<Guid> AttemptAsync(IsolatedApi api, Guid closureId) =>
+        Guid.Parse((await api.Pair.Monolith.Services.TextAsync($"""SELECT "Attempt"::text AS "Value" FROM users."AccountClosureSagas" WHERE "ClosureId" = {closureId}"""))!);
 
     private static Task<long> HandledAsync(IsolatedApi api, Guid messageId) =>
         api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM wolverine.wolverine_incoming_envelopes WHERE id = {messageId} AND status = 'Handled'""");

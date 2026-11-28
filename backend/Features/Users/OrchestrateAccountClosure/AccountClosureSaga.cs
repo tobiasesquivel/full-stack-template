@@ -17,6 +17,7 @@ public sealed partial class AccountClosureSaga : Saga
     public bool Overdue { get; set; }
     public List<string>? Participants { get; set; }
     public List<string> Awaiting { get; set; } = [];
+    public Guid Attempt { get; set; }
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset StateChangedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
@@ -26,23 +27,24 @@ public sealed partial class AccountClosureSaga : Saga
         Guid closureId,
         string userId,
         DateTimeOffset now,
-        TimeSpan overdueAfter,
-        IReadOnlyList<string> participants)
+        AccountClosureOptions options)
     {
         AccountClosureSaga saga = new()
         {
             Id = closureId,
             UserId = userId,
-            State = participants.Count > 0 ? AccountClosureState.Holding : AccountClosureState.Deciding,
-            Participants = [.. participants],
-            Awaiting = [.. participants],
+            State = options.RemoteParticipants.Length > 0 ? AccountClosureState.Holding : AccountClosureState.Deciding,
+            Participants = [.. options.RemoteParticipants],
+            Awaiting = [.. options.RemoteParticipants],
             StartedAt = now,
             StateChangedAt = now,
         };
-        object first = participants.Count > 0
-            ? new HoldOwnerDataIntegrationCommand(closureId, userId, now)
-            : new DecideAccountClosureInfo(closureId, userId);
-        return (saga, [first, new AccountClosureOverdue(closureId, overdueAfter)]);
+        AccountClosureOverdue overdue = new(closureId, options.OverdueAfter);
+        if (saga.State == AccountClosureState.Deciding)
+            return (saga, [new DecideAccountClosureInfo(closureId, userId), overdue]);
+
+        saga.Attempt = Guid.NewGuid();
+        return (saga, [saga.HoldCommand(now), new AccountClosureResend(closureId, saga.Attempt, options.ResendAfter), overdue]);
     }
 
     public DecideAccountClosureInfo? Handle(
@@ -50,7 +52,7 @@ public sealed partial class AccountClosureSaga : Saga
         TimeProvider clock,
         ILogger<AccountClosureSaga> logger)
     {
-        if (!TryCheckIn(held.Participant, ClosureParticipants.OwnerDataHeld, AccountClosureState.Holding, logger) || Awaiting.Count > 0)
+        if (!TryCheckIn(held.Participant, held.Attempt, ClosureParticipants.OwnerDataHeld, AccountClosureState.Holding, logger) || Awaiting.Count > 0)
             return null;
 
         MoveTo(AccountClosureState.Deciding, ClosureParticipants.OwnerDataHeld, clock, logger);
@@ -95,7 +97,7 @@ public sealed partial class AccountClosureSaga : Saga
         ILogger<AccountClosureSaga> logger,
         CancellationToken ct)
     {
-        if (!TryCheckIn(released.Participant, ClosureParticipants.OwnerDataReleased, AccountClosureState.Releasing, logger) || Awaiting.Count > 0)
+        if (!TryCheckIn(released.Participant, released.Attempt, ClosureParticipants.OwnerDataReleased, AccountClosureState.Releasing, logger) || Awaiting.Count > 0)
             return;
 
         await RejectAsync(ClosureParticipants.OwnerDataReleased, steps, clock, logger, ct);
@@ -117,11 +119,31 @@ public sealed partial class AccountClosureSaga : Saga
             return await ReleaseAsync(Resume, steps, clock, logger, ct);
 
         Awaiting = [.. Participants];
-        if (Awaiting.Count > 0)
-            return [new HoldOwnerDataIntegrationCommand(Id, UserId, clock.GetUtcNow())];
+        if (Awaiting.Count == 0)
+        {
+            MoveTo(AccountClosureState.Deciding, Resume, clock, logger);
+            return [new DecideAccountClosureInfo(Id, UserId)];
+        }
 
-        MoveTo(AccountClosureState.Deciding, Resume, clock, logger);
-        return [new DecideAccountClosureInfo(Id, UserId)];
+        Attempt = Guid.NewGuid();
+        return [HoldCommand(clock.GetUtcNow()), new AccountClosureResend(Id, Attempt, steps.ResendAfter)];
+    }
+
+    public OutgoingMessages Handle(
+        [SagaIdentityFrom(nameof(AccountClosureResend.ClosureId))] AccountClosureResend resend,
+        IAccountClosureSteps steps,
+        TimeProvider clock,
+        ILogger<AccountClosureSaga> logger)
+    {
+        AccountClosureTrace.Mark(Id);
+        if (State is not (AccountClosureState.Holding or AccountClosureState.Releasing) || resend.Attempt != Attempt || Awaiting.Count == 0)
+            return [];
+
+        LogResent(logger, Id, State, string.Join(", ", Awaiting));
+        object command = State == AccountClosureState.Holding
+            ? HoldCommand(clock.GetUtcNow())
+            : new ReleaseOwnerDataIntegrationCommand(Id, UserId, Attempt, [.. Awaiting]);
+        return [command, new AccountClosureResend(Id, Attempt, steps.ResendAfter)];
     }
 
     public void Handle(
@@ -152,9 +174,15 @@ public sealed partial class AccountClosureSaga : Saga
     public static void NotFound(ResumeAccountClosure resume, ILogger<AccountClosureSaga> logger) =>
         LogUnknown(logger, resume.ClosureId, Resume);
 
+    public static void NotFound(AccountClosureResend resend)
+    {
+    }
+
     public static void NotFound(AccountClosureOverdue overdue)
     {
     }
+
+    private HoldOwnerDataIntegrationCommand HoldCommand(DateTimeOffset now) => new(Id, UserId, now, Attempt, [.. Awaiting]);
 
     private async Task<OutgoingMessages> ReleaseAsync(string reply, IAccountClosureSteps steps, TimeProvider clock, ILogger logger, CancellationToken ct)
     {
@@ -168,20 +196,28 @@ public sealed partial class AccountClosureSaga : Saga
         if (State != AccountClosureState.Releasing)
             MoveTo(AccountClosureState.Releasing, reply, clock, logger);
 
-        return [new ReleaseOwnerDataIntegrationCommand(Id, UserId)];
+        Attempt = Guid.NewGuid();
+        return [new ReleaseOwnerDataIntegrationCommand(Id, UserId, Attempt, [.. Awaiting]), new AccountClosureResend(Id, Attempt, steps.ResendAfter)];
     }
 
     private async Task RejectAsync(string reply, IAccountClosureSteps steps, TimeProvider clock, ILogger logger, CancellationToken ct)
     {
         MoveTo(AccountClosureState.Rejected, reply, clock, logger);
+        Awaiting = [];
         FinishedAt = StateChangedAt;
         await steps.RejectAsync(Id, UserId, Reason!, StartedAt, StateChangedAt, ct);
     }
 
-    private bool TryCheckIn(string participant, string reply, AccountClosureState phase, ILogger logger)
+    private bool TryCheckIn(string participant, Guid attempt, string reply, AccountClosureState phase, ILogger logger)
     {
         if (!Accepts(reply, logger, phase))
             return false;
+
+        if (attempt != Attempt)
+        {
+            LogStale(logger, Id, reply, participant, attempt, Attempt);
+            return false;
+        }
 
         if (!Awaiting.Contains(participant, StringComparer.Ordinal))
         {
@@ -223,6 +259,12 @@ public sealed partial class AccountClosureSaga : Saga
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the orchestrator ignores {Reply} from {Participant} because it does not wait for it while {State}")]
     private static partial void LogNotAwaited(ILogger logger, Guid closureId, string reply, string participant, AccountClosureState state);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the orchestrator ignores {Reply} from {Participant} for attempt {Attempt}; it waits for attempt {Current}")]
+    private static partial void LogStale(ILogger logger, Guid closureId, string reply, string participant, Guid attempt, Guid current);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: still {State}, the orchestrator asks [{Awaiting}] again")]
+    private static partial void LogResent(ILogger logger, Guid closureId, AccountClosureState state, string awaiting);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: saved by an earlier version while {State}, the orchestrator resumes it with participants [{Participants}]")]
     private static partial void LogResumed(ILogger logger, Guid closureId, AccountClosureState state, string participants);

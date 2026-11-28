@@ -50,17 +50,17 @@ internal sealed class TaskEventsBroker : IAsyncDisposable
     public Task PublishClosureRejectedAsync(Guid messageId, Guid closureId, string userId) =>
         PublishAsync("auth.account-events", "auth.account-closure-rejected", messageId, new { closureId, userId, reason = "Auth.LastSuperAdmin", rejectedAt = DateTimeOffset.UtcNow });
 
-    public Task PublishHoldCommandAsync(Guid messageId, Guid closureId, string userId) =>
-        PublishAsync("users.closure-participants", "users.hold-owner-data", messageId, new { closureId, userId, requestedAt = DateTimeOffset.UtcNow });
+    public Task PublishHoldCommandAsync(Guid messageId, Guid closureId, string userId, Guid? attempt = null, string[]? participants = null) =>
+        PublishAsync("users.closure-participants", "users.hold-owner-data", messageId, new { closureId, userId, requestedAt = DateTimeOffset.UtcNow, attempt = attempt ?? Guid.NewGuid(), participants = participants ?? ["Tasks"] });
 
-    public Task PublishReleaseCommandAsync(Guid messageId, Guid closureId, string userId) =>
-        PublishAsync("users.closure-participants", "users.release-owner-data", messageId, new { closureId, userId });
+    public Task PublishReleaseCommandAsync(Guid messageId, Guid closureId, string userId, Guid? attempt = null, string[]? participants = null) =>
+        PublishAsync("users.closure-participants", "users.release-owner-data", messageId, new { closureId, userId, attempt = attempt ?? Guid.NewGuid(), participants = participants ?? ["Tasks"] });
 
-    public Task PublishHeldReplyAsync(Guid messageId, Guid closureId, string userId, string participant) =>
-        PublishAsync("users.closure-participants", "users.owner-data-held", messageId, new { closureId, userId, participant, heldAt = DateTimeOffset.UtcNow });
+    public Task PublishHeldReplyAsync(Guid messageId, Guid closureId, string userId, string participant, Guid attempt) =>
+        PublishAsync("users.closure-participants", "users.owner-data-held", messageId, new { closureId, userId, participant, attempt, heldAt = DateTimeOffset.UtcNow });
 
-    public Task PublishReleasedReplyAsync(Guid messageId, Guid closureId, string userId, string participant) =>
-        PublishAsync("users.closure-participants", "users.owner-data-released", messageId, new { closureId, userId, participant, releasedAt = DateTimeOffset.UtcNow });
+    public Task PublishReleasedReplyAsync(Guid messageId, Guid closureId, string userId, string participant, Guid attempt) =>
+        PublishAsync("users.closure-participants", "users.owner-data-released", messageId, new { closureId, userId, participant, attempt, releasedAt = DateTimeOffset.UtcNow });
 
     public async Task PublishAsync(string exchange, string type, Guid messageId, object payload, string version = "1")
     {

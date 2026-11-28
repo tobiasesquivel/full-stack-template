@@ -45,7 +45,7 @@ internal sealed partial class StartAccountClosure
 
         await _history.RecordAsync(closureId, userId, AccountClosureFacts.GraceExpired, AccountClosureFacts.SystemActor, null, now, ct);
         await _history.RecordAsync(closureId, userId, AccountClosureFacts.ClosureStarted, AccountClosureFacts.SystemActor, null, now, ct);
-        (AccountClosureSaga saga, object[] messages) = AccountClosureSaga.Open(closureId, userId, now, _options.OverdueAfter, _options.RemoteParticipants);
+        (AccountClosureSaga saga, object[] messages) = AccountClosureSaga.Open(closureId, userId, now, _options);
         _db.AccountClosureSagas.Add(saga);
         LogStarted(closureId, userId);
         return messages;

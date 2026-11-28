@@ -12,6 +12,9 @@ internal sealed partial record AccountClosureOptions : IValidatableObject
     [Range(1, 604800)]
     public int OverdueAfterSeconds { get; init; } = 900;
 
+    [Range(1, 86400)]
+    public int ResendAfterSeconds { get; init; } = 300;
+
     [Range(1, 31536000)]
     public int GracePeriodSeconds { get; init; } = 1209600;
 
@@ -20,6 +23,8 @@ internal sealed partial record AccountClosureOptions : IValidatableObject
     public string[] RemoteParticipants { get; init; } = [];
 
     public TimeSpan OverdueAfter => TimeSpan.FromSeconds(OverdueAfterSeconds);
+
+    public TimeSpan ResendAfter => TimeSpan.FromSeconds(ResendAfterSeconds);
 
     public TimeSpan GracePeriod => TimeSpan.FromSeconds(GracePeriodSeconds);
 

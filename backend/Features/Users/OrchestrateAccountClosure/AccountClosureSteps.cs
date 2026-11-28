@@ -33,6 +33,8 @@ internal sealed class AccountClosureSteps : IAccountClosureSteps
 
     public IReadOnlyList<string> RemoteParticipants => _options.RemoteParticipants;
 
+    public TimeSpan ResendAfter => _options.ResendAfter;
+
     public async Task CompleteAsync(Guid closureId, string userId, DateTimeOffset startedAt, DateTimeOffset now, CancellationToken ct)
     {
         if (!await _purge.PurgeAsync(closureId, userId, now, ct))
