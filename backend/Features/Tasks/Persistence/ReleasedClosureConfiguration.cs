@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TemplateApp.Features.Tasks.Domain;
+using TemplateApp.Infrastructure.Persistence.Ownership;
 
 namespace TemplateApp.Features.Tasks.Persistence;
 
@@ -21,6 +22,8 @@ internal sealed class ReleasedClosureConfiguration : IEntityTypeConfiguration<Re
             .IsRequired();
 
         builder.HasIndex(c => c.OwnerId);
+
+        builder.ErasedWithOwner(c => c.OwnerId);
 
         builder.ToTable("ReleasedClosures");
     }

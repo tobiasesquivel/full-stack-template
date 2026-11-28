@@ -89,6 +89,33 @@ public sealed class ReleaseOwnerTasksTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task OnceTheOwnerIsDeleted_TheReleaseMarkIsErased_AndLateCommandsWriteNothing()
+    {
+        (IsolatedApi api, TaskEventsBroker broker) = await StartAsync();
+        TestSession alice = await api.SignUpAsync("alice");
+        Guid rejected = Guid.NewGuid();
+        Guid held = Guid.NewGuid();
+        Guid released = Guid.NewGuid();
+        Guid deleted = Guid.NewGuid();
+        await broker.PublishHoldCommandAsync(held, rejected, alice.AuthId);
+        await HoldOwnerTasksTests.AcceptedAsync(api, held);
+        await broker.PublishReleaseCommandAsync(released, rejected, alice.AuthId);
+        await HoldOwnerTasksTests.AcceptedAsync(api, released);
+        long marksBeforeTheDeletion = await MarksAsync(api, alice.AuthId);
+
+        await broker.PublishUserDeletedAsync(deleted, alice.AuthId);
+        Assert.Equal(1, await Eventually.Async(() => HoldOwnerTasksTests.InboxRowsAsync(api, deleted, "tasks.user-deletions"), rows => rows == 1, TimeSpan.FromSeconds(60)));
+        long marksAfterTheDeletion = (await api.Pair.OwnedRowsAsync(alice.AuthId))["tasks.ReleasedClosures"];
+        await broker.PublishReleaseCommandAsync(released, rejected, alice.AuthId);
+        await broker.PublishHoldCommandAsync(Guid.NewGuid(), Guid.NewGuid(), alice.AuthId);
+        await HoldOwnerTasksTests.AcceptedAsync(api, await HoldOwnerTasksTests.MarkerAsync(broker));
+
+        Assert.Equal((1, 0), (marksBeforeTheDeletion, marksAfterTheDeletion));
+        Assert.Equal(0, await MarksAsync(api, alice.AuthId));
+        Assert.Equal(0, await api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM tasks."OwnerHolds" WHERE "OwnerId" = {alice.AuthId}"""));
+    }
+
+    [Fact]
     public async Task AReleaseForAClosureTasksDoesNotHold_StillAnswersReleased_EveryTimeItArrives()
     {
         (IsolatedApi api, TaskEventsBroker broker) = await StartAsync();
@@ -132,6 +159,9 @@ public sealed class ReleaseOwnerTasksTests : IAsyncDisposable
 
         throw new TimeoutException("Tasks did not answer the release command in 60 s.");
     }
+
+    private static Task<long> MarksAsync(IsolatedApi api, string ownerId) =>
+        api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM tasks."ReleasedClosures" WHERE "OwnerId" = {ownerId}""");
 
     private static Task<long> ReleasedEventsAsync(IsolatedApi api, Guid closureId) =>
         api.Pair.Monolith.Services.CountAsync(

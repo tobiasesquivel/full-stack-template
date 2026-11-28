@@ -72,6 +72,8 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
                     b.HasIndex("OwnerId");
 
                     b.ToTable("ReleasedClosures", "tasks");
+
+                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "OwnerId");
                 });
 
             modelBuilder.Entity("TemplateApp.Features.Tasks.Domain.TaskItem", b =>

@@ -53,7 +53,7 @@ public sealed class DeleteUserBrokerTests : IDisposable
         Assert.Equal("active", me.GetProperty("accountStatus").GetString());
         JsonElement last = me.GetProperty("lastClosure");
         Assert.Equal((closure, "rejected", "Auth.LastSuperAdmin"), (last.GetProperty("closureId").GetGuid(), last.GetProperty("outcome").GetString(), last.GetProperty("reason").GetString()));
-        Assert.Equal(new Dictionary<string, long> { ["auth.AspNetUsers"] = 1, ["auth.AspNetUserRoles"] = 2, ["auth.Sessions"] = 1, ["users.UserProfiles"] = 1, ["tasks.TaskItems"] = 2, ["projects.Projects"] = 1 }, (await api.Pair.OwnedRowsAsync(alice.AuthId)).NonZero);
+        Assert.Equal(new Dictionary<string, long> { ["auth.AspNetUsers"] = 1, ["auth.AspNetUserRoles"] = 2, ["auth.Sessions"] = 1, ["users.UserProfiles"] = 1, ["tasks.TaskItems"] = 2, ["tasks.ReleasedClosures"] = 1, ["projects.Projects"] = 1 }, (await api.Pair.OwnedRowsAsync(alice.AuthId)).NonZero);
         Assert.Equal(0, await HoldsAsync(api, alice.AuthId));
         Assert.Equal("Rejected", await DecisionAsync(api, closure));
         await alice.CreateTaskAsync("Después del rechazo");

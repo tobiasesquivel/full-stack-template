@@ -12,7 +12,7 @@ using TemplateApp.Features.Tasks.Persistence;
 namespace TemplateApp.Features.Tasks.Persistence.Migrations
 {
     [DbContext(typeof(TasksDbContext))]
-    [Migration("20261128163340_AddReleasedClosures")]
+    [Migration("20261128171149_AddReleasedClosures")]
     partial class AddReleasedClosures
     {
         /// <inheritdoc />
@@ -75,6 +75,8 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
                     b.HasIndex("OwnerId");
 
                     b.ToTable("ReleasedClosures", "tasks");
+
+                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "OwnerId");
                 });
 
             modelBuilder.Entity("TemplateApp.Features.Tasks.Domain.TaskItem", b =>

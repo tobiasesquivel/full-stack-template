@@ -38,6 +38,13 @@ internal sealed partial class ReleaseOwnerTasks
         await using (IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct))
         {
             await OwnerTombstones.LockExclusiveAsync(_db, ownerId, ct);
+            if (await OwnerTombstones.IsBuriedAsync(_db, ownerId, ct))
+            {
+                await transaction.CommitAsync(ct);
+                LogOwnerDeleted(closureId, ownerId);
+                return;
+            }
+
             await OwnerTombstones.MarkReleasedAsync(_db, closureId, ownerId, _clock.GetUtcNow(), ct);
             hold = await _db.OwnerHolds.SingleOrDefaultAsync(h => h.OwnerId == ownerId && h.ClosureId == closureId, ct);
             if (await _db.TryAcceptAsync(context, ct) && hold is not null)
@@ -72,4 +79,7 @@ internal sealed partial class ReleaseOwnerTasks
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the release command for user {UserId} does not name Tasks as a participant, Tasks ignores it")]
     private partial void LogNotAsked(Guid closureId, string userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: user {UserId} was already deleted, Tasks ignores the release command")]
+    private partial void LogOwnerDeleted(Guid closureId, string userId);
 }

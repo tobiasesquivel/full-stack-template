@@ -33,6 +33,9 @@ internal sealed class OwnerTombstones : LiveOwner.Issuer
             """,
             ct);
 
+    public static Task<bool> IsBuriedAsync(TasksDbContext db, string ownerId, CancellationToken ct) =>
+        db.DeletedOwners.AnyAsync(o => o.OwnerId == ownerId, ct);
+
     public static Task MarkReleasedAsync(TasksDbContext db, Guid closureId, string ownerId, DateTimeOffset releasedAt, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
