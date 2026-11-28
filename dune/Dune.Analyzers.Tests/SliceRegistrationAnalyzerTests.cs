@@ -508,6 +508,35 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task AGroupDeclaredByAPattern_IsSuggested()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueReceiptRoute && line != GetInvoiceRoute && line != IssueInvoiceRoute),
+            declareInvoices: false,
+            mapExtra: "if (Pick(api) is not { } health) return;",
+            extraMembers: "private static RouteGroupBuilder? Pick(RouteGroupBuilder api) => api;"));
+
+        Assert.Equal(3, diagnostics.Length);
+        Assert.All(diagnostics, diagnostic => Assert.Contains("(elegí el grupo según el prefijo que le toca a esta ruta: health o api)", diagnostic.GetMessage(), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TwoMapsCallableWithOnlyTheGroup_AskToKeepOne()
+    {
+        var files = Feature(AllRegistrations.Where(line => line != IssueReceiptRoute))
+            .Select(file => file.Path.EndsWith("IssueReceiptEndpoint.cs", StringComparison.Ordinal)
+                ? (file.Path, file.Source.Replace(
+                    "public static void Map(IEndpointRouteBuilder invoices)",
+                    "public static void Map(IEndpointRouteBuilder invoices, int order = 0)\n    {\n    }\n\n    public static void Map(IEndpointRouteBuilder invoices, string path = \"\")",
+                    StringComparison.Ordinal))
+                : file)
+            .ToArray();
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(files));
+        Assert.StartsWith("'IssueReceiptEndpoint' tiene más de un Map que se puede llamar solo con el grupo, y C# no puede elegir entre ellos: dejá uno solo y agregá", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MovingARegistration_KeepsTheTransactionItHad()
     {
         var diagnostics = await AnalyzeAsync(Feature(

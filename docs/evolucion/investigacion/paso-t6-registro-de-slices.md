@@ -175,9 +175,9 @@ Ejemplos de mensaje (recomendación, formato `'{0}' {1}` como DUNE0032, 0034 y 0
 
 ### 5.7 Límites que la regla declara (como las demás)
 
-- No ve si el método privado que registra se llama de verdad (un ayudante muerto pasa).
-- No ve un registro hecho con un genérico propio (`Registrar<T>()` dentro de `<F>Feature`): el argumento de tipo es un parámetro, no el handler.
-- No decide si una ruta es pública o interna, ni la clase de transacción de un comando: sugiere la más común y nombra la alternativa.
+- No ve si el método privado que registra se llama de verdad (un ayudante muerto pasa). **Histórico:** desde la ronda 2 de la revisión un registro cuenta solo como línea suelta del método de `IFeature`, así que un ayudante no cuenta.
+- No ve un registro hecho con un genérico propio (`Registrar<T>()` dentro de `<F>Feature`): el argumento de tipo es un parámetro, no el handler. (Vigente.)
+- No decide si una ruta es pública o interna, ni la clase de transacción de un comando: sugiere la más común y nombra la alternativa. **Histórico:** desde las rondas 7 a 9, el mensaje da la línea pública y la interna con su condición y lista los grupos posibles, y para un comando deja `<Clase>` y explica las tres.
 
 ## Opciones abiertas (el paso elige con su recomendación)
 

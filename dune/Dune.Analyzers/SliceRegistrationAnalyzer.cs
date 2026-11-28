@@ -43,7 +43,6 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             var state = new State(start.Compilation.GetTypeByMetadataName(FeatureInterface));
             start.RegisterSymbolAction(symbol => CollectSliceType(symbol, state), SymbolKind.NamedType);
             start.RegisterOperationAction(operation => CollectInvocation(operation, state), OperationKind.Invocation);
-            start.RegisterOperationAction(operation => CollectGroup(operation, state), OperationKind.VariableDeclarator);
             start.RegisterSemanticModelAction(model => CollectScope(model, state));
             start.RegisterCompilationEndAction(end => Report(end, state));
         });
@@ -220,6 +219,19 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         method.GetAttributes().Any(attribute => attribute.AttributeClass is { Name: "ConditionalAttribute" } conditional
             && DuneSymbols.NamespaceOf(conditional).Equals("System.Diagnostics", StringComparison.Ordinal));
 
+    private static bool IsRouteGroupType(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { Name: "IEndpointRouteBuilder" or "RouteGroupBuilder" } group
+        && DuneSymbols.NamespaceOf(group).Equals("Microsoft.AspNetCore.Routing", StringComparison.Ordinal);
+
+    private static string WrittenVariableName(ISymbol symbol) =>
+        symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() switch
+        {
+            VariableDeclaratorSyntax declarator => declarator.Identifier.Text,
+            SingleVariableDesignationSyntax designation => designation.Identifier.Text,
+            ParameterSyntax parameter => parameter.Identifier.Text,
+            _ => symbol.Name,
+        };
+
     private static bool IsRegistrationMap(IMethodSymbol map) =>
         map.IsStatic
         && map.Name.Equals("Map", StringComparison.Ordinal)
@@ -227,8 +239,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         && endpoint.Name.EndsWith("Endpoint", StringComparison.Ordinal)
         && DuneSymbols.InNamespace(endpoint, "TemplateApp.Features")
         && map.Parameters.Length >= 1
-        && map.Parameters[0].Type is INamedTypeSymbol { Name: "IEndpointRouteBuilder" or "RouteGroupBuilder" } group
-        && DuneSymbols.NamespaceOf(group).Equals("Microsoft.AspNetCore.Routing", StringComparison.Ordinal)
+        && IsRouteGroupType(map.Parameters[0].Type)
         && map.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams);
 
     private static bool ImplementsFeature(IMethodSymbol method, string member, State state) =>
@@ -248,26 +259,6 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         return operation;
     }
 
-    private static void CollectGroup(OperationAnalysisContext context, State state)
-    {
-        var declarator = (IVariableDeclaratorOperation)context.Operation;
-        var path = DunePaths.Normalize(declarator.Syntax.SyntaxTree.FilePath);
-        if (IsFeatureFile(path, out var feature)
-            && declarator.Symbol.Type is INamedTypeSymbol { Name: "RouteGroupBuilder" }
-            && declarator.Syntax.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is { Parent: BlockSyntax { Parent: BaseMethodDeclarationSyntax } }
-            && declarator.SemanticModel?.GetEnclosingSymbol(declarator.Syntax.SpanStart, context.CancellationToken) is IMethodSymbol method)
-        {
-            if (ImplementsFeature(method, MapEndpoints, state))
-            {
-                state.Groups.Add((feature, MapEndpoints, ((VariableDeclaratorSyntax)declarator.Syntax).Identifier.Text));
-            }
-            else if (ImplementsFeature(method, MapInternalEndpoints, state))
-            {
-                state.Groups.Add((feature, MapInternalEndpoints, ((VariableDeclaratorSyntax)declarator.Syntax).Identifier.Text));
-            }
-        }
-    }
-
     private static void CollectScope(SemanticModelAnalysisContext context, State state)
     {
         var model = context.SemanticModel;
@@ -279,8 +270,31 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
         foreach (var declaration in model.SyntaxTree.GetRoot(context.CancellationToken).DescendantNodes().OfType<MethodDeclarationSyntax>())
         {
-            if (model.GetDeclaredSymbol(declaration, context.CancellationToken) is not IMethodSymbol { Parameters.Length: 1 } method
-                || !ImplementsFeature(method, AddServices, state))
+            if (model.GetDeclaredSymbol(declaration, context.CancellationToken) is not IMethodSymbol { Parameters.Length: 1 } method)
+            {
+                continue;
+            }
+
+            foreach (var member in new[] { MapEndpoints, MapInternalEndpoints })
+            {
+                if (ImplementsFeature(method, member, state) && declaration.Body is { Statements.Count: > 0 } body)
+                {
+                    foreach (var symbol in model.LookupSymbols(body.Statements[0].SpanStart))
+                    {
+                        var type = symbol switch
+                        {
+                            ILocalSymbol local => local.Type,
+                            _ => null,
+                        };
+                        if (IsRouteGroupType(type) && WrittenVariableName(symbol) is { Length: > 0 } name)
+                        {
+                            state.Groups.Add((feature, member, name));
+                        }
+                    }
+                }
+            }
+
+            if (!ImplementsFeature(method, AddServices, state))
             {
                 continue;
             }
@@ -356,6 +370,13 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         if (maps.Count == 0)
         {
             return "no tiene un método static void Map(IEndpointRouteBuilder grupo) y " + feature + "Feature no lo puede registrar: declaralo y agregá " + lines;
+        }
+
+        if (maps.Where(map => Callable(map) && !IsConditional(map))
+            .GroupBy(map => map.Parameters[0].Type, SymbolEqualityComparer.Default)
+            .Any(same => same.Count() > 1))
+        {
+            return "tiene más de un Map que se puede llamar solo con el grupo, y C# no puede elegir entre ellos: dejá uno solo y agregá " + lines;
         }
 
         if (!maps.Any(map => Callable(map) && !IsConditional(map)))
