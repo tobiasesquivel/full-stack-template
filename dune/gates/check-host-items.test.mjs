@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hostFromDeclaration, referenceViolations, violations } from './check-host-items.mjs';
+import { hostFromDeclaration, missingFeatures, referenceViolations, violations } from './check-host-items.mjs';
 
 const monolith = hostFromDeclaration('backend/Hosts/Monolith/TemplateApp.csproj', { DuneHostExcludedFeatures: 'Tasks' });
 const tasks = hostFromDeclaration('backend/Hosts/Tasks/TemplateApp.Tasks.csproj', { DuneHostFeatures: 'Tasks,Health' });
@@ -45,6 +45,17 @@ describe('check-host-items', () => {
     assert.equal(all.problem, undefined);
     assert.deepEqual(violations(all, ['backend/Hosts/Monolith/Program.cs', 'backend/Features/Invoices/InvoicesFeature.cs']), []);
     assert.deepEqual(violations(all, ['backend/Features/Users/GetUser/GetUserTests.cs']).length, 1);
+  });
+
+  it('rechaza un host que declara todas las features y deja una afuera', () => {
+    const all = hostFromDeclaration('backend/Hosts/Monolith/Acme.Shop.csproj', { DuneHostAllFeatures: 'true' }, ['Auth', 'Health', 'Users']);
+    const files = ['backend/Features/Auth/AuthFeature.cs', 'backend/Features/Users/UsersFeature.cs', 'backend/Features/Health/GetLiveness/GetLivenessTests.cs'];
+    const [failure, ...rest] = missingFeatures(all, files, ['Auth', 'Health', 'Users']);
+    assert.ok(failure?.includes('declara DuneHostAllFeatures y no compila ningún archivo de backend/Features/Health/'), failure);
+    assert.deepEqual(rest, []);
+    assert.deepEqual(missingFeatures(all, [...files, 'backend/Features/Health/HealthFeature.cs'], ['Auth', 'Health', 'Users']), []);
+    const excluded = hostFromDeclaration('backend/Hosts/Monolith/TemplateApp.csproj', { DuneHostExcludedFeatures: 'Tasks' }, ['Auth', 'Tasks']);
+    assert.deepEqual(missingFeatures(excluded, ['backend/Features/Auth/AuthFeature.cs'], ['Auth', 'Tasks']), []);
   });
 
   it('rechaza un nombre mal escrito en la declaración, que dejaría pasar la feature', () => {

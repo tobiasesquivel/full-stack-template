@@ -43,6 +43,7 @@ export function hostFromDeclaration(project, { DuneHostFeatures, DuneHostExclude
       project,
       scope: 'el host compila sus archivos y todas las Features (DuneHostAllFeatures de su .csproj)',
       compiles: ownsFeature(() => true),
+      requiresEvery: true,
     };
   }
   return features.length > 0
@@ -56,6 +57,20 @@ export function hostFromDeclaration(project, { DuneHostFeatures, DuneHostExclude
         scope: `el host compila sus archivos y Features salvo Features/${names(DuneHostExcludedFeatures).join(', Features/')} (DuneHostExcludedFeatures de su .csproj)`,
         compiles: ownsFeature((feature) => !excluded.includes(feature.toLowerCase())),
       };
+}
+
+export function missingFeatures(host, files, knownFeatures) {
+  if (!host.requiresEvery) return [];
+  const compiled = new Set(
+    files
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => !file.toLowerCase().endsWith('tests.cs'))
+      .map((file) => /^backend\/Features\/([^/]+)\//.exec(file)?.[1])
+      .filter(Boolean),
+  );
+  return knownFeatures
+    .filter((feature) => !compiled.has(feature))
+    .map((feature) => `${RULE}: ${host.project} declara DuneHostAllFeatures y no compila ningún archivo de backend/Features/${feature}/; sacá el Compile Remove o declará <DuneHostExcludedFeatures>${feature}</DuneHostExcludedFeatures>`);
 }
 
 export function violations(host, files) {
@@ -117,7 +132,7 @@ function main() {
       }
       counts.push(`${host.project} en ${configuration}: ${files.length} archivos y ${references.length} referencias`);
       if (files.length === 0) failures.push(`${RULE}: ${host.project} no compila ningún archivo en ${configuration}; el gate no tiene qué revisar`);
-      failures.push(...violations(host, files), ...referenceViolations(host, references));
+      failures.push(...violations(host, files), ...missingFeatures(host, files, features), ...referenceViolations(host, references));
     }
   }
   console.log(`check-host-items: ${failures.length === 0 ? 'PASS' : 'FAIL'} (${counts.join(', ')})`);
