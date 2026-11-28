@@ -75,9 +75,9 @@ internal sealed partial record GetAccountClosureQuery
 
         private static string Describe(AccountClosureState state) => state switch
         {
-            AccountClosureState.HoldingTasks => "holdingTasks",
+            AccountClosureState.Holding => "holding",
             AccountClosureState.Deciding => "deciding",
-            AccountClosureState.ReleasingTasks => "releasingTasks",
+            AccountClosureState.Releasing => "releasing",
             AccountClosureState.Completed => "completed",
             AccountClosureState.Rejected => "rejected",
             _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown closure state."),

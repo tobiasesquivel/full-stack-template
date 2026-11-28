@@ -45,13 +45,13 @@ internal sealed partial class StartAccountClosure
 
         await _history.RecordAsync(closureId, userId, AccountClosureFacts.GraceExpired, AccountClosureFacts.SystemActor, null, now, ct);
         await _history.RecordAsync(closureId, userId, AccountClosureFacts.ClosureStarted, AccountClosureFacts.SystemActor, null, now, ct);
-        (AccountClosureSaga saga, object[] messages) = AccountClosureSaga.Open(closureId, userId, now, _options.OverdueAfter);
+        (AccountClosureSaga saga, object[] messages) = AccountClosureSaga.Open(closureId, userId, now, _options);
         _db.AccountClosureSagas.Add(saga);
         LogStarted(closureId, userId);
         return messages;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the grace period ended, Users marks user {UserId} as closing and the orchestrator asks Tasks to hold the tasks")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the grace period ended, Users marks user {UserId} as closing and the orchestrator asks the participants to hold their data")]
     private partial void LogStarted(Guid closureId, string userId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the grace period ended but user {UserId} no longer has it scheduled, nothing starts")]

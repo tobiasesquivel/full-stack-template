@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using TemplateApp.Features.Users.Domain;
 using TemplateApp.Features.Users.Persistence;
 using TemplateApp.Features.Users.Telemetry;
@@ -12,20 +13,27 @@ internal sealed class AccountClosureSteps : IAccountClosureSteps
     private readonly AccountClosureHistory _history;
     private readonly UserMetrics _metrics;
     private readonly AfterCommit _afterCommit;
+    private readonly AccountClosureOptions _options;
 
     public AccountClosureSteps(
         CompleteAccountClosure.CompleteAccountClosure purge,
         CancelAccountClosure.CancelAccountClosure restore,
         AccountClosureHistory history,
         UserMetrics metrics,
-        AfterCommit afterCommit)
+        AfterCommit afterCommit,
+        IOptions<AccountClosureOptions> options)
     {
         _purge = purge;
         _restore = restore;
         _history = history;
         _metrics = metrics;
         _afterCommit = afterCommit;
+        _options = options.Value;
     }
+
+    public IReadOnlyList<string> RemoteParticipants => _options.RemoteParticipants;
+
+    public TimeSpan ResendAfter => _options.ResendAfter;
 
     public async Task CompleteAsync(Guid closureId, string userId, DateTimeOffset startedAt, DateTimeOffset now, CancellationToken ct)
     {

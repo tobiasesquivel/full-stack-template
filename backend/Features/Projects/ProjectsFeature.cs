@@ -1,7 +1,7 @@
 using FluentValidation;
-using TemplateApp.Features.Projects.Contracts;
 using TemplateApp.Features.Projects.MessageNames;
 using TemplateApp.Features.Projects.Persistence;
+using TemplateApp.Infrastructure.Persistence.Ownership;
 using TemplateApp.Infrastructure.Hosting;
 using TemplateApp.Infrastructure.Http.Remote;
 using TemplateApp.Infrastructure.Messaging;
@@ -17,7 +17,7 @@ internal sealed class ProjectsFeature : IFeature
     public void AddServices(IServiceCollection services)
     {
         services.AddMigratedDbContext<ProjectsDbContext>(ProjectsDbContext.Schema, adoptsLegacyTables: false);
-        services.AddScoped<IProjectsModule, ProjectsModule>();
+        services.AddScoped<IAccountClosureParticipant, DeleteOwnedProjects.DeleteOwnedProjects>();
         services.AddScoped<ProjectResponses>();
         services.AddMediatorHandler<FindAssignableProject.FindAssignableProjectQuery.Handler>(MediatorTransaction.None);
         services.AddMediatorHandler<CreateProject.CreateProjectCommand.Handler>(MediatorTransaction.Atomic);

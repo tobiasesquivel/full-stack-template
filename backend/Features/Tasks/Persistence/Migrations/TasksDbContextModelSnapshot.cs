@@ -54,6 +54,28 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
                     b.ToTable("OwnerHolds", "tasks");
                 });
 
+            modelBuilder.Entity("TemplateApp.Features.Tasks.Domain.ReleasedClosure", b =>
+                {
+                    b.Property<Guid>("ClosureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTimeOffset>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ClosureId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("ReleasedClosures", "tasks");
+
+                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "OwnerId");
+                });
+
             modelBuilder.Entity("TemplateApp.Features.Tasks.Domain.TaskItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -96,9 +118,11 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
                     b.HasIndex("OwnerId", "CreatedAt", "Id");
 
                     b.ToTable("TaskItems", "tasks");
+
+                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "OwnerId");
                 });
 
-            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.InboxMessage", b =>
+            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.Inbox.InboxMessage", b =>
                 {
                     b.Property<Guid>("MessageId")
                         .HasColumnType("uuid");
@@ -115,7 +139,7 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
                     b.ToTable("InboxMessages", "tasks");
                 });
 
-            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.OutboxMessage", b =>
+            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.Outbox.OutboxMessage", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -174,7 +198,7 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
                     b.ToTable("OutboxMessages", "tasks");
                 });
 
-            modelBuilder.Entity("TemplateApp.Infrastructure.Persistence.AuditEntry", b =>
+            modelBuilder.Entity("TemplateApp.Infrastructure.Persistence.Audit.AuditEntry", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()

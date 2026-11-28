@@ -13,5 +13,5 @@ internal sealed class HoldOwnerTasksCommandsConsumer : IIntegrationEventHandler<
     }
 
     public Task HandleAsync(HoldOwnerTasksIntegrationCommand command, EventContext context, CancellationToken ct) =>
-        _slice.ExecuteAsync(command.ClosureId, command.UserId, context, ct);
+        _slice.ExecuteAsync(command.ClosureId, command.UserId, command.Attempt, command.Participants ?? [], context, ct);
 }

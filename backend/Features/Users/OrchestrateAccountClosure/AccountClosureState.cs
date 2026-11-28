@@ -2,9 +2,9 @@ namespace TemplateApp.Features.Users.OrchestrateAccountClosure;
 
 public enum AccountClosureState
 {
-    HoldingTasks,
+    Holding,
     Deciding,
-    ReleasingTasks,
+    Releasing,
     Completed,
     Rejected,
 }

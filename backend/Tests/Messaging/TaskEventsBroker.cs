@@ -50,11 +50,17 @@ internal sealed class TaskEventsBroker : IAsyncDisposable
     public Task PublishClosureRejectedAsync(Guid messageId, Guid closureId, string userId) =>
         PublishAsync("auth.account-events", "auth.account-closure-rejected", messageId, new { closureId, userId, reason = "Auth.LastSuperAdmin", rejectedAt = DateTimeOffset.UtcNow });
 
-    public Task PublishHoldCommandAsync(Guid messageId, Guid closureId, string userId) =>
-        PublishAsync("tasks.commands", "tasks.hold-owner-tasks", messageId, new { closureId, userId, requestedAt = DateTimeOffset.UtcNow });
+    public Task PublishHoldCommandAsync(Guid messageId, Guid closureId, string userId, Guid? attempt = null, string[]? participants = null) =>
+        PublishAsync("users.closure-participants", "users.hold-owner-data", messageId, new { closureId, userId, requestedAt = DateTimeOffset.UtcNow, attempt = attempt ?? Guid.NewGuid(), participants = participants ?? ["Tasks"] });
 
-    public Task PublishReleaseCommandAsync(Guid messageId, Guid closureId, string userId) =>
-        PublishAsync("tasks.commands", "tasks.release-owner-tasks", messageId, new { closureId, userId });
+    public Task PublishReleaseCommandAsync(Guid messageId, Guid closureId, string userId, Guid? attempt = null, string[]? participants = null) =>
+        PublishAsync("users.closure-participants", "users.release-owner-data", messageId, new { closureId, userId, attempt = attempt ?? Guid.NewGuid(), participants = participants ?? ["Tasks"] });
+
+    public Task PublishHeldReplyAsync(Guid messageId, Guid closureId, string userId, string participant, Guid attempt) =>
+        PublishAsync("users.closure-participants", "users.owner-data-held", messageId, new { closureId, userId, participant, attempt, heldAt = DateTimeOffset.UtcNow });
+
+    public Task PublishReleasedReplyAsync(Guid messageId, Guid closureId, string userId, string participant, Guid attempt) =>
+        PublishAsync("users.closure-participants", "users.owner-data-released", messageId, new { closureId, userId, participant, attempt, releasedAt = DateTimeOffset.UtcNow });
 
     public async Task PublishAsync(string exchange, string type, Guid messageId, object payload, string version = "1")
     {
@@ -82,6 +88,20 @@ internal sealed class TaskEventsBroker : IAsyncDisposable
         foreach (string type in new[] { "tasks.task-created", "tasks.task-completed", "tasks.task-reopened", "tasks.task-deleted" })
             await _channel.QueueBindAsync(Name(Probe), Name(Exchange), type);
     }
+
+    public Task ListenAsParticipantAsync(string queue) =>
+        ListenAsync(queue, "users.closure-participants", "users.hold-owner-data", "users.release-owner-data");
+
+    public async Task ListenAsync(string queue, string exchange, params string[] routingKeys)
+    {
+        await _channel.ExchangeDeclareAsync(Name(exchange), ExchangeType.Direct, durable: true);
+        await _channel.QueueDeclareAsync(Name(queue), durable: true, exclusive: false, autoDelete: false);
+        foreach (string routingKey in routingKeys)
+            await _channel.QueueBindAsync(Name(queue), Name(exchange), routingKey);
+    }
+
+    public async Task PurgeAsync(string queue) =>
+        await _channel.QueuePurgeAsync(Name(queue));
 
     public async Task<BasicGetResult?> TakeAsync(string queue) =>
         await _channel.BasicGetAsync(Name(queue), autoAck: true);

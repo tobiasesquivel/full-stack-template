@@ -23,7 +23,6 @@ public sealed class BusNameAnalyzer : DiagnosticAnalyzer
         ("AddIntegrationEventHandler", new[] { "name", "version", "exchange" }),
         ("AddIntegrationCommand", new[] { "name", "version", "exchange" }),
         ("AddSagaMessage", new[] { "name", "version", "exchange" }),
-        ("AddRetiredBinding", new[] { "exchange", "routingKey" }),
     };
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>

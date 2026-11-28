@@ -86,7 +86,7 @@ public sealed class HoldOwnerTasksTests : IAsyncDisposable
         api.Pair.Monolith.Services.CountAsync(
             $"""SELECT count(*) AS "Value" FROM tasks."OwnerHolds" WHERE "OwnerId" = {ownerId} AND "ClosureId" = {closureId}""");
 
-    private static Task<long> InboxRowsAsync(IsolatedApi api, Guid messageId, string consumer) =>
+    internal static Task<long> InboxRowsAsync(IsolatedApi api, Guid messageId, string consumer) =>
         api.Pair.Monolith.Services.CountAsync(
             $"""SELECT count(*) AS "Value" FROM tasks."InboxMessages" WHERE "MessageId" = {messageId} AND "Consumer" = {consumer}""");
 

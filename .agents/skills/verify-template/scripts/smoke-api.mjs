@@ -189,7 +189,7 @@ async function scheduleClosure(client) {
     `El cierre vence en ${Math.round(closesIn / 1000)} s: el smoke necesita un período de gracia corto (AccountClosure__GracePeriodSeconds, en Compose ACCOUNT_CLOSURE_GRACE_SECONDS)`);
   const closure = await client.request('GET', `users/closures/${accepted.payload.closureId}`, undefined, { expected: 200 });
   assert.equal(closure.payload.closureId, accepted.payload.closureId, 'El cierre agendado se lee con el mismo id del 202');
-  assert.ok(['scheduled', 'holdingTasks', 'deciding', 'completed'].includes(closure.payload.state), `El cierre recién pedido está agendado o ya en curso, no en ${closure.payload.state}`);
+  assert.ok(['scheduled', 'holding', 'deciding', 'completed'].includes(closure.payload.state), `El cierre recién pedido está agendado o ya en curso, no en ${closure.payload.state}`);
   assert.equal(closure.payload.closesAt, accepted.payload.closesAt, 'La lectura del cierre trae la misma fecha de cierre');
   const history = await client.request('GET', `users/closures/${accepted.payload.closureId}/history`, undefined, { expected: 200 });
   assert.equal(history.payload.items[0].kind, 'requested', 'El historial del cierre empieza con el pedido');
