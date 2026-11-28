@@ -38,6 +38,7 @@ internal sealed partial class ReleaseOwnerTasks
         await using (IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct))
         {
             await OwnerTombstones.LockExclusiveAsync(_db, ownerId, ct);
+            await OwnerTombstones.MarkReleasedAsync(_db, closureId, ownerId, _clock.GetUtcNow(), ct);
             hold = await _db.OwnerHolds.SingleOrDefaultAsync(h => h.OwnerId == ownerId && h.ClosureId == closureId, ct);
             if (await _db.TryAcceptAsync(context, ct) && hold is not null)
             {

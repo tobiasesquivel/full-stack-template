@@ -19,12 +19,15 @@ internal sealed class TasksDbContext : DbContext
 
     public DbSet<OwnerHold> OwnerHolds => Set<OwnerHold>();
 
+    public DbSet<ReleasedClosure> ReleasedClosures => Set<ReleasedClosure>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfiguration(new TaskItemConfiguration());
         modelBuilder.ApplyConfiguration(new DeletedOwnerConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerHoldConfiguration());
+        modelBuilder.ApplyConfiguration(new ReleasedClosureConfiguration());
         modelBuilder.MapSharedAuditEntries();
         modelBuilder.MapOutbox();
         modelBuilder.MapInbox();

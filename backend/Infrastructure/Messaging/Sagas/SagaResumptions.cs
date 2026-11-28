@@ -4,6 +4,9 @@ namespace TemplateApp.Infrastructure.Messaging.Sagas;
 
 internal sealed partial class SagaResumptions : BackgroundService
 {
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan LastRetry = TimeSpan.FromSeconds(60);
+
     private readonly IServiceScopeFactory _scopes;
     private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<SagaResumptions> _logger;
@@ -20,19 +23,40 @@ internal sealed partial class SagaResumptions : BackgroundService
         if (!await StartedAsync(stoppingToken))
             return;
 
-        try
+        TimeSpan wait = FirstRetry;
+        while (!stoppingToken.IsCancellationRequested)
         {
-            await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
-            IMessageBus bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
-            foreach (ISagaResumption resumption in scope.ServiceProvider.GetServices<ISagaResumption>())
+            try
             {
-                foreach (object message in await resumption.PendingAsync(stoppingToken))
-                    await bus.SendAsync(message);
+                await ResumeAsync(stoppingToken);
+                return;
             }
+            catch (Exception error) when (!stoppingToken.IsCancellationRequested)
+            {
+                LogNotResumed(error, wait);
+            }
+
+            try
+            {
+                await Task.Delay(wait, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            wait = TimeSpan.FromTicks(Math.Min(wait.Ticks * 2, LastRetry.Ticks));
         }
-        catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+    }
+
+    private async Task ResumeAsync(CancellationToken stoppingToken)
+    {
+        await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
+        IMessageBus bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        foreach (ISagaResumption resumption in scope.ServiceProvider.GetServices<ISagaResumption>())
         {
-            LogNotResumed(error);
+            foreach (object message in await resumption.PendingAsync(stoppingToken))
+                await bus.SendAsync(message);
         }
     }
 
@@ -52,6 +76,6 @@ internal sealed partial class SagaResumptions : BackgroundService
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not resume the sagas saved by an earlier version at startup; they are tried again on the next start")]
-    private partial void LogNotResumed(Exception error);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not resume the sagas saved by an earlier version; trying again in {Wait}")]
+    private partial void LogNotResumed(Exception error, TimeSpan wait);
 }

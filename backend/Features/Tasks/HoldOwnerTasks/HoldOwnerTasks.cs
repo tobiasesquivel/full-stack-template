@@ -32,6 +32,13 @@ internal sealed partial class HoldOwnerTasks
 
         await using IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct);
         await OwnerTombstones.LockExclusiveAsync(_db, ownerId, ct);
+        if (await _db.ReleasedClosures.AnyAsync(c => c.ClosureId == closureId, ct))
+        {
+            await transaction.CommitAsync(ct);
+            LogAlreadyReleased(closureId, ownerId);
+            return;
+        }
+
         bool held = await _db.TryAcceptAsync(context, ct);
         if (held)
         {
@@ -55,4 +62,7 @@ internal sealed partial class HoldOwnerTasks
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: the hold command for user {UserId} does not name Tasks as a participant, Tasks ignores it")]
     private partial void LogNotAsked(Guid closureId, string userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: Tasks already released user {UserId} for this closure, a late hold command does not hold again")]
+    private partial void LogAlreadyReleased(Guid closureId, string userId);
 }

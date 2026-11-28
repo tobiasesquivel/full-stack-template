@@ -33,6 +33,15 @@ internal sealed class OwnerTombstones : LiveOwner.Issuer
             """,
             ct);
 
+    public static Task MarkReleasedAsync(TasksDbContext db, Guid closureId, string ownerId, DateTimeOffset releasedAt, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO tasks."ReleasedClosures" ("ClosureId", "OwnerId", "ReleasedAt")
+            VALUES ({closureId}, {ownerId}, {releasedAt})
+            ON CONFLICT ("ClosureId") DO NOTHING
+            """,
+            ct);
+
     public static async Task<ErrorOr<LiveOwner>> FindLiveAsync(TasksDbContext db, string ownerId, CancellationToken ct)
     {
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock_shared({LockSpace}, {LockKey(ownerId)})", ct);

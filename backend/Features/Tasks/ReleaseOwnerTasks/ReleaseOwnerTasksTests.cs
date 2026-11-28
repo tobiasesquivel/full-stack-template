@@ -69,6 +69,26 @@ public sealed class ReleaseOwnerTasksTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AHoldThatArrivesAfterTheRelease_DoesNotHoldTheOwnerAgain()
+    {
+        (IsolatedApi api, TaskEventsBroker broker) = await StartAsync();
+        TestSession alice = await api.SignUpAsync("alice");
+        Guid closure = Guid.NewGuid();
+        Guid held = Guid.NewGuid();
+        Guid released = Guid.NewGuid();
+        await broker.PublishHoldCommandAsync(held, closure, alice.AuthId);
+        await HoldOwnerTasksTests.AcceptedAsync(api, held);
+        await broker.PublishReleaseCommandAsync(released, closure, alice.AuthId);
+        await HoldOwnerTasksTests.AcceptedAsync(api, released);
+
+        await broker.PublishHoldCommandAsync(Guid.NewGuid(), closure, alice.AuthId);
+        await HoldOwnerTasksTests.AcceptedAsync(api, await HoldOwnerTasksTests.MarkerAsync(broker));
+
+        Assert.Equal(0, await HoldOwnerTasksTests.HoldsAsync(api, alice.AuthId, closure));
+        await alice.CreateTaskAsync("El cierre ya se soltó");
+    }
+
+    [Fact]
     public async Task AReleaseForAClosureTasksDoesNotHold_StillAnswersReleased_EveryTimeItArrives()
     {
         (IsolatedApi api, TaskEventsBroker broker) = await StartAsync();
