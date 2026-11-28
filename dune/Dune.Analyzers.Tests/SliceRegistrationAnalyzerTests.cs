@@ -93,7 +93,7 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Theory]
-    [InlineData(IssueInvoiceHandler, "backend/Features/Invoices/IssueInvoice/IssueInvoiceCommandHandler.cs", "'IssueInvoiceCommand.Handler' no está registrado en el mediator: agregá \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Atomic);\" como línea suelta del cuerpo de AddServices de backend/Features/Invoices/InvoicesFeature.cs; usá MediatorTransaction.Eager si el handler necesita la transacción de EF del outbox de Wolverine (arranca una saga), o MediatorTransaction.None si una escritura tiene que quedar aunque responda un error")]
+    [InlineData(IssueInvoiceHandler, "backend/Features/Invoices/IssueInvoice/IssueInvoiceCommandHandler.cs", "'IssueInvoiceCommand.Handler' no está registrado en el mediator: agregá \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.<Clase>);\" como línea suelta del cuerpo de AddServices de backend/Features/Invoices/InvoicesFeature.cs; Dune no puede deducir la clase de un comando, elegila: Atomic si el comando es todo o nada, Eager si el handler necesita la transacción de EF del outbox de Wolverine (arranca una saga), o None si una escritura tiene que quedar aunque responda un error")]
     [InlineData(GetInvoiceHandler, "backend/Features/Invoices/GetInvoice/GetInvoiceQueryHandler.cs", "'GetInvoiceQuery.Handler' no está registrado en el mediator: agregá \"services.AddMediatorHandler<GetInvoice.GetInvoiceQuery.Handler>(MediatorTransaction.None);\" como línea suelta del cuerpo de AddServices de backend/Features/Invoices/InvoicesFeature.cs; sin esa línea")]
     public async Task AHandlerWithoutItsRegistration_Fails_WithTheLineToAdd(string removed, string handlerPath, string expected)
     {
@@ -435,7 +435,35 @@ public sealed class SliceRegistrationAnalyzerTests
             extraMembers: "private static RouteGroupBuilder Group(RouteGroupBuilder api) => api;"));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(grupo);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (las otras rutas de MapEndpoints arman su grupo dentro de Map: declaralo en una línea suelta, RouteGroupBuilder grupo = ...;, y pasalo a todas, a esta también)", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(grupo);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (las otras rutas de MapEndpoints arman su grupo dentro de Map: declará en una línea suelta el grupo que le toca a esta ruta, RouteGroupBuilder grupo = ...;)", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AConditionalMapAlreadyInPlace_OnlyAsksToRemoveTheAttribute()
+    {
+        var files = Feature(AllRegistrations)
+            .Select(file => file.Path.EndsWith("IssueReceiptEndpoint.cs", StringComparison.Ordinal)
+                ? (file.Path, file.Source.Replace(
+                    "    public static void Map(",
+                    "    [System.Diagnostics.Conditional(\"NEVER_DEFINED\")]\n    public static void Map(",
+                    StringComparison.Ordinal))
+                : file)
+            .ToArray();
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(files));
+        Assert.Equal("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo; su registro en InvoicesFeature ya está en su lugar", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public async Task AGroupOfALocalFunction_IsNotSuggested()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != SyncInvoiceRoute),
+            internalExtra: "void Local(RouteGroupBuilder routes) { RouteGroupBuilder live = routes; SyncInvoice.SyncInvoiceEndpoint.Map(live); } Local(internalApi);"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.DoesNotContain("Map(live)", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -464,7 +492,7 @@ public sealed class SliceRegistrationAnalyzerTests
 
         var diagnostics = await AnalyzeAsync(files);
 
-        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().Contains("\"container.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Atomic);\"", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().Contains("\"container.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.<Clase>);\"", StringComparison.Ordinal));
         Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().Contains("\"IssueInvoice.IssueInvoiceEndpoint.Map(root);\" como línea suelta del cuerpo de MapEndpoints", StringComparison.Ordinal)
             && diagnostic.GetMessage().Contains("\"IssueInvoice.IssueInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints (declarando public void MapInternalEndpoints(RouteGroupBuilder internalApi) en InvoicesFeature)", StringComparison.Ordinal));
     }
@@ -503,7 +531,7 @@ public sealed class SliceRegistrationAnalyzerTests
     [Fact]
     public async Task AConditionalMap_DoesNotCount()
     {
-        var files = Feature(AllRegistrations)
+        var files = Feature(AllRegistrations.Where(line => line != IssueReceiptRoute))
             .Select(file => file.Path.EndsWith("IssueReceiptEndpoint.cs", StringComparison.Ordinal)
                 ? (file.Path, file.Source.Replace(
                     "    public static void Map(",
@@ -513,7 +541,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]

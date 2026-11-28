@@ -122,15 +122,22 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
                 }
             }
             else if (group.Length > 0
-                && Unwrap(invocation.Arguments.FirstOrDefault()?.Value) is ILocalReferenceOperation
+                && Unwrap(invocation.Arguments.FirstOrDefault()?.Value) is ILocalReferenceOperation local
                 && OuterMethod(invocation, context.CancellationToken) is { } outer
+                && SymbolEqualityComparer.Default.Equals(local.Local.ContainingSymbol, outer)
                 && (ImplementsFeature(outer, MapEndpoints, state) || ImplementsFeature(outer, MapInternalEndpoints, state)))
             {
                 var member = ImplementsFeature(outer, MapInternalEndpoints, state) ? MapInternalEndpoints : MapEndpoints;
                 state.MisplacedGroups.Add((feature, target.ContainingType!, member, group));
             }
 
-            state.Registrations.Add((Kind.Route, target.ContainingType!, feature, accepted, string.Empty, string.Empty, false));
+            var placedButConditional = !accepted
+                && ownFile
+                && !context.IsGeneratedCode
+                && IsConditional(target)
+                && TryRegistrationLine(invocation, state, context.CancellationToken, out var placed)
+                && (ImplementsFeature(placed!, MapEndpoints, state) || ImplementsFeature(placed!, MapInternalEndpoints, state));
+            state.Registrations.Add((Kind.Route, target.ContainingType!, feature, accepted, string.Empty, string.Empty, placedButConditional));
             return;
         }
 
@@ -308,7 +315,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
             var feature = DuneExemptions.FeatureType(context.Compilation, slice.Type, slice.Feature);
             var problem = slice.Kind == Kind.Route
-                ? RouteProblem(context.Compilation, slice.Type, slice.Feature, feature, mine.Count > 0, state)
+                ? RouteProblem(context.Compilation, slice.Type, slice.Feature, feature, mine.Count > 0, mine.Any(registration => registration.WithoutTransaction), state)
                 : HandlerProblem(slice.Type, slice.Feature, feature, mine, state);
             var subject = slice.Kind == Kind.Route ? slice.Type.Name : slice.Type.ContainingType!.Name + "." + slice.Type.Name;
             var extra = feature?.Locations
@@ -325,6 +332,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         string feature,
         INamedTypeSymbol? featureType,
         bool writtenElsewhere,
+        bool placedButConditional,
         State state)
     {
         var name = RelativeName(endpoint, feature);
@@ -347,9 +355,16 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
         if (!maps.Any(map => Callable(map) && !IsConditional(map)))
         {
-            return maps.Any(Callable)
-                ? "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá " + lines
-                : "tiene su Map(IEndpointRouteBuilder) inaccesible desde " + feature + "Feature: hacelo public o internal y agregá " + lines;
+            if (!maps.Any(Callable))
+            {
+                return "tiene su Map(IEndpointRouteBuilder) inaccesible desde " + feature + "Feature: hacelo public o internal y agregá " + lines;
+            }
+
+            return placedButConditional
+                ? "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo; su registro en " + feature + "Feature ya está en su lugar"
+                : writtenElsewhere
+                    ? "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y mové su registro a " + lines
+                    : "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá " + lines;
         }
 
         return writtenElsewhere
@@ -398,8 +413,8 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         }
         else
         {
-            transaction = MediatorRegistrations.Atomic;
-            alternatives = "; usá MediatorTransaction.Eager si el handler necesita la transacción de EF del outbox de Wolverine (arranca una saga), o MediatorTransaction.None si una escritura tiene que quedar aunque responda un error";
+            transaction = "<Clase>";
+            alternatives = "; Dune no puede deducir la clase de un comando, elegila: Atomic si el comando es todo o nada, Eager si el handler necesita la transacción de EF del outbox de Wolverine (arranca una saga), o None si una escritura tiene que quedar aunque responda un error";
         }
 
         var line = "\"" + services + ".AddMediatorHandler<" + name + ">(MediatorTransaction." + transaction + ");\" como línea suelta del cuerpo de "
@@ -438,7 +453,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
         if (others.Count == 0 && state.InlineGroups.Any(group => group.Feature.Equals(feature, StringComparison.Ordinal) && group.Member.Equals(member, StringComparison.Ordinal)))
         {
-            choice = " (las otras rutas de " + member + " arman su grupo dentro de Map: declaralo en una línea suelta, RouteGroupBuilder grupo = ...;, y pasalo a todas, a esta también)";
+            choice = " (las otras rutas de " + member + " arman su grupo dentro de Map: declará en una línea suelta el grupo que le toca a esta ruta, RouteGroupBuilder grupo = ...;)";
             return "grupo";
         }
 
