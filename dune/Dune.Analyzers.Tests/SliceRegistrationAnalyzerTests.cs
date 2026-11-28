@@ -569,6 +569,38 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task AMisplacedRouteWithAnInterfaceGroup_DoesNotKeepIt()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueReceiptRoute),
+            mapExtra: "if (true) { IEndpointRouteBuilder probes = api; IssueReceipt.IssueReceiptEndpoint.Map(probes); }"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.DoesNotContain("Map(probes)", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ASliceNamedLikeAMemberOfTheFeature_GetsItsFullName()
+    {
+        var files = Feature(AllRegistrations)
+            .Append(("backend/Features/Invoices/MapEndpoints/MapEndpointsEndpoint.cs", """
+                using Microsoft.AspNetCore.Routing;
+                namespace TemplateApp.Features.Invoices.MapEndpoints;
+                internal static class MapEndpointsEndpoint
+                {
+                    public static void Map(IEndpointRouteBuilder invoices)
+                    {
+                    }
+                }
+                """))
+            .ToArray();
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(files));
+        Assert.Contains("\"global::TemplateApp.Features.Invoices.MapEndpoints.MapEndpointsEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MovingARegistration_KeepsTheTransactionItHad()
     {
         var diagnostics = await AnalyzeAsync(Feature(

@@ -122,6 +122,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             }
             else if (group.Length > 0
                 && Unwrap(invocation.Arguments.FirstOrDefault()?.Value) is ILocalReferenceOperation local
+                && local.Local.Type is INamedTypeSymbol { Name: "RouteGroupBuilder" }
                 && OuterMethod(invocation, context.CancellationToken) is { } outer
                 && SymbolEqualityComparer.Default.Equals(local.Local.ContainingSymbol, outer)
                 && (ImplementsFeature(outer, MapEndpoints, state) || ImplementsFeature(outer, MapInternalEndpoints, state)))
@@ -361,7 +362,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         bool placedButConditional,
         State state)
     {
-        var name = RelativeName(endpoint, feature);
+        var name = RelativeName(endpoint, feature, featureType);
         var publicLine = "\"" + name + ".Map(" + Group(endpoint, feature, featureType, MapEndpoints, "api", state, out var publicChoice) + ");\" como línea suelta del cuerpo de " + MapEndpoints + " de " + FeatureFile(feature) + publicChoice;
         var internalImplementation = Implementation(featureType, MapInternalEndpoints, state);
         var internalLine = "\"" + name + ".Map(" + Group(endpoint, feature, featureType, MapInternalEndpoints, "internalApi", state, out var internalChoice) + ");\" en " + MapInternalEndpoints
@@ -413,7 +414,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         State state)
     {
         var services = WrittenName(Implementation(featureType, AddServices, state)?.Parameters.FirstOrDefault(), "services");
-        var name = RelativeName(handler, feature);
+        var name = RelativeName(handler, feature, featureType);
         var unreadable = mine.FirstOrDefault(registration => registration.WithoutTransaction);
         if (unreadable.Type is not null)
         {
@@ -526,12 +527,21 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         return string.Empty;
     }
 
-    private static string RelativeName(INamedTypeSymbol type, string feature)
+    private static string RelativeName(INamedTypeSymbol type, string feature, INamedTypeSymbol? featureType)
     {
         var full = type.ToDisplayString();
         var marker = ".Features." + feature + ".";
         var index = full.IndexOf(marker, StringComparison.Ordinal);
-        return index < 0 ? full : full.Substring(index + marker.Length);
+        if (index < 0)
+        {
+            return full;
+        }
+
+        var relative = full.Substring(index + marker.Length);
+        var first = relative.Split('.')[0];
+        return featureType is not null && featureType.GetMembers(first).Length > 0
+            ? "global::" + full
+            : relative;
     }
 
     private static string FeatureFile(string feature) =>
