@@ -130,6 +130,16 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
                 var member = ImplementsFeature(outer, MapInternalEndpoints, state) ? MapInternalEndpoints : MapEndpoints;
                 state.MisplacedGroups.Add((feature, target.ContainingType!, member, group));
             }
+            else if (!accepted
+                && Unwrap(invocation.Arguments.FirstOrDefault()?.Value) is { } expression
+                && expression is not (ILocalReferenceOperation or IParameterReferenceOperation)
+                && expression.Type is INamedTypeSymbol { Name: "RouteGroupBuilder" }
+                && OuterMethod(invocation, context.CancellationToken) is { } owner
+                && (ImplementsFeature(owner, MapEndpoints, state) || ImplementsFeature(owner, MapInternalEndpoints, state)))
+            {
+                var member = ImplementsFeature(owner, MapInternalEndpoints, state) ? MapInternalEndpoints : MapEndpoints;
+                state.MisplacedExpressions.Add((feature, target.ContainingType!, member, expression.Syntax.ToString()));
+            }
 
             var placedButConditional = !accepted
                 && ownFile
@@ -484,6 +494,18 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         var parameter = Implementation(featureType, member, state)?.Parameters.FirstOrDefault();
         var baseGroup = WrittenName(parameter, fallback);
         var others = used.Concat(declared).Distinct(StringComparer.Ordinal).ToList();
+        var expression = state.MisplacedExpressions
+            .Where(group => group.Feature.Equals(feature, StringComparison.Ordinal)
+                && group.Member.Equals(member, StringComparison.Ordinal)
+                && SymbolEqualityComparer.Default.Equals(group.Endpoint.OriginalDefinition, endpoint.OriginalDefinition))
+            .Select(group => group.Expression)
+            .FirstOrDefault();
+        if (original is null && expression is not null)
+        {
+            choice = " (con el grupo que ya usa: declaralo antes en una línea suelta, \"RouteGroupBuilder grupo = " + expression + ";\")";
+            return "grupo";
+        }
+
         if (original is not null)
         {
             choice = " (con el grupo que ya usa, " + original + "; si está declarado dentro de un bloque, sacá su declaración a una línea suelta antes de esta)";
@@ -583,6 +605,8 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         public ConcurrentBag<(string Feature, string Member)> InlineGroups { get; } = new();
 
         public ConcurrentBag<(string Feature, string Member, string Name)> InterfaceGroups { get; } = new();
+
+        public ConcurrentBag<(string Feature, INamedTypeSymbol Endpoint, string Member, string Expression)> MisplacedExpressions { get; } = new();
 
         public ConcurrentDictionary<string, List<string>> MissingUsings { get; } = new(StringComparer.Ordinal);
     }

@@ -601,6 +601,18 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task AMisplacedRouteWithItsGroupBuiltInTheCall_AsksToExtractThatGroup()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueReceiptRoute),
+            mapExtra: "if (true) { IssueReceipt.IssueReceiptEndpoint.Map(Group(api)); }",
+            extraMembers: "private static RouteGroupBuilder Group(RouteGroupBuilder api) => api;"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(grupo);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (con el grupo que ya usa: declaralo antes en una línea suelta, \"RouteGroupBuilder grupo = Group(api);\")", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MovingARegistration_KeepsTheTransactionItHad()
     {
         var diagnostics = await AnalyzeAsync(Feature(
