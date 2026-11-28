@@ -365,6 +365,53 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task AMisplacedRegistrationWithAnUnreadableTransaction_DoesNotSuggestADefault()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueInvoiceHandler),
+            servicesExtra: "AddWith(services, MediatorTransaction.Eager);",
+            extraMembers: "private static void AddWith(IServices target, MediatorTransaction transaction) { target.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(transaction); }"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("movelo a \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.<Clase>);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("con la clase que ya usaba (None, Atomic o Eager), que Dune no puede leer de esa llamada", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Atomic);", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AMisplacedRoute_KeepsTheGroupItUsed()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != SyncInvoiceRoute),
+            internalExtra: "if (true) { RouteGroupBuilder permissionRoutes = internalApi; SyncInvoice.SyncInvoiceEndpoint.Map(permissionRoutes); }"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(permissionRoutes);\" en MapInternalEndpoints (con el grupo que ya usa, permissionRoutes; si está declarado dentro de un bloque, sacá su declaración a una línea suelta antes de esta)", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AMissingRoute_AsksToChoose_WhenAnotherGroupIsDeclared()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueReceiptRoute),
+            declareOther: true));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (elegí el grupo que le toca: invoices, other)", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AGroupWithAVerbatimName_KeepsItsAt()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != SyncInvoiceRoute),
+            internalExtra: "RouteGroupBuilder @internal = internalApi;"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(@internal);\" en MapInternalEndpoints", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MovingARegistration_KeepsTheTransactionItHad()
     {
         var diagnostics = await AnalyzeAsync(Feature(

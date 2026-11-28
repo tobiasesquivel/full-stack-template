@@ -108,9 +108,15 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             var accepted = runs
                 && TryRegistrationLine(invocation, state, context.CancellationToken, out method)
                 && (ImplementsFeature(method!, MapEndpoints, state) || ImplementsFeature(method!, MapInternalEndpoints, state));
-            if (accepted && GroupText(invocation.Arguments.FirstOrDefault()?.Value) is { Length: > 0 } group)
+            var group = GroupText(invocation.Arguments.FirstOrDefault()?.Value);
+            if (accepted && group.Length > 0)
             {
                 state.RouteGroups.Add((feature, ImplementsFeature(method!, MapEndpoints, state) ? MapEndpoints : MapInternalEndpoints, group));
+            }
+            else if (!accepted && group.Length > 0 && OuterMethod(invocation, context.CancellationToken) is { } outer)
+            {
+                var member = ImplementsFeature(outer, MapInternalEndpoints, state) ? MapInternalEndpoints : MapEndpoints;
+                state.MisplacedGroups.Add((feature, target.ContainingType!, member, group));
             }
 
             state.Registrations.Add((Kind.Route, target.ContainingType!, feature, accepted, string.Empty, string.Empty, false));
@@ -161,6 +167,22 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
                 return false;
         }
     }
+
+    private static IMethodSymbol? OuterMethod(IOperation operation, System.Threading.CancellationToken cancellationToken)
+    {
+        var symbol = operation.SemanticModel?.GetEnclosingSymbol(operation.Syntax.SpanStart, cancellationToken);
+        while (symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction })
+        {
+            symbol = symbol.ContainingSymbol;
+        }
+
+        return symbol as IMethodSymbol;
+    }
+
+    private static string WrittenName(IParameterSymbol? parameter, string fallback) =>
+        parameter?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ParameterSyntax syntax
+            ? syntax.Identifier.Text
+            : parameter?.Name ?? fallback;
 
     private static bool TryFeatureOf(INamedTypeSymbol? type, out string feature)
     {
@@ -214,11 +236,11 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         {
             if (ImplementsFeature(method, MapEndpoints, state))
             {
-                state.Groups.Add((feature, MapEndpoints, declarator.Symbol.Name));
+                state.Groups.Add((feature, MapEndpoints, ((VariableDeclaratorSyntax)declarator.Syntax).Identifier.Text));
             }
             else if (ImplementsFeature(method, MapInternalEndpoints, state))
             {
-                state.Groups.Add((feature, MapInternalEndpoints, declarator.Symbol.Name));
+                state.Groups.Add((feature, MapInternalEndpoints, ((VariableDeclaratorSyntax)declarator.Syntax).Identifier.Text));
             }
         }
     }
@@ -295,9 +317,9 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         State state)
     {
         var name = RelativeName(endpoint, feature);
-        var publicLine = "\"" + name + ".Map(" + Group(feature, featureType, MapEndpoints, "api", state, out var publicChoice) + ");\" como línea suelta del cuerpo de " + MapEndpoints + " de " + FeatureFile(feature) + publicChoice;
+        var publicLine = "\"" + name + ".Map(" + Group(endpoint, feature, featureType, MapEndpoints, "api", state, out var publicChoice) + ");\" como línea suelta del cuerpo de " + MapEndpoints + " de " + FeatureFile(feature) + publicChoice;
         var internalImplementation = Implementation(featureType, MapInternalEndpoints, state);
-        var internalLine = "\"" + name + ".Map(" + Group(feature, featureType, MapInternalEndpoints, "internalApi", state, out var internalChoice) + ");\" en " + MapInternalEndpoints
+        var internalLine = "\"" + name + ".Map(" + Group(endpoint, feature, featureType, MapInternalEndpoints, "internalApi", state, out var internalChoice) + ");\" en " + MapInternalEndpoints
             + (internalImplementation is null ? " (declarando public void MapInternalEndpoints(RouteGroupBuilder internalApi) en " + feature + "Feature)" : internalChoice);
         var lines = publicLine + ", o " + internalLine + " si la ruta es interna; sin esa línea la ruta no existe";
         var maps = endpoint.GetMembers("Map").OfType<IMethodSymbol>()
@@ -331,7 +353,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         List<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> mine,
         State state)
     {
-        var services = Implementation(featureType, AddServices, state)?.Parameters.FirstOrDefault()?.Name ?? "services";
+        var services = WrittenName(Implementation(featureType, AddServices, state)?.Parameters.FirstOrDefault(), "services");
         var name = RelativeName(handler, feature);
         var unreadable = mine.FirstOrDefault(registration => registration.WithoutTransaction);
         if (unreadable.Type is not null)
@@ -348,6 +370,11 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         if (known is not null)
         {
             transaction = known;
+        }
+        else if (mine.Count > 0)
+        {
+            transaction = "<Clase>";
+            alternatives = ", con la clase que ya usaba (None, Atomic o Eager), que Dune no puede leer de esa llamada";
         }
         else if (handler.ContainingType!.Name.EndsWith("Query", StringComparison.Ordinal))
         {
@@ -376,28 +403,36 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             ? " (con " + string.Join(" y ", missing.Select(ns => "\"using " + ns + ";\"")) + " arriba del archivo)"
             : string.Empty;
 
-    private static string Group(string feature, INamedTypeSymbol? featureType, string member, string fallback, State state, out string choice)
+    private static string Group(INamedTypeSymbol endpoint, string feature, INamedTypeSymbol? featureType, string member, string fallback, State state, out string choice)
     {
         choice = string.Empty;
-        foreach (var candidates in new[]
+        bool Here((string Feature, string Member, string Name) group) =>
+            group.Feature.Equals(feature, StringComparison.Ordinal) && group.Member.Equals(member, StringComparison.Ordinal);
+        var original = state.MisplacedGroups
+            .Where(group => group.Feature.Equals(feature, StringComparison.Ordinal)
+                && group.Member.Equals(member, StringComparison.Ordinal)
+                && SymbolEqualityComparer.Default.Equals(group.Endpoint.OriginalDefinition, endpoint.OriginalDefinition))
+            .Select(group => group.Name)
+            .FirstOrDefault();
+        var others = state.RouteGroups.Where(Here).Select(group => group.Name)
+            .Concat(state.Groups.Where(Here).Select(group => group.Name))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        if (original is not null)
         {
-            state.RouteGroups.Where(group => group.Feature.Equals(feature, StringComparison.Ordinal) && group.Member.Equals(member, StringComparison.Ordinal)).Select(group => group.Name),
-            state.Groups.Where(group => group.Feature.Equals(feature, StringComparison.Ordinal) && group.Member.Equals(member, StringComparison.Ordinal)).Select(group => group.Name),
-        })
-        {
-            var names = candidates.Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal).ToList();
-            if (names.Count > 1)
-            {
-                choice = " (elegí el grupo que le toca: " + string.Join(", ", names) + ")";
-            }
-
-            if (names.Count > 0)
-            {
-                return names[0];
-            }
+            choice = " (con el grupo que ya usa, " + original + "; si está declarado dentro de un bloque, sacá su declaración a una línea suelta antes de esta)";
+            return original;
         }
 
-        return Implementation(featureType, member, state)?.Parameters.FirstOrDefault()?.Name ?? fallback;
+        if (others.Count > 1)
+        {
+            choice = " (elegí el grupo que le toca: " + string.Join(", ", others) + ")";
+        }
+
+        return others.Count > 0
+            ? others[0]
+            : WrittenName(Implementation(featureType, member, state)?.Parameters.FirstOrDefault(), fallback);
     }
 
     private static string ConstantTransaction(IInvocationOperation invocation)
@@ -455,6 +490,8 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         public ConcurrentBag<(string Feature, string Member, string Name)> Groups { get; } = new();
 
         public ConcurrentBag<(string Feature, string Member, string Name)> RouteGroups { get; } = new();
+
+        public ConcurrentBag<(string Feature, INamedTypeSymbol Endpoint, string Member, string Name)> MisplacedGroups { get; } = new();
 
         public ConcurrentDictionary<string, List<string>> MissingUsings { get; } = new(StringComparer.Ordinal);
     }
