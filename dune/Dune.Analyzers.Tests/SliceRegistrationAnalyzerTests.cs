@@ -537,6 +537,38 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task AGroupDeclaredAsTheInterface_AsksToDeclareItAsRouteGroupBuilder()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueReceiptRoute && line != GetInvoiceRoute && line != IssueInvoiceRoute),
+            declareInvoices: false,
+            mapExtra: "IEndpointRouteBuilder health = api;"));
+
+        Assert.Equal(3, diagnostics.Length);
+        Assert.All(diagnostics, diagnostic =>
+        {
+            Assert.Contains(".Map(api);\" como línea suelta del cuerpo de MapEndpoints", diagnostic.GetMessage(), StringComparison.Ordinal);
+            Assert.Contains("(health está declarado como IEndpointRouteBuilder, que DUNE0011 no acepta en un Map de slice: si es el grupo de esta ruta, declaralo como RouteGroupBuilder y pasalo)", diagnostic.GetMessage(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task AMapWithOneParameterAndAnOverloadWithOptionals_IsNotAmbiguous()
+    {
+        var files = Feature(AllRegistrations.Where(line => line != IssueReceiptRoute))
+            .Select(file => file.Path.EndsWith("IssueReceiptEndpoint.cs", StringComparison.Ordinal)
+                ? (file.Path, file.Source.Replace(
+                    "public static void Map(IEndpointRouteBuilder invoices)",
+                    "public static void Map(IEndpointRouteBuilder invoices, string name = \"\")\n    {\n    }\n\n    public static void Map(IEndpointRouteBuilder invoices)",
+                    StringComparison.Ordinal))
+                : file)
+            .ToArray();
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(files));
+        Assert.StartsWith("'IssueReceiptEndpoint' no está registrado en InvoicesFeature", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MovingARegistration_KeepsTheTransactionItHad()
     {
         var diagnostics = await AnalyzeAsync(Feature(

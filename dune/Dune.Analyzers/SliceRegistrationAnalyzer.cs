@@ -288,7 +288,14 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
                         };
                         if (IsRouteGroupType(type) && WrittenVariableName(symbol) is { Length: > 0 } name)
                         {
-                            state.Groups.Add((feature, member, name));
+                            if (type!.Name.Equals("RouteGroupBuilder", StringComparison.Ordinal))
+                            {
+                                state.Groups.Add((feature, member, name));
+                            }
+                            else
+                            {
+                                state.InterfaceGroups.Add((feature, member, name));
+                            }
                         }
                     }
                 }
@@ -374,7 +381,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
         if (maps.Where(map => Callable(map) && !IsConditional(map))
             .GroupBy(map => map.Parameters[0].Type, SymbolEqualityComparer.Default)
-            .Any(same => same.Count() > 1))
+            .Any(same => same.Count() > 1 && !same.Any(map => map.Parameters.Length == 1)))
         {
             return "tiene más de un Map que se puede llamar solo con el grupo, y C# no puede elegir entre ellos: dejá uno solo y agregá " + lines;
         }
@@ -494,6 +501,12 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             choice = " (elegí el grupo según el prefijo que le toca a esta ruta: " + string.Join(", ", candidates.Take(candidates.Count - 1)) + " o " + candidates[candidates.Count - 1] + ")";
         }
 
+        var interfaces = state.InterfaceGroups.Where(Here).Select(group => group.Name).Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal).ToList();
+        if (interfaces.Count > 0)
+        {
+            choice += " (" + string.Join(", ", interfaces) + " está declarado como IEndpointRouteBuilder, que DUNE0011 no acepta en un Map de slice: si es el grupo de esta ruta, declaralo como RouteGroupBuilder y pasalo)";
+        }
+
         return others.Count > 0 ? others[0] : baseGroup;
     }
 
@@ -558,6 +571,8 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         public ConcurrentBag<(string Feature, INamedTypeSymbol Endpoint, string Member, string Name)> MisplacedGroups { get; } = new();
 
         public ConcurrentBag<(string Feature, string Member)> InlineGroups { get; } = new();
+
+        public ConcurrentBag<(string Feature, string Member, string Name)> InterfaceGroups { get; } = new();
 
         public ConcurrentDictionary<string, List<string>> MissingUsings { get; } = new(StringComparer.Ordinal);
     }
