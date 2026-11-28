@@ -13,6 +13,7 @@ namespace Dune.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 {
+    private const string FeatureInterface = "TemplateApp.Infrastructure.Hosting.IFeature";
     private const string AddServices = "AddServices";
     private const string MapEndpoints = "MapEndpoints";
     private const string MapInternalEndpoints = "MapInternalEndpoints";
@@ -23,7 +24,6 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
     {
         Route,
         Handler,
-        HandlerWithoutTransaction,
     }
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -40,7 +40,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            var state = new State();
+            var state = new State(start.Compilation.GetTypeByMetadataName(FeatureInterface));
             start.RegisterSymbolAction(symbol => CollectSliceType(symbol, state), SymbolKind.NamedType);
             start.RegisterOperationAction(operation => CollectInvocation(operation, state), OperationKind.Invocation);
             start.RegisterOperationAction(operation => CollectGroup(operation, state), OperationKind.VariableDeclarator);
@@ -91,44 +91,87 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
     {
         var invocation = (IInvocationOperation)context.Operation;
         var path = DunePaths.Normalize(invocation.Syntax.SyntaxTree.FilePath);
-        if (!IsFeatureFile(path, out var feature)
-            || !TryEnclosingMethod(invocation, out var method)
-            || !IsReachable(invocation, context.CancellationToken))
+        if (!IsFeatureFile(path, out var feature))
         {
             return;
         }
 
         var target = invocation.TargetMethod;
-        if (SymbolEqualityComparer.Default.Equals(target.ContainingType?.OriginalDefinition, method.ContainingType.OriginalDefinition))
-        {
-            state.Calls.Add((method.OriginalDefinition, target.OriginalDefinition));
-            return;
-        }
-
         if (ApiRouteAnalyzer.IsSliceEndpointMap(target))
         {
-            var argument = invocation.Arguments.FirstOrDefault()?.Value;
-            while (argument is IConversionOperation conversion)
-            {
-                argument = conversion.Operand;
-            }
-
-            var group = argument is ILocalReferenceOperation or IParameterReferenceOperation ? argument.Syntax.ToString() : string.Empty;
-            state.Registrations.Add((Kind.Route, target.ContainingType!, feature, method.OriginalDefinition, group, string.Empty));
+            var accepted = TryRegistrationLine(invocation, state, context.CancellationToken, out var method)
+                && (ImplementsFeature(method!, MapEndpoints, state) || ImplementsFeature(method!, MapInternalEndpoints, state));
+            var group = accepted && ImplementsFeature(method!, MapEndpoints, state)
+                ? GroupText(invocation.Arguments.FirstOrDefault()?.Value)
+                : string.Empty;
+            state.Registrations.Add((Kind.Route, target.ContainingType!, feature, accepted, group, string.Empty, false));
             return;
         }
 
-        if (MediatorRegistrations.TryReadHandler(invocation, out var handler))
+        if (!MediatorRegistrations.TryReadHandler(invocation, out var handler))
         {
-            var readable = MediatorRegistrations.TryRead(invocation, out _, out _);
-            state.Registrations.Add((
-                readable ? Kind.Handler : Kind.HandlerWithoutTransaction,
-                handler,
-                feature,
-                method.OriginalDefinition,
-                string.Empty,
-                readable ? string.Empty : ConstantTransaction(invocation)));
+            return;
         }
+
+        var written = TryRegistrationLine(invocation, state, context.CancellationToken, out var services)
+            && ImplementsFeature(services!, AddServices, state)
+            && Unwrap(invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0)?.Value) is IParameterReferenceOperation parameter
+            && SymbolEqualityComparer.Default.Equals(parameter.Parameter, services!.Parameters.FirstOrDefault());
+        var readable = MediatorRegistrations.TryRead(invocation, out _, out _);
+        state.Registrations.Add((
+            Kind.Handler,
+            handler,
+            feature,
+            written && readable,
+            string.Empty,
+            readable ? string.Empty : ConstantTransaction(invocation),
+            written && !readable));
+    }
+
+    private static bool TryRegistrationLine(
+        IOperation operation,
+        State state,
+        System.Threading.CancellationToken cancellationToken,
+        out IMethodSymbol? method)
+    {
+        method = null;
+        if (LooksGenerated(operation.Syntax.SyntaxTree)
+            || state.FeatureInterface is null
+            || operation.SemanticModel is not { } model
+            || model.GetEnclosingSymbol(operation.Syntax.SpanStart, cancellationToken) is not IMethodSymbol enclosing)
+        {
+            return false;
+        }
+
+        switch (operation.Syntax.Parent)
+        {
+            case ArrowExpressionClauseSyntax { Parent: BaseMethodDeclarationSyntax }:
+                method = enclosing;
+                return true;
+            case ExpressionStatementSyntax { Parent: BlockSyntax { Parent: BaseMethodDeclarationSyntax } } statement:
+                var flow = model.AnalyzeControlFlow(statement);
+                method = enclosing;
+                return flow is null || !flow.Succeeded || flow.StartPointIsReachable;
+            default:
+                return false;
+        }
+    }
+
+    private static bool ImplementsFeature(IMethodSymbol method, string member, State state) =>
+        state.FeatureInterface?.GetMembers(member).OfType<IMethodSymbol>().FirstOrDefault() is { } contract
+        && SymbolEqualityComparer.Default.Equals(method.ContainingType?.FindImplementationForInterfaceMember(contract), method);
+
+    private static string GroupText(IOperation? argument) =>
+        Unwrap(argument) is { } value and (ILocalReferenceOperation or IParameterReferenceOperation) ? value.Syntax.ToString() : string.Empty;
+
+    private static IOperation? Unwrap(IOperation? operation)
+    {
+        while (operation is IConversionOperation conversion)
+        {
+            operation = conversion.Operand;
+        }
+
+        return operation;
     }
 
     private static void CollectGroup(OperationAnalysisContext context, State state)
@@ -136,9 +179,10 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         var declarator = (IVariableDeclaratorOperation)context.Operation;
         var path = DunePaths.Normalize(declarator.Syntax.SyntaxTree.FilePath);
         if (IsFeatureFile(path, out var feature)
-            && TryEnclosingMethod(declarator, out var method)
-            && method.Name.Equals(MapEndpoints, StringComparison.Ordinal)
-            && declarator.Symbol.Type is INamedTypeSymbol { Name: "RouteGroupBuilder" })
+            && declarator.Symbol.Type is INamedTypeSymbol { Name: "RouteGroupBuilder" }
+            && declarator.Syntax.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is { Parent: BlockSyntax { Parent: BaseMethodDeclarationSyntax } }
+            && declarator.SemanticModel?.GetEnclosingSymbol(declarator.Syntax.SpanStart, context.CancellationToken) is IMethodSymbol method
+            && ImplementsFeature(method, MapEndpoints, state))
         {
             state.Groups.Add((feature, declarator.Symbol.Name));
         }
@@ -155,8 +199,8 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
         foreach (var declaration in model.SyntaxTree.GetRoot(context.CancellationToken).DescendantNodes().OfType<MethodDeclarationSyntax>())
         {
-            if (!declaration.Identifier.Text.Equals(AddServices, StringComparison.Ordinal)
-                || model.GetDeclaredSymbol(declaration, context.CancellationToken) is not IMethodSymbol { Parameters.Length: 1 } method)
+            if (model.GetDeclaredSymbol(declaration, context.CancellationToken) is not IMethodSymbol { Parameters.Length: 1 } method
+                || !ImplementsFeature(method, AddServices, state))
             {
                 continue;
             }
@@ -182,20 +226,22 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
     private static void Report(CompilationAnalysisContext context, State state)
     {
         var registrations = state.Registrations.ToList();
-        var calls = state.Calls.ToList();
         foreach (var slice in state.Slices)
         {
-            var feature = DuneExemptions.FeatureType(context.Compilation, slice.Type, slice.Feature);
-            var roots = slice.Kind == Kind.Route ? new[] { MapEndpoints, MapInternalEndpoints } : new[] { AddServices };
-            var reachable = Reachable(feature, roots, calls);
-            if (IsRegistered(registrations, reachable, slice.Kind, slice.Type, slice.Feature))
+            var mine = registrations
+                .Where(registration => registration.Kind == slice.Kind
+                    && registration.Feature.Equals(slice.Feature, StringComparison.Ordinal)
+                    && SymbolEqualityComparer.Default.Equals(registration.Type.OriginalDefinition, slice.Type.OriginalDefinition))
+                .ToList();
+            if (mine.Any(registration => registration.Accepted))
             {
                 continue;
             }
 
+            var feature = DuneExemptions.FeatureType(context.Compilation, slice.Type, slice.Feature);
             var problem = slice.Kind == Kind.Route
-                ? RouteProblem(slice.Type, slice.Feature, feature, registrations, state)
-                : HandlerProblem(slice.Type, slice.Feature, feature, registrations, reachable, state);
+                ? RouteProblem(context.Compilation, slice.Type, slice.Feature, feature, registrations, mine.Count > 0, state)
+                : HandlerProblem(slice.Type, slice.Feature, feature, mine, state);
             var subject = slice.Kind == Kind.Route ? slice.Type.Name : slice.Type.ContainingType!.Name + "." + slice.Type.Name;
             var extra = feature?.Locations
                 .Where(location => location.SourceTree is { } tree && context.Compilation.ContainsSyntaxTree(tree))
@@ -205,76 +251,50 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static HashSet<IMethodSymbol> Reachable(INamedTypeSymbol? feature, string[] roots, List<(IMethodSymbol Caller, IMethodSymbol Callee)> calls)
-    {
-        var reached = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-        if (feature is null)
-        {
-            return reached;
-        }
-
-        var pending = new Stack<IMethodSymbol>(feature.GetMembers()
-            .OfType<IMethodSymbol>()
-            .Where(method => roots.Contains(method.Name, StringComparer.Ordinal))
-            .Select(method => method.OriginalDefinition));
-        while (pending.Count > 0)
-        {
-            var method = pending.Pop();
-            if (!reached.Add(method))
-            {
-                continue;
-            }
-
-            foreach (var call in calls.Where(call => SymbolEqualityComparer.Default.Equals(call.Caller, method)))
-            {
-                pending.Push(call.Callee);
-            }
-        }
-
-        return reached;
-    }
-
     private static string RouteProblem(
+        Compilation compilation,
         INamedTypeSymbol endpoint,
         string feature,
         INamedTypeSymbol? featureType,
-        List<(Kind Kind, INamedTypeSymbol Type, string Feature, IMethodSymbol Method, string Group, string Transaction)> registrations,
+        List<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> registrations,
+        bool writtenElsewhere,
         State state)
     {
         var name = RelativeName(endpoint, feature);
-        var publicLine = "\"" + name + ".Map(" + PublicGroup(registrations, feature, featureType, state) + ");\" en " + MapEndpoints + " de " + FeatureFile(feature);
+        var publicLine = "\"" + name + ".Map(" + PublicGroup(registrations, feature, featureType, state) + ");\" como línea suelta del cuerpo de " + MapEndpoints + " de " + FeatureFile(feature);
         var internalLine = "\"" + name + ".Map(" + ParameterName(featureType, MapInternalEndpoints, "internalApi") + ");\" en " + MapInternalEndpoints;
         var lines = publicLine + ", o " + internalLine + " si la ruta es interna; sin esa línea la ruta no existe";
-        if (!endpoint.GetMembers("Map").OfType<IMethodSymbol>().Any(ApiRouteAnalyzer.IsSliceEndpointMap))
+        var callable = endpoint.GetMembers("Map").OfType<IMethodSymbol>().Any(map =>
+            ApiRouteAnalyzer.IsSliceEndpointMap(map)
+            && (featureType is null
+                ? map.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
+                : compilation.IsSymbolAccessibleWithin(map, featureType)));
+        if (!callable)
         {
-            return "no tiene un método public static void Map(IEndpointRouteBuilder grupo) y " + feature + "Feature no lo puede registrar: declaralo y agregá " + lines;
+            return "no tiene un método static void Map(IEndpointRouteBuilder grupo) que " + feature + "Feature pueda llamar (public o internal): declaralo y agregá " + lines;
         }
 
-        return "no está registrado en " + feature + "Feature: agregá " + lines;
+        return writtenElsewhere
+            ? "se registra en " + feature + "Feature fuera de una línea suelta de " + MapEndpoints + " o " + MapInternalEndpoints + " (en un ayudante, dentro de un bloque o donde no corre), y el host solo corre esos métodos: movelo a " + lines
+            : "no está registrado en " + feature + "Feature: agregá " + lines;
     }
 
     private static string HandlerProblem(
         INamedTypeSymbol handler,
         string feature,
         INamedTypeSymbol? featureType,
-        List<(Kind Kind, INamedTypeSymbol Type, string Feature, IMethodSymbol Method, string Group, string Transaction)> registrations,
-        HashSet<IMethodSymbol> reachable,
+        List<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> mine,
         State state)
     {
         var services = ParameterName(featureType, AddServices, "services");
         var name = RelativeName(handler, feature);
-        var where = " en " + AddServices + " de " + FeatureFile(feature) + Usings(state, feature);
-        var unreadable = registrations.FirstOrDefault(registration =>
-            registration.Kind == Kind.HandlerWithoutTransaction
-            && Matches(registration, reachable, handler, feature));
+        var unreadable = mine.FirstOrDefault(registration => registration.WithoutTransaction);
         if (unreadable.Type is not null)
         {
             var kept = unreadable.Transaction.Length > 0 ? unreadable.Transaction : "<Clase>";
-            var choice = unreadable.Transaction.Length > 0
-                ? string.Empty
-                : ", con la clase que ya usaba (None, Atomic o Eager)";
-            return "se registra en " + feature + "Feature sin la clase de transacción escrita, y DUNE0022 y DUNE0029 la leen de esa línea: cambiala por \""
-                + services + ".AddMediatorHandler<" + name + ">(MediatorTransaction." + kept + ");\"" + where + choice;
+            var choice = unreadable.Transaction.Length > 0 ? string.Empty : ", con la clase que ya usaba (None, Atomic o Eager)";
+            return "se registra en " + feature + "Feature sin la clase de transacción escrita, y DUNE0022 y DUNE0029 la leen de esa línea: reemplazá esa línea de " + AddServices + " por \""
+                + services + ".AddMediatorHandler<" + name + ">(MediatorTransaction." + kept + ");\"" + choice;
         }
 
         string transaction;
@@ -294,8 +314,11 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             alternatives = "; usá MediatorTransaction.Eager si el handler necesita la transacción de EF del outbox de Wolverine (arranca una saga), o MediatorTransaction.None si una escritura tiene que quedar aunque responda un error";
         }
 
-        return "no está registrado en el mediator: agregá \"" + services + ".AddMediatorHandler<" + name + ">(MediatorTransaction." + transaction + ");\""
-            + where + alternatives + "; sin esa línea Wolverine no conoce el handler y el despacho falla al correr";
+        var line = "\"" + services + ".AddMediatorHandler<" + name + ">(MediatorTransaction." + transaction + ");\" como línea suelta del cuerpo de "
+            + AddServices + " de " + FeatureFile(feature) + Usings(state, feature) + alternatives;
+        return mine.Count > 0
+            ? "se registra en " + feature + "Feature fuera de una línea suelta de " + AddServices + " sobre su parámetro (en un ayudante, dentro de un bloque, en otra colección o donde no corre), y el host solo corre AddServices: movelo a " + line
+            : "no está registrado en el mediator: agregá " + line + "; sin esa línea Wolverine no conoce el handler y el despacho falla al correr";
     }
 
     private static string Usings(State state, string feature) =>
@@ -303,25 +326,8 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             ? " (con " + string.Join(" y ", missing.Select(ns => "\"using " + ns + ";\"")) + " arriba del archivo)"
             : string.Empty;
 
-    private static bool IsRegistered(
-        List<(Kind Kind, INamedTypeSymbol Type, string Feature, IMethodSymbol Method, string Group, string Transaction)> registrations,
-        HashSet<IMethodSymbol> reachable,
-        Kind kind,
-        INamedTypeSymbol type,
-        string feature) =>
-        registrations.Any(registration => registration.Kind == kind && Matches(registration, reachable, type, feature));
-
-    private static bool Matches(
-        (Kind Kind, INamedTypeSymbol Type, string Feature, IMethodSymbol Method, string Group, string Transaction) registration,
-        HashSet<IMethodSymbol> reachable,
-        INamedTypeSymbol type,
-        string feature) =>
-        registration.Feature.Equals(feature, StringComparison.Ordinal)
-        && reachable.Contains(registration.Method)
-        && SymbolEqualityComparer.Default.Equals(registration.Type.OriginalDefinition, type.OriginalDefinition);
-
     private static string PublicGroup(
-        List<(Kind Kind, INamedTypeSymbol Type, string Feature, IMethodSymbol Method, string Group, string Transaction)> registrations,
+        List<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> registrations,
         string feature,
         INamedTypeSymbol? featureType,
         State state)
@@ -329,7 +335,6 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         var siblings = registrations
             .Where(registration => registration.Kind == Kind.Route
                 && registration.Feature.Equals(feature, StringComparison.Ordinal)
-                && registration.Method.Name.Equals(MapEndpoints, StringComparison.Ordinal)
                 && registration.Group.Length > 0)
             .Select(registration => registration.Group)
             .Distinct(StringComparer.Ordinal)
@@ -393,40 +398,15 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             || tree.GetRoot().GetLeadingTrivia().ToString().IndexOf("<auto-generated", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    private static bool TryEnclosingMethod(IOperation operation, out IMethodSymbol method)
-    {
-        method = null!;
-        if (operation.SemanticModel?.GetEnclosingSymbol(operation.Syntax.SpanStart) is not IMethodSymbol enclosing
-            || enclosing.MethodKind is MethodKind.AnonymousFunction or MethodKind.LocalFunction
-            || enclosing.ContainingType is null)
-        {
-            return false;
-        }
-
-        method = enclosing;
-        return true;
-    }
-
-    private static bool IsReachable(IOperation operation, System.Threading.CancellationToken cancellationToken)
-    {
-        var statement = operation.Syntax.FirstAncestorOrSelf<StatementSyntax>();
-        if (statement is null || operation.SemanticModel is not { } model)
-        {
-            return true;
-        }
-
-        var flow = model.AnalyzeControlFlow(statement);
-        cancellationToken.ThrowIfCancellationRequested();
-        return flow is null || !flow.Succeeded || flow.StartPointIsReachable;
-    }
-
     private sealed class State
     {
+        public State(INamedTypeSymbol? featureInterface) => FeatureInterface = featureInterface;
+
+        public INamedTypeSymbol? FeatureInterface { get; }
+
         public ConcurrentBag<(Kind Kind, INamedTypeSymbol Type, string Feature, Location Location)> Slices { get; } = new();
 
-        public ConcurrentBag<(Kind Kind, INamedTypeSymbol Type, string Feature, IMethodSymbol Method, string Group, string Transaction)> Registrations { get; } = new();
-
-        public ConcurrentBag<(IMethodSymbol Caller, IMethodSymbol Callee)> Calls { get; } = new();
+        public ConcurrentBag<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> Registrations { get; } = new();
 
         public ConcurrentBag<(string Feature, string Name)> Groups { get; } = new();
 
