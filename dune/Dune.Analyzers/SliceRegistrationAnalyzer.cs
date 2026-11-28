@@ -412,10 +412,10 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             }
 
             return placedButConditional
-                ? "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo; su registro en " + feature + "Feature ya está en su lugar"
+                ? "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y según cómo se compile el compilador puede omitir la llamada: sacale el atributo; su registro en " + feature + "Feature ya está en su lugar"
                 : writtenElsewhere
-                    ? "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y mové su registro a " + lines
-                    : "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá " + lines;
+                    ? "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y según cómo se compile el compilador puede omitir la llamada: sacale el atributo y mové su registro a " + lines
+                    : "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y según cómo se compile el compilador puede omitir la llamada: sacale el atributo y agregá " + lines;
         }
 
         return writtenElsewhere
@@ -571,9 +571,15 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
         var relative = full.Substring(index + marker.Length);
         var first = relative.Split('.')[0];
-        return featureType is not null && featureType.GetMembers(first).Length > 0
-            ? "global::" + full
-            : relative;
+        for (var current = featureType; current is not null; current = current.BaseType)
+        {
+            if (current.GetMembers(first).Length > 0)
+            {
+                return "global::" + full;
+            }
+        }
+
+        return relative;
     }
 
     private static string FeatureFile(string feature) =>

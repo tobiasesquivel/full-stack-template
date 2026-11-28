@@ -451,7 +451,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Equal("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo; su registro en InvoicesFeature ya está en su lugar", diagnostic.GetMessage());
+        Assert.Equal("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y según cómo se compile el compilador puede omitir la llamada: sacale el atributo; su registro en InvoicesFeature ya está en su lugar", diagnostic.GetMessage());
     }
 
     [Fact]
@@ -625,6 +625,26 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task ASliceNamedLikeAnInheritedMember_GetsItsFullName()
+    {
+        var files = Feature(AllRegistrations)
+            .Append(("backend/Features/Invoices/GetType/GetTypeEndpoint.cs", """
+                using Microsoft.AspNetCore.Routing;
+                namespace TemplateApp.Features.Invoices.GetType;
+                internal static class GetTypeEndpoint
+                {
+                    public static void Map(IEndpointRouteBuilder invoices)
+                    {
+                    }
+                }
+                """))
+            .ToArray();
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(files));
+        Assert.Contains("\"global::TemplateApp.Features.Invoices.GetType.GetTypeEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MovingARegistration_KeepsTheTransactionItHad()
     {
         var diagnostics = await AnalyzeAsync(Feature(
@@ -699,7 +719,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y según cómo se compile el compilador puede omitir la llamada: sacale el atributo y agregá la línea que corresponde (Dune no sabe si la ruta es pública o interna): si es pública, \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
