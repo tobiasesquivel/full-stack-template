@@ -97,9 +97,12 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         }
 
         var target = invocation.TargetMethod;
+        var runs = !context.IsGeneratedCode && !IsConditional(target);
         if (ApiRouteAnalyzer.IsSliceEndpointMap(target))
         {
-            var accepted = TryRegistrationLine(invocation, state, context.CancellationToken, out var method)
+            IMethodSymbol? method = null;
+            var accepted = runs
+                && TryRegistrationLine(invocation, state, context.CancellationToken, out method)
                 && (ImplementsFeature(method!, MapEndpoints, state) || ImplementsFeature(method!, MapInternalEndpoints, state));
             var group = accepted && ImplementsFeature(method!, MapEndpoints, state)
                 ? GroupText(invocation.Arguments.FirstOrDefault()?.Value)
@@ -113,18 +116,19 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var written = TryRegistrationLine(invocation, state, context.CancellationToken, out var services)
+        var written = runs
+            && TryRegistrationLine(invocation, state, context.CancellationToken, out var services)
             && ImplementsFeature(services!, AddServices, state)
             && Unwrap(invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0)?.Value) is IParameterReferenceOperation parameter
             && SymbolEqualityComparer.Default.Equals(parameter.Parameter, services!.Parameters.FirstOrDefault());
-        var readable = MediatorRegistrations.TryRead(invocation, out _, out _);
+        var readable = MediatorRegistrations.TryRead(invocation, out _, out var transaction);
         state.Registrations.Add((
             Kind.Handler,
             handler,
             feature,
             written && readable,
             string.Empty,
-            readable ? string.Empty : ConstantTransaction(invocation),
+            readable ? transaction : ConstantTransaction(invocation),
             written && !readable));
     }
 
@@ -156,6 +160,24 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
                 return false;
         }
     }
+
+    private static IMethodSymbol? Implementation(INamedTypeSymbol? featureType, string member, State state) =>
+        featureType is not null
+        && state.FeatureInterface?.GetMembers(member).OfType<IMethodSymbol>().FirstOrDefault() is { } contract
+        && featureType.FindImplementationForInterfaceMember(contract) is IMethodSymbol implementation
+        && SymbolEqualityComparer.Default.Equals(implementation.ContainingType, featureType)
+            ? implementation
+            : null;
+
+    private static bool IsConditional(IMethodSymbol method) =>
+        method.GetAttributes().Any(attribute => attribute.AttributeClass is { Name: "ConditionalAttribute" } conditional
+            && DuneSymbols.NamespaceOf(conditional).Equals("System.Diagnostics", StringComparison.Ordinal));
+
+    private static bool TakesRouteGroup(IMethodSymbol map) =>
+        map.Parameters.Length == 1
+        && map.Parameters[0].Type is INamedTypeSymbol { Name: "IEndpointRouteBuilder" or "RouteGroupBuilder" } group
+        && DuneSymbols.NamespaceOf(group).Equals("Microsoft.AspNetCore.Routing", StringComparison.Ordinal)
+        && !IsConditional(map);
 
     private static bool ImplementsFeature(IMethodSymbol method, string member, State state) =>
         state.FeatureInterface?.GetMembers(member).OfType<IMethodSymbol>().FirstOrDefault() is { } contract
@@ -262,16 +284,19 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
     {
         var name = RelativeName(endpoint, feature);
         var publicLine = "\"" + name + ".Map(" + PublicGroup(registrations, feature, featureType, state) + ");\" como línea suelta del cuerpo de " + MapEndpoints + " de " + FeatureFile(feature);
-        var internalLine = "\"" + name + ".Map(" + ParameterName(featureType, MapInternalEndpoints, "internalApi") + ");\" en " + MapInternalEndpoints;
+        var internalImplementation = Implementation(featureType, MapInternalEndpoints, state);
+        var internalLine = "\"" + name + ".Map(" + (internalImplementation?.Parameters.FirstOrDefault()?.Name ?? "internalApi") + ");\" en " + MapInternalEndpoints
+            + (internalImplementation is null ? " (declarando public void MapInternalEndpoints(RouteGroupBuilder internalApi) en " + feature + "Feature)" : string.Empty);
         var lines = publicLine + ", o " + internalLine + " si la ruta es interna; sin esa línea la ruta no existe";
         var callable = endpoint.GetMembers("Map").OfType<IMethodSymbol>().Any(map =>
             ApiRouteAnalyzer.IsSliceEndpointMap(map)
+            && TakesRouteGroup(map)
             && (featureType is null
                 ? map.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
                 : compilation.IsSymbolAccessibleWithin(map, featureType)));
         if (!callable)
         {
-            return "no tiene un método static void Map(IEndpointRouteBuilder grupo) que " + feature + "Feature pueda llamar (public o internal): declaralo y agregá " + lines;
+            return "no tiene un método static void Map(IEndpointRouteBuilder grupo) que " + feature + "Feature pueda llamar (public o internal, sin [Conditional]): declaralo y agregá " + lines;
         }
 
         return writtenElsewhere
@@ -286,7 +311,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         List<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> mine,
         State state)
     {
-        var services = ParameterName(featureType, AddServices, "services");
+        var services = Implementation(featureType, AddServices, state)?.Parameters.FirstOrDefault()?.Name ?? "services";
         var name = RelativeName(handler, feature);
         var unreadable = mine.FirstOrDefault(registration => registration.WithoutTransaction);
         if (unreadable.Type is not null)
@@ -294,12 +319,17 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             var kept = unreadable.Transaction.Length > 0 ? unreadable.Transaction : "<Clase>";
             var choice = unreadable.Transaction.Length > 0 ? string.Empty : ", con la clase que ya usaba (None, Atomic o Eager)";
             return "se registra en " + feature + "Feature sin la clase de transacción escrita, y DUNE0022 y DUNE0029 la leen de esa línea: reemplazá esa línea de " + AddServices + " por \""
-                + services + ".AddMediatorHandler<" + name + ">(MediatorTransaction." + kept + ");\"" + choice;
+                + services + ".AddMediatorHandler<" + name + ">(MediatorTransaction." + kept + ");\"" + choice + Usings(state, feature);
         }
 
         string transaction;
         var alternatives = string.Empty;
-        if (handler.ContainingType!.Name.EndsWith("Query", StringComparison.Ordinal))
+        var known = mine.Select(registration => registration.Transaction).FirstOrDefault(value => value.Length > 0);
+        if (known is not null)
+        {
+            transaction = known;
+        }
+        else if (handler.ContainingType!.Name.EndsWith("Query", StringComparison.Ordinal))
         {
             transaction = MediatorRegistrations.None;
         }
@@ -349,7 +379,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             .Select(group => group.Name)
             .Distinct(StringComparer.Ordinal)
             .ToList();
-        return declared.Count == 1 ? declared[0] : ParameterName(featureType, MapEndpoints, "api");
+        return declared.Count == 1 ? declared[0] : Implementation(featureType, MapEndpoints, state)?.Parameters.FirstOrDefault()?.Name ?? "api";
     }
 
     private static string ConstantTransaction(IInvocationOperation invocation)
@@ -367,10 +397,6 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
         return string.Empty;
     }
-
-    private static string ParameterName(INamedTypeSymbol? featureType, string method, string fallback) =>
-        featureType?.GetMembers(method).OfType<IMethodSymbol>().FirstOrDefault(candidate => candidate.Parameters.Length == 1)?.Parameters[0].Name
-        ?? fallback;
 
     private static string RelativeName(INamedTypeSymbol type, string feature)
     {

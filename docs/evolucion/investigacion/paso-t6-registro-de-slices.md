@@ -129,7 +129,7 @@ Cada punto dice si es **recomendación** o un hecho del código.
 
 ### 5.2 Qué cuenta como registrado
 
-- **Ruta (recomendación).** Una invocación del `Map` estático del tipo endpoint, con un parámetro, hecha dentro de `backend/Features/<F>/<F>Feature.cs` de la misma feature `<F>`. DUNE0011 ya reconoce esa llamada con `IsSliceEndpointMap` y exige que reciba un `RouteGroupBuilder` `[CÓDIGO dune/Dune.Analyzers/ApiRouteAnalyzer.cs:132-137, 99-108]`. Vale en `MapEndpoints`, en `MapInternalEndpoints` o en un método privado del mismo archivo.
+- **Ruta (recomendación).** Una invocación del `Map` estático del tipo endpoint, con un parámetro, hecha dentro de `backend/Features/<F>/<F>Feature.cs` de la misma feature `<F>`. DUNE0011 ya reconoce esa llamada con `IsSliceEndpointMap` y exige que reciba un `RouteGroupBuilder` `[CÓDIGO dune/Dune.Analyzers/ApiRouteAnalyzer.cs:132-137, 99-108]`. Vale en `MapEndpoints`, en `MapInternalEndpoints` o en un método privado del mismo archivo. **Reemplazado en el paso:** T6 acepta solo una línea suelta del método que implementa `IFeature` (ver la opción A).
 - **Handler (recomendación).** Una llamada que `MediatorRegistrations.TryRead` acepta, dentro de ese mismo archivo `[CÓDIGO dune/Dune.Analyzers/MediatorRegistrations.cs:13-41]`. `TryRead` solo acepta la clase de transacción escrita como `MediatorTransaction.X`. Pedir esa forma mantiene a DUNE0022 y DUNE0029 viendo el registro (ver la opción abierta B).
 - **Otra feature.** Que `UsersFeature` registre una slice de Auth ya lo prohíbe DUNE0004: entre features solo se usa `Contracts` `[CÓDIGO dune/Dune.Analyzers/DuneDiagnostics.cs:37-41]`. T6 no necesita otra regla para eso; solo no cuenta ese registro como válido.
 - **Registro doble.** Fuera del alcance (regla 7). Si se quiere, va como pendiente.
@@ -184,6 +184,7 @@ Ejemplos de mensaje (recomendación, formato `'{0}' {1}` como DUNE0032, 0034 y 0
 - A1, en cualquier método del archivo. Gana: acepta ayudantes privados, como los de `AuthFeature` `[CÓDIGO backend/Features/Auth/AuthFeature.cs:61-100]`. Pierde: un ayudante que nadie llama pasa.
 - A2, solo directo en `AddServices`, `MapEndpoints` y `MapInternalEndpoints`. Gana: lo que la regla ve es lo que corre. Pierde: prohíbe una forma de ordenar el archivo que el repo ya usa para otros registros.
 - Recomiendo **A1**, con el límite escrito en el `description`.
+- **Reemplazada en el paso.** La revisión de Codex (rondas 1 y 2) mostró que A1 dejaba pasar registros que el host no corre (un ayudante sin llamar, una sobrecarga, una expresión `false && ...`, otra colección). T6 eligió **A2**: un registro cuenta solo como línea suelta del método que implementa `IFeature` (fila T6 de `docs/decisions.tsv`).
 
 **B. Un `AddMediatorHandler` con la transacción en una variable.**
 - B1, no cuenta como registrado (usar `TryRead` tal cual). Gana: DUNE0022 y DUNE0029 siempre leen la clase. Pierde: el mensaje tiene que explicar por qué una línea que existe "no cuenta".

@@ -318,6 +318,105 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task MovingARegistration_KeepsTheTransactionItHad()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueInvoiceHandler),
+            servicesExtra: "if (true) { services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Eager); }"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("movelo a \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Eager);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Atomic", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnExplicitImplementation_GetsLinesWithItsOwnParameterNames()
+    {
+        var files = Feature(Array.Empty<string>(), declareInvoices: false)
+            .Select(file => file.Path == FeatureFile
+                ? (file.Path, file.Source
+                    .Replace("public void AddServices(IServices services)", "void IFeature.AddServices(IServices container)", StringComparison.Ordinal)
+                    .Replace("public void MapEndpoints(RouteGroupBuilder api)", "void IFeature.MapEndpoints(RouteGroupBuilder root)", StringComparison.Ordinal)
+                    .Replace("public void MapInternalEndpoints(RouteGroupBuilder internalApi)", "private void Unused(RouteGroupBuilder internalApi)", StringComparison.Ordinal))
+                : file)
+            .ToArray();
+
+        var diagnostics = await AnalyzeAsync(files);
+
+        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().Contains("\"container.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Atomic);\"", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().Contains("\"IssueInvoice.IssueInvoiceEndpoint.Map(root);\" como línea suelta del cuerpo de MapEndpoints", StringComparison.Ordinal)
+            && diagnostic.GetMessage().Contains("\"IssueInvoice.IssueInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints (declarando public void MapInternalEndpoints(RouteGroupBuilder internalApi) en InvoicesFeature)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ARegistrationInAMethodMarkedGeneratedCode_DoesNotCount()
+    {
+        var files = Feature(AllRegistrations)
+            .Select(file => file.Path == FeatureFile
+                ? (file.Path, file.Source.Replace("    public void AddServices(", "    [System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1\")]\n    public void AddServices(", StringComparison.Ordinal))
+                : file)
+            .ToArray();
+
+        var diagnostics = await AnalyzeAsync(files);
+
+        Assert.Equal(3, diagnostics.Length);
+        Assert.All(diagnostics, diagnostic => Assert.Contains("Handler' se registra en InvoicesFeature fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task APublicMapWithTheWrongSignature_DoesNotHideAPrivateOne()
+    {
+        var files = Feature(AllRegistrations.Where(line => line != IssueReceiptRoute))
+            .Select(file => file.Path.EndsWith("IssueReceiptEndpoint.cs", StringComparison.Ordinal)
+                ? (file.Path, file.Source.Replace(
+                    "public static void Map(IEndpointRouteBuilder invoices)",
+                    "public static void Map(string invoices)\n    {\n    }\n\n    private static void Map(IEndpointRouteBuilder invoices)",
+                    StringComparison.Ordinal))
+                : file)
+            .ToArray();
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(files));
+        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AConditionalMap_DoesNotCount()
+    {
+        var files = Feature(AllRegistrations)
+            .Select(file => file.Path.EndsWith("IssueReceiptEndpoint.cs", StringComparison.Ordinal)
+                ? (file.Path, file.Source.Replace(
+                    "    public static void Map(",
+                    "    [System.Diagnostics.Conditional(\"NEVER_DEFINED\")]\n    public static void Map(",
+                    StringComparison.Ordinal))
+                : file)
+            .ToArray();
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(files));
+        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar (public o internal, sin [Conditional])", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReplacingAConstant_NamesTheUsingsItNeeds()
+    {
+        var files = Feature(
+                AllRegistrations.Where(line => !line.StartsWith("services.", StringComparison.Ordinal))
+                    .Append("const Mode eager = Mode.Eager;")
+                    .Append("services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(eager);")
+                    .Append("services.AddMediatorHandler<GetInvoice.GetInvoiceQuery.Handler>(Mode.None);")
+                    .Append("services.AddMediatorHandler<SyncInvoice.SyncInvoiceCommand.Handler>(Mode.Atomic);"),
+                messagingUsings: false)
+            .Select(file => file.Path == FeatureFile
+                ? (file.Path, "using TemplateApp.Infrastructure.Messaging;\nusing Mode = TemplateApp.Infrastructure.Messaging.Mediator.MediatorTransaction;\n" + file.Source)
+                : file)
+            .ToArray();
+
+        var diagnostics = await AnalyzeAsync(files);
+
+        var eager = Assert.Single(diagnostics);
+        Assert.Contains("reemplazá esa línea de AddServices por \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Eager);\" (con \"using TemplateApp.Infrastructure.Messaging.Mediator;\" arriba del archivo)", eager.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnEndpointWithAPrivateMap_SaysToMakeItCallable()
     {
         var files = Feature(AllRegistrations.Where(line => line != IssueReceiptRoute))
@@ -327,7 +426,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar (public o internal): declaralo y agregá", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar (public o internal, sin [Conditional]): declaralo y agregá", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -375,7 +474,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar (public o internal): declaralo y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar (public o internal, sin [Conditional]): declaralo y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
