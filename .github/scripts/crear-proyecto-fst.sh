@@ -8,7 +8,7 @@ hive="$(mktemp -d)"
 fuente="$(mktemp -d)"
 trap 'rm -rf "$hive" "$fuente"' EXIT
 
-git -C "$repo" ls-files -z --cached --others --exclude-standard \
+git -C "$repo" ls-files -z --cached \
   | tar -C "$repo" --null --files-from=- --ignore-failed-read -cf - \
   | tar -C "$fuente" -xf -
 

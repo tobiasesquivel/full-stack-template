@@ -181,6 +181,33 @@ jobs:
     }
   });
 
+  it('clona cada job en la misma ruta, como el checkout de un runner, así una ruta absoluta del build sigue valiendo', () => {
+    const { root, cleanup } = project(`jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pwd > "$RUNNER_TEMP/ruta.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruta
+          path: \${{ runner.temp }}/ruta.txt
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ruta
+          path: \${{ runner.temp }}/in
+      - run: test "$(cat "$RUNNER_TEMP/in/ruta.txt")" = "$(pwd)"
+`);
+    try {
+      assert.equal(runWorkflow(root, 'test').test.result, 'success');
+    } finally {
+      cleanup();
+    }
+  });
+
   it('en un runner dedicado borra los contenedores de cada entrada de la matriz, como un runner nuevo', { skip: spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0 && 'sin Docker' }, () => {
     const name = `run-workflow-${process.pid}`;
     const { root, cleanup } = project(`jobs:
@@ -215,6 +242,21 @@ jobs:
       assert.notEqual(spawnSync('docker', ['ps', '--all', '--quiet', '--filter', `name=^${name}$`], { encoding: 'utf8' }).stdout.trim(), '');
     } finally {
       spawnSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
+      cleanup();
+    }
+  });
+
+  it('con --acciones-de, rechaza una acción cuya referencia no usa el workflow que GitHub corre', () => {
+    const { root, cleanup } = project(`jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+`, { 'validado.yml': 'jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n' });
+    try {
+      assert.throws(() => runWorkflow(root, 'a', { actionsFrom: path.join(root, 'validado.yml') }), (error) => error instanceof Unsupported && /actions\/checkout@0{40}/.test(error.message));
+      assert.equal(runWorkflow(root, 'a').a.result, 'success');
+    } finally {
       cleanup();
     }
   });

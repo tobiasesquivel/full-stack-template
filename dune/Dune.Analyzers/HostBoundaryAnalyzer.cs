@@ -64,9 +64,9 @@ public sealed class HostBoundaryAnalyzer : DiagnosticAnalyzer
             {
                 Report(context, Location.None, assembly, $"compila {hostFile}, de un host, y su proyecto está en {relativeProject}/; cada host vive en {HostsFolder}<Host>/, con su .csproj en la raíz de esa carpeta");
             }
-            else if (Names(options, FeaturesOption).Length > 0 || Names(options, ExcludedFeaturesOption).Length > 0)
+            else if (Names(options, FeaturesOption).Length > 0 || Names(options, ExcludedFeaturesOption).Length > 0 || DeclaresAllFeatures(options))
             {
-                Report(context, Location.None, assembly, $"declara DuneHostFeatures o DuneHostExcludedFeatures y su proyecto está en {relativeProject}/; un host vive en {HostsFolder}<Host>/, donde lo encuentran DUNE0032, check-host-items y check-codegen");
+                Report(context, Location.None, assembly, $"declara DuneHostFeatures, DuneHostExcludedFeatures o DuneHostAllFeatures y su proyecto está en {relativeProject}/; un host vive en {HostsFolder}<Host>/, donde lo encuentran DUNE0032, check-host-items y check-codegen");
             }
 
             return;
@@ -96,7 +96,7 @@ public sealed class HostBoundaryAnalyzer : DiagnosticAnalyzer
     {
         var features = Names(options, FeaturesOption);
         var excluded = Names(options, ExcludedFeaturesOption);
-        var all = options.TryGetValue(AllFeaturesOption, out var allValue) && string.Equals(allValue?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        var all = DeclaresAllFeatures(options);
         host = null!;
         problem = string.Empty;
         var declarations = (features.Length > 0 ? 1 : 0) + (excluded.Length > 0 ? 1 : 0) + (all ? 1 : 0);
@@ -115,6 +115,9 @@ public sealed class HostBoundaryAnalyzer : DiagnosticAnalyzer
             : new Host(folder, $"el host compila su carpeta y Features salvo Features/{string.Join(", Features/", excluded)} (DuneHostExcludedFeatures de su .csproj)", feature => !excluded.Contains(feature, StringComparer.OrdinalIgnoreCase), Array.Empty<string>());
         return true;
     }
+
+    private static bool DeclaresAllFeatures(AnalyzerConfigOptions options) =>
+        options.TryGetValue(AllFeaturesOption, out var value) && string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
     private static string[] Names(AnalyzerConfigOptions options, string key) =>
         options.TryGetValue(key, out var value) && value is not null

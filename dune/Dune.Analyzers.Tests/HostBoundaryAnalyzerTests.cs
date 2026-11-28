@@ -232,21 +232,22 @@ public sealed class HostBoundaryAnalyzerTests
     }
 
     [Theory]
-    [InlineData("DuneHostFeatures")]
-    [InlineData("DuneHostExcludedFeatures")]
-    public async Task AProjectThatDeclaresItsFeaturesOutsideBackendHosts_Fails(string declaration)
+    [InlineData("DuneHostFeatures", "Tasks")]
+    [InlineData("DuneHostExcludedFeatures", "Tasks")]
+    [InlineData("DuneHostAllFeatures", "true")]
+    public async Task AProjectThatDeclaresItsFeaturesOutsideBackendHosts_Fails(string declaration, string value)
     {
         var diagnostics = await RunAsync(
             "TemplateApp.Tasks",
             ImmutableDictionary<string, string>.Empty
-                .Add("build_property." + declaration, "Tasks")
+                .Add("build_property." + declaration, value)
                 .Add(HostBoundaryAnalyzer.ProjectDirectoryOption, Backend + "Deploy/Tasks"),
             new[] { Backend + "Deploy/Tasks/Program.cs", Backend + "Features/Tasks/TasksFeature.cs" },
             new[] { Reference("TemplateApp.Platform") },
             compileDeclaredFeatures: false);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Contains("'TemplateApp.Tasks' declara DuneHostFeatures o DuneHostExcludedFeatures y su proyecto está en backend/Deploy/Tasks/", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'TemplateApp.Tasks' declara DuneHostFeatures, DuneHostExcludedFeatures o DuneHostAllFeatures y su proyecto está en backend/Deploy/Tasks/", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
