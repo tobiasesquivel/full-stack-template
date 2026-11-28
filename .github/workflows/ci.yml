@@ -496,6 +496,8 @@ jobs:
         run: npm ci --prefix dune
       - name: Tests del ejecutor del ci.yml generado
         run: node --test .github/scripts/run-workflow.test.mjs
+      - name: Instalar el template desde una carpeta con una muestra de cada patrón de .gitignore no copia ninguna
+        run: node .github/scripts/probar-ignorados.mjs
       - name: Crear Acme.Shop (nombre con punto) con dotnet new fst, en una carpeta fuera del repo
         run: .github/scripts/crear-proyecto-fst.sh "$RUNNER_TEMP/Acme.Shop" "${{ github.sha }}"
       - name: No queda TemplateApp, templateapp ni FullStackTemplate, ni en el contenido ni en los nombres de archivo
