@@ -160,8 +160,8 @@ public sealed class SliceRegistrationAnalyzerTests
             mapExtra: "if (false) { " + IssueInvoiceRoute + " }"));
 
         Assert.Equal(2, diagnostics.Length);
-        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().StartsWith("'IssueInvoiceEndpoint' se registra en InvoicesFeature fuera de una línea suelta", StringComparison.Ordinal));
-        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().StartsWith("'IssueInvoiceCommand.Handler' se registra en InvoicesFeature fuera de una línea suelta", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().StartsWith("'IssueInvoiceEndpoint' se registra fuera de una línea suelta", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().StartsWith("'IssueInvoiceCommand.Handler' se registra fuera de una línea suelta", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public sealed class SliceRegistrationAnalyzerTests
             callHelper: false));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.StartsWith("'IssueInvoiceCommand.Handler' se registra en InvoicesFeature fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.StartsWith("'IssueInvoiceCommand.Handler' se registra fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public sealed class SliceRegistrationAnalyzerTests
             helper: IssueInvoiceHandler));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Contains("'IssueInvoiceCommand.Handler' se registra en InvoicesFeature fuera de una línea suelta de AddServices sobre su parámetro (en un ayudante, dentro de un bloque, en otra colección o donde no corre), y el host solo corre AddServices: movelo a \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Atomic);\" como línea suelta del cuerpo de AddServices", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueInvoiceCommand.Handler' se registra fuera de una línea suelta de AddServices de backend/Features/Invoices/InvoicesFeature.cs sobre su parámetro (en otro archivo, un ayudante, un bloque, otra colección o donde no corre), y el host solo corre AddServices: movelo a \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Atomic);\" como línea suelta del cuerpo de AddServices", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public sealed class SliceRegistrationAnalyzerTests
             servicesExtra: "if (false && services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Atomic) is not null) { }"));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.StartsWith("'IssueInvoiceCommand.Handler' se registra en InvoicesFeature fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.StartsWith("'IssueInvoiceCommand.Handler' se registra fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public sealed class SliceRegistrationAnalyzerTests
             extraMembers: "private sealed class Other : IServices { }"));
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.StartsWith("'IssueInvoiceCommand.Handler' se registra en InvoicesFeature fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.StartsWith("'IssueInvoiceCommand.Handler' se registra fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -318,6 +318,53 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task ARegistrationMovedToAnotherFile_KeepsItsTransaction()
+    {
+        var diagnostics = await AnalyzeAsync(
+            Feature(AllRegistrations.Where(line => line != IssueInvoiceHandler))
+                .Append(("backend/Features/Invoices/InvoiceRegistrations.cs", """
+                    using TemplateApp.Infrastructure.Hosting;
+                    using TemplateApp.Infrastructure.Messaging;
+                    using TemplateApp.Infrastructure.Messaging.Mediator;
+                    namespace TemplateApp.Features.Invoices;
+                    internal static class InvoiceRegistrations
+                    {
+                        public static void Add(IServices services) =>
+                            services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Eager);
+                    }
+                    """))
+                .ToArray());
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("se registra fuera de una línea suelta de AddServices", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("movelo a \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Eager);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnInternalRoute_GetsTheGroupDeclaredInMapInternalEndpoints()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != SyncInvoiceRoute),
+            internalExtra: "RouteGroupBuilder internalInvoices = internalApi;"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(internalInvoices);\" en MapInternalEndpoints si la ruta es interna", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SeveralSiblingGroups_AskToChooseOne()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueReceiptRoute && line != GetInvoiceRoute)
+                .Append("GetInvoice.GetInvoiceEndpoint.Map(other);"),
+            mapExtra: "",
+            declareOther: true));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (elegí el grupo que le toca: invoices, other)", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MovingARegistration_KeepsTheTransactionItHad()
     {
         var diagnostics = await AnalyzeAsync(Feature(
@@ -360,7 +407,7 @@ public sealed class SliceRegistrationAnalyzerTests
         var diagnostics = await AnalyzeAsync(files);
 
         Assert.Equal(3, diagnostics.Length);
-        Assert.All(diagnostics, diagnostic => Assert.Contains("Handler' se registra en InvoicesFeature fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal));
+        Assert.All(diagnostics, diagnostic => Assert.Contains("Handler' se registra fuera de una línea suelta", diagnostic.GetMessage(), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -376,7 +423,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) inaccesible desde InvoicesFeature: hacelo public o internal y agregá", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -392,7 +439,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar (public o internal, sin [Conditional])", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -426,7 +473,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar (public o internal, sin [Conditional]): declaralo y agregá", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' tiene su Map(IEndpointRouteBuilder) inaccesible desde InvoicesFeature: hacelo public o internal y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -455,8 +502,9 @@ public sealed class SliceRegistrationAnalyzerTests
                 .ToArray());
 
         Assert.Equal(2, diagnostics.Length);
-        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().StartsWith("'IssueInvoiceEndpoint' no está registrado en InvoicesFeature", StringComparison.Ordinal));
-        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().StartsWith("'IssueInvoiceCommand.Handler' no está registrado en el mediator", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().StartsWith("'IssueInvoiceEndpoint' se registra fuera de una línea suelta de MapEndpoints o MapInternalEndpoints de backend/Features/Invoices/InvoicesFeature.cs (en otro archivo", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().StartsWith("'IssueInvoiceCommand.Handler' se registra fuera de una línea suelta de AddServices", StringComparison.Ordinal)
+            && diagnostic.GetMessage().Contains("movelo a \"services.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(MediatorTransaction.Atomic);\"", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -474,7 +522,7 @@ public sealed class SliceRegistrationAnalyzerTests
             .ToArray();
 
         var diagnostic = Assert.Single(await AnalyzeAsync(files));
-        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) que InvoicesFeature pueda llamar (public o internal, sin [Conditional]): declaralo y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IssueReceiptEndpoint' no tiene un método static void Map(IEndpointRouteBuilder grupo) y InvoicesFeature no lo puede registrar: declaralo y agregá \"IssueReceipt.IssueReceiptEndpoint.Map(invoices);\"", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -520,7 +568,9 @@ public sealed class SliceRegistrationAnalyzerTests
         string mapExtra = "",
         bool messagingUsings = true,
         string extraMembers = "",
-        bool declareInvoices = true)
+        bool declareInvoices = true,
+        string internalExtra = "",
+        bool declareOther = false)
     {
         var lines = registrations.ToList();
         string Body(params string[] prefixes) =>
@@ -581,12 +631,14 @@ public sealed class SliceRegistrationAnalyzerTests
                     public void MapEndpoints(RouteGroupBuilder api)
                     {
                         {{(declareInvoices ? "RouteGroupBuilder invoices = api;" : string.Empty)}}
+                        {{(declareOther ? "RouteGroupBuilder other = api;" : string.Empty)}}
                 {{Body("IssueInvoice.", "GetInvoice.", "IssueReceipt.")}}
                         {{mapExtra}}
                     }
 
                     public void MapInternalEndpoints(RouteGroupBuilder internalApi)
                     {
+                        {{internalExtra}}
                 {{Body("SyncInvoice.")}}
                     }
                 {{helperMethod}}

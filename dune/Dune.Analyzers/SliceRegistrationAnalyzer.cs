@@ -91,28 +91,29 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
     {
         var invocation = (IInvocationOperation)context.Operation;
         var path = DunePaths.Normalize(invocation.Syntax.SyntaxTree.FilePath);
-        if (!IsFeatureFile(path, out var feature))
+        var target = invocation.TargetMethod;
+        var isRoute = ApiRouteAnalyzer.IsSliceEndpointMap(target);
+        INamedTypeSymbol? handler = null;
+        if ((!isRoute && !MediatorRegistrations.TryReadHandler(invocation, out handler))
+            || !TryFeatureOf(isRoute ? target.ContainingType : handler!, out var feature))
         {
             return;
         }
 
-        var target = invocation.TargetMethod;
-        var runs = !context.IsGeneratedCode && !IsConditional(target);
-        if (ApiRouteAnalyzer.IsSliceEndpointMap(target))
+        var ownFile = IsFeatureFile(path, out var fileFeature) && fileFeature.Equals(feature, StringComparison.Ordinal);
+        var runs = ownFile && !context.IsGeneratedCode && !IsConditional(target);
+        if (isRoute)
         {
             IMethodSymbol? method = null;
             var accepted = runs
                 && TryRegistrationLine(invocation, state, context.CancellationToken, out method)
                 && (ImplementsFeature(method!, MapEndpoints, state) || ImplementsFeature(method!, MapInternalEndpoints, state));
-            var group = accepted && ImplementsFeature(method!, MapEndpoints, state)
-                ? GroupText(invocation.Arguments.FirstOrDefault()?.Value)
-                : string.Empty;
-            state.Registrations.Add((Kind.Route, target.ContainingType!, feature, accepted, group, string.Empty, false));
-            return;
-        }
+            if (accepted && GroupText(invocation.Arguments.FirstOrDefault()?.Value) is { Length: > 0 } group)
+            {
+                state.RouteGroups.Add((feature, ImplementsFeature(method!, MapEndpoints, state) ? MapEndpoints : MapInternalEndpoints, group));
+            }
 
-        if (!MediatorRegistrations.TryReadHandler(invocation, out var handler))
-        {
+            state.Registrations.Add((Kind.Route, target.ContainingType!, feature, accepted, string.Empty, string.Empty, false));
             return;
         }
 
@@ -124,7 +125,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         var readable = MediatorRegistrations.TryRead(invocation, out _, out var transaction);
         state.Registrations.Add((
             Kind.Handler,
-            handler,
+            handler!,
             feature,
             written && readable,
             string.Empty,
@@ -161,6 +162,13 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static bool TryFeatureOf(INamedTypeSymbol? type, out string feature)
+    {
+        feature = string.Empty;
+        return type?.Locations.FirstOrDefault(location => location.IsInSource) is { } location
+            && DunePaths.TryGetFeature(DunePaths.Normalize(location.SourceTree?.FilePath), out feature);
+    }
+
     private static IMethodSymbol? Implementation(INamedTypeSymbol? featureType, string member, State state) =>
         featureType is not null
         && state.FeatureInterface?.GetMembers(member).OfType<IMethodSymbol>().FirstOrDefault() is { } contract
@@ -173,11 +181,10 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         method.GetAttributes().Any(attribute => attribute.AttributeClass is { Name: "ConditionalAttribute" } conditional
             && DuneSymbols.NamespaceOf(conditional).Equals("System.Diagnostics", StringComparison.Ordinal));
 
-    private static bool TakesRouteGroup(IMethodSymbol map) =>
+    private static bool TakesRouteGroupType(IMethodSymbol map) =>
         map.Parameters.Length == 1
         && map.Parameters[0].Type is INamedTypeSymbol { Name: "IEndpointRouteBuilder" or "RouteGroupBuilder" } group
-        && DuneSymbols.NamespaceOf(group).Equals("Microsoft.AspNetCore.Routing", StringComparison.Ordinal)
-        && !IsConditional(map);
+        && DuneSymbols.NamespaceOf(group).Equals("Microsoft.AspNetCore.Routing", StringComparison.Ordinal);
 
     private static bool ImplementsFeature(IMethodSymbol method, string member, State state) =>
         state.FeatureInterface?.GetMembers(member).OfType<IMethodSymbol>().FirstOrDefault() is { } contract
@@ -203,10 +210,16 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         if (IsFeatureFile(path, out var feature)
             && declarator.Symbol.Type is INamedTypeSymbol { Name: "RouteGroupBuilder" }
             && declarator.Syntax.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>() is { Parent: BlockSyntax { Parent: BaseMethodDeclarationSyntax } }
-            && declarator.SemanticModel?.GetEnclosingSymbol(declarator.Syntax.SpanStart, context.CancellationToken) is IMethodSymbol method
-            && ImplementsFeature(method, MapEndpoints, state))
+            && declarator.SemanticModel?.GetEnclosingSymbol(declarator.Syntax.SpanStart, context.CancellationToken) is IMethodSymbol method)
         {
-            state.Groups.Add((feature, declarator.Symbol.Name));
+            if (ImplementsFeature(method, MapEndpoints, state))
+            {
+                state.Groups.Add((feature, MapEndpoints, declarator.Symbol.Name));
+            }
+            else if (ImplementsFeature(method, MapInternalEndpoints, state))
+            {
+                state.Groups.Add((feature, MapInternalEndpoints, declarator.Symbol.Name));
+            }
         }
     }
 
@@ -262,7 +275,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
             var feature = DuneExemptions.FeatureType(context.Compilation, slice.Type, slice.Feature);
             var problem = slice.Kind == Kind.Route
-                ? RouteProblem(context.Compilation, slice.Type, slice.Feature, feature, registrations, mine.Count > 0, state)
+                ? RouteProblem(context.Compilation, slice.Type, slice.Feature, feature, mine.Count > 0, state)
                 : HandlerProblem(slice.Type, slice.Feature, feature, mine, state);
             var subject = slice.Kind == Kind.Route ? slice.Type.Name : slice.Type.ContainingType!.Name + "." + slice.Type.Name;
             var extra = feature?.Locations
@@ -278,29 +291,36 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol endpoint,
         string feature,
         INamedTypeSymbol? featureType,
-        List<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> registrations,
         bool writtenElsewhere,
         State state)
     {
         var name = RelativeName(endpoint, feature);
-        var publicLine = "\"" + name + ".Map(" + PublicGroup(registrations, feature, featureType, state) + ");\" como línea suelta del cuerpo de " + MapEndpoints + " de " + FeatureFile(feature);
+        var publicLine = "\"" + name + ".Map(" + Group(feature, featureType, MapEndpoints, "api", state, out var publicChoice) + ");\" como línea suelta del cuerpo de " + MapEndpoints + " de " + FeatureFile(feature) + publicChoice;
         var internalImplementation = Implementation(featureType, MapInternalEndpoints, state);
-        var internalLine = "\"" + name + ".Map(" + (internalImplementation?.Parameters.FirstOrDefault()?.Name ?? "internalApi") + ");\" en " + MapInternalEndpoints
-            + (internalImplementation is null ? " (declarando public void MapInternalEndpoints(RouteGroupBuilder internalApi) en " + feature + "Feature)" : string.Empty);
+        var internalLine = "\"" + name + ".Map(" + Group(feature, featureType, MapInternalEndpoints, "internalApi", state, out var internalChoice) + ");\" en " + MapInternalEndpoints
+            + (internalImplementation is null ? " (declarando public void MapInternalEndpoints(RouteGroupBuilder internalApi) en " + feature + "Feature)" : internalChoice);
         var lines = publicLine + ", o " + internalLine + " si la ruta es interna; sin esa línea la ruta no existe";
-        var callable = endpoint.GetMembers("Map").OfType<IMethodSymbol>().Any(map =>
-            ApiRouteAnalyzer.IsSliceEndpointMap(map)
-            && TakesRouteGroup(map)
-            && (featureType is null
+        var maps = endpoint.GetMembers("Map").OfType<IMethodSymbol>()
+            .Where(map => map.IsStatic && map.Parameters.Length == 1 && TakesRouteGroupType(map))
+            .ToList();
+        bool Callable(IMethodSymbol map) =>
+            featureType is null
                 ? map.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
-                : compilation.IsSymbolAccessibleWithin(map, featureType)));
-        if (!callable)
+                : compilation.IsSymbolAccessibleWithin(map, featureType);
+        if (maps.Count == 0)
         {
-            return "no tiene un método static void Map(IEndpointRouteBuilder grupo) que " + feature + "Feature pueda llamar (public o internal, sin [Conditional]): declaralo y agregá " + lines;
+            return "no tiene un método static void Map(IEndpointRouteBuilder grupo) y " + feature + "Feature no lo puede registrar: declaralo y agregá " + lines;
+        }
+
+        if (!maps.Any(map => Callable(map) && !IsConditional(map)))
+        {
+            return maps.Any(Callable)
+                ? "tiene su Map(IEndpointRouteBuilder) marcado con [Conditional], y el compilador borra la llamada: sacale el atributo y agregá " + lines
+                : "tiene su Map(IEndpointRouteBuilder) inaccesible desde " + feature + "Feature: hacelo public o internal y agregá " + lines;
         }
 
         return writtenElsewhere
-            ? "se registra en " + feature + "Feature fuera de una línea suelta de " + MapEndpoints + " o " + MapInternalEndpoints + " (en un ayudante, dentro de un bloque o donde no corre), y el host solo corre esos métodos: movelo a " + lines
+            ? "se registra fuera de una línea suelta de " + MapEndpoints + " o " + MapInternalEndpoints + " de " + FeatureFile(feature) + " (en otro archivo, un ayudante, un bloque o donde no corre), y el host solo corre esos métodos: movelo a " + lines
             : "no está registrado en " + feature + "Feature: agregá " + lines;
     }
 
@@ -347,7 +367,7 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         var line = "\"" + services + ".AddMediatorHandler<" + name + ">(MediatorTransaction." + transaction + ");\" como línea suelta del cuerpo de "
             + AddServices + " de " + FeatureFile(feature) + Usings(state, feature) + alternatives;
         return mine.Count > 0
-            ? "se registra en " + feature + "Feature fuera de una línea suelta de " + AddServices + " sobre su parámetro (en un ayudante, dentro de un bloque, en otra colección o donde no corre), y el host solo corre AddServices: movelo a " + line
+            ? "se registra fuera de una línea suelta de " + AddServices + " de " + FeatureFile(feature) + " sobre su parámetro (en otro archivo, un ayudante, un bloque, otra colección o donde no corre), y el host solo corre AddServices: movelo a " + line
             : "no está registrado en el mediator: agregá " + line + "; sin esa línea Wolverine no conoce el handler y el despacho falla al correr";
     }
 
@@ -356,30 +376,28 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             ? " (con " + string.Join(" y ", missing.Select(ns => "\"using " + ns + ";\"")) + " arriba del archivo)"
             : string.Empty;
 
-    private static string PublicGroup(
-        List<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> registrations,
-        string feature,
-        INamedTypeSymbol? featureType,
-        State state)
+    private static string Group(string feature, INamedTypeSymbol? featureType, string member, string fallback, State state, out string choice)
     {
-        var siblings = registrations
-            .Where(registration => registration.Kind == Kind.Route
-                && registration.Feature.Equals(feature, StringComparison.Ordinal)
-                && registration.Group.Length > 0)
-            .Select(registration => registration.Group)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        if (siblings.Count == 1)
+        choice = string.Empty;
+        foreach (var candidates in new[]
         {
-            return siblings[0];
+            state.RouteGroups.Where(group => group.Feature.Equals(feature, StringComparison.Ordinal) && group.Member.Equals(member, StringComparison.Ordinal)).Select(group => group.Name),
+            state.Groups.Where(group => group.Feature.Equals(feature, StringComparison.Ordinal) && group.Member.Equals(member, StringComparison.Ordinal)).Select(group => group.Name),
+        })
+        {
+            var names = candidates.Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal).ToList();
+            if (names.Count > 1)
+            {
+                choice = " (elegí el grupo que le toca: " + string.Join(", ", names) + ")";
+            }
+
+            if (names.Count > 0)
+            {
+                return names[0];
+            }
         }
 
-        var declared = state.Groups
-            .Where(group => group.Feature.Equals(feature, StringComparison.Ordinal))
-            .Select(group => group.Name)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        return declared.Count == 1 ? declared[0] : Implementation(featureType, MapEndpoints, state)?.Parameters.FirstOrDefault()?.Name ?? "api";
+        return Implementation(featureType, member, state)?.Parameters.FirstOrDefault()?.Name ?? fallback;
     }
 
     private static string ConstantTransaction(IInvocationOperation invocation)
@@ -434,7 +452,9 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
 
         public ConcurrentBag<(Kind Kind, INamedTypeSymbol Type, string Feature, bool Accepted, string Group, string Transaction, bool WithoutTransaction)> Registrations { get; } = new();
 
-        public ConcurrentBag<(string Feature, string Name)> Groups { get; } = new();
+        public ConcurrentBag<(string Feature, string Member, string Name)> Groups { get; } = new();
+
+        public ConcurrentBag<(string Feature, string Member, string Name)> RouteGroups { get; } = new();
 
         public ConcurrentDictionary<string, List<string>> MissingUsings { get; } = new(StringComparer.Ordinal);
     }
