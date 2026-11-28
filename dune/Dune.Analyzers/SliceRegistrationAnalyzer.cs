@@ -109,11 +109,22 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
                 && TryRegistrationLine(invocation, state, context.CancellationToken, out method)
                 && (ImplementsFeature(method!, MapEndpoints, state) || ImplementsFeature(method!, MapInternalEndpoints, state));
             var group = GroupText(invocation.Arguments.FirstOrDefault()?.Value);
-            if (accepted && group.Length > 0)
+            if (accepted)
             {
-                state.RouteGroups.Add((feature, ImplementsFeature(method!, MapEndpoints, state) ? MapEndpoints : MapInternalEndpoints, group));
+                var member = ImplementsFeature(method!, MapEndpoints, state) ? MapEndpoints : MapInternalEndpoints;
+                if (group.Length > 0)
+                {
+                    state.RouteGroups.Add((feature, member, group));
+                }
+                else
+                {
+                    state.InlineGroups.Add((feature, member));
+                }
             }
-            else if (!accepted && group.Length > 0 && OuterMethod(invocation, context.CancellationToken) is { } outer)
+            else if (group.Length > 0
+                && Unwrap(invocation.Arguments.FirstOrDefault()?.Value) is ILocalReferenceOperation
+                && OuterMethod(invocation, context.CancellationToken) is { } outer
+                && (ImplementsFeature(outer, MapEndpoints, state) || ImplementsFeature(outer, MapInternalEndpoints, state)))
             {
                 var member = ImplementsFeature(outer, MapInternalEndpoints, state) ? MapInternalEndpoints : MapEndpoints;
                 state.MisplacedGroups.Add((feature, target.ContainingType!, member, group));
@@ -425,6 +436,12 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
             return original;
         }
 
+        if (others.Count == 0 && state.InlineGroups.Any(group => group.Feature.Equals(feature, StringComparison.Ordinal) && group.Member.Equals(member, StringComparison.Ordinal)))
+        {
+            choice = " (las otras rutas de " + member + " arman su grupo dentro de Map: declaralo en una línea suelta, RouteGroupBuilder grupo = ...;, y pasalo a todas, a esta también)";
+            return "grupo";
+        }
+
         if (others.Count > 1)
         {
             choice = " (elegí el grupo que le toca: " + string.Join(", ", others) + ")";
@@ -492,6 +509,8 @@ public sealed class SliceRegistrationAnalyzer : DiagnosticAnalyzer
         public ConcurrentBag<(string Feature, string Member, string Name)> RouteGroups { get; } = new();
 
         public ConcurrentBag<(string Feature, INamedTypeSymbol Endpoint, string Member, string Name)> MisplacedGroups { get; } = new();
+
+        public ConcurrentBag<(string Feature, string Member)> InlineGroups { get; } = new();
 
         public ConcurrentDictionary<string, List<string>> MissingUsings { get; } = new(StringComparer.Ordinal);
     }

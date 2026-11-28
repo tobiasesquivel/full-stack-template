@@ -412,6 +412,33 @@ public sealed class SliceRegistrationAnalyzerTests
     }
 
     [Fact]
+    public async Task ARouteMovedToAHelper_DoesNotSuggestTheHelpersParameter()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != SyncInvoiceRoute),
+            internalExtra: "MapSync(internalApi);",
+            extraMembers: "private static void MapSync(RouteGroupBuilder routes) { SyncInvoice.SyncInvoiceEndpoint.Map(routes); }"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.DoesNotContain("Map(routes)", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("\"SyncInvoice.SyncInvoiceEndpoint.Map(internalApi);\" en MapInternalEndpoints", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SiblingsThatBuildTheirGroupInsideMap_AskToExtractIt()
+    {
+        var diagnostics = await AnalyzeAsync(Feature(
+            AllRegistrations.Where(line => line != IssueReceiptRoute && line != GetInvoiceRoute && line != IssueInvoiceRoute)
+                .Append("GetInvoice.GetInvoiceEndpoint.Map(Group(api));")
+                .Append("IssueInvoice.IssueInvoiceEndpoint.Map(Group(api));"),
+            declareInvoices: false,
+            extraMembers: "private static RouteGroupBuilder Group(RouteGroupBuilder api) => api;"));
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("\"IssueReceipt.IssueReceiptEndpoint.Map(grupo);\" como línea suelta del cuerpo de MapEndpoints de backend/Features/Invoices/InvoicesFeature.cs (las otras rutas de MapEndpoints arman su grupo dentro de Map: declaralo en una línea suelta, RouteGroupBuilder grupo = ...;, y pasalo a todas, a esta también)", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MovingARegistration_KeepsTheTransactionItHad()
     {
         var diagnostics = await AnalyzeAsync(Feature(
