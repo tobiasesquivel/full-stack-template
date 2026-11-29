@@ -34,7 +34,7 @@ Auth y Users son el ejemplo vivo de cada patrón: comando, query, evento, contra
 
 ## Crear el proyecto
 
-`dotnet new fst -n <Nombre> --origen <sha>` copia y renombra. El nombre usa solo letras ASCII, dígitos y puntos, y empieza con letra (`Acme.Shop`): con una tilde o una `ñ`, el proyecto compila pero `check-host-items` y `check-codegen` lo rechazan. Después, en la carpeta nueva:
+`dotnet new fst -n <Nombre> --origen <sha>` copia y renombra. El nombre usa solo letras ASCII, dígitos y puntos, cada segmento empieza con letra y ninguno es una palabra reservada de C# (`Acme.Shop`, no `Acme.event`): con una tilde o una `ñ`, el proyecto compila pero `check-host-items` y `check-codegen` lo rechazan. Después, en la carpeta nueva:
 
 ```sh
 dotnet run --project backend/Hosts/Monolith/TemplateApp.csproj -- codegen write

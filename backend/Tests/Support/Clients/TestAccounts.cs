@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TemplateApp.Features.Auth.Persistence;
+using TemplateApp.Infrastructure.Access;
 using TemplateApp.Infrastructure.Persistence;
 using TemplateApp.Tests.Support.Hosts;
 using TemplateApp.Tests.Support.Rows;
@@ -47,11 +48,9 @@ internal static class TestAccounts
             session.AuthId = user.GetProperty("authId").GetString()!;
             Assert.Equal(userName, user.GetProperty("userName").GetString());
             Assert.Equal("UTC", user.GetProperty("timezone").GetString());
-            string[] permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).ToArray();
 #if (LABORATORIO)
+            string[] permissions = user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).ToArray();
             Assert.Equal(["Permissions.Projects.Create", "Permissions.Tasks.Create"], permissions);
-#else
-            Assert.Empty(permissions);
 #endif
         }
 
@@ -88,6 +87,13 @@ internal static class TestAccounts
                 Assert.Equal(XsrfCookieName, name);
         }
     }
+
+    public static string[] UserPermissionsDeclared(this IServiceProvider services) =>
+        [.. services.GetRequiredService<HostPermissions>().All
+            .SelectMany(declaration => declaration.Grants)
+            .Where(grant => grant.Roles.Contains(AppRoles.User))
+            .Select(grant => grant.Permission)
+            .Order(StringComparer.Ordinal)];
 
     public static Task SetRoleAsync(this ApiFixture fixture, string userName, string role, bool member) =>
         fixture.Services.SetRoleAsync(userName, role, member);

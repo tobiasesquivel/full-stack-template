@@ -35,7 +35,9 @@ public sealed class CheckSessionTests : IClassFixture<ApiFixture>
             ["Permissions.Projects.Create", "Permissions.Tasks.Create"],
             body.RootElement.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
 #else
-        Assert.Empty(body.RootElement.GetProperty("permissions").EnumerateArray());
+        Assert.Equal(
+            _fixture.Services.UserPermissionsDeclared(),
+            body.RootElement.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).Order(StringComparer.Ordinal));
 #endif
     }
 
