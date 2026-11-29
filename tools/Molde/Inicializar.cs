@@ -89,37 +89,81 @@ public static partial class Inicializar
             .Select(s => Historial.Leer(proyecto, s))];
 
         string copia = Path.Combine(Path.GetTempPath(), $"molde-{Guid.NewGuid():N}");
+        Dictionary<string, string> originales = new(StringComparer.OrdinalIgnoreCase);
+        List<string> borrados = [];
         for (int i = 0; i < historiales.Count; i++)
         {
             string destino = Directory.CreateDirectory(Path.Combine(copia, i.ToString(CultureInfo.InvariantCulture))).FullName;
             foreach (string archivo in Directory.GetFiles(historiales[i].Carpeta, "*.cs"))
-                File.Move(archivo, Path.Combine(destino, Path.GetFileName(archivo)));
-
-            salida.WriteLine($"apartado el historial de {historiales[i].Contexto} ({proyecto.Relativa(historiales[i].Carpeta)}); quedan {historiales[i].AMano.Count} migraciones escritas a mano para rehacer");
+            {
+                string apartado = Path.Combine(destino, Path.GetFileName(archivo));
+                File.Copy(archivo, apartado);
+                originales[archivo] = apartado;
+            }
         }
 
         try
         {
+            foreach (string archivo in originales.Keys)
+            {
+                File.Delete(archivo);
+                borrados.Add(archivo);
+            }
+
+            foreach (Historial historial in historiales)
+                salida.WriteLine($"apartado el historial de {historial.Contexto} ({proyecto.Relativa(historial.Carpeta)}); quedan {historial.AMano.Count} migraciones escritas a mano para rehacer");
+
             CrearMigraciones(proyecto, dotnet, historiales);
         }
-        catch
+        catch (Exception error)
         {
-            for (int i = 0; i < historiales.Count; i++)
-            {
-                foreach (string archivo in Directory.GetFiles(historiales[i].Carpeta, "*.cs"))
-                    File.Delete(archivo);
-
-                foreach (string archivo in Directory.GetFiles(Path.Combine(copia, i.ToString(CultureInfo.InvariantCulture))))
-                    File.Move(archivo, Path.Combine(historiales[i].Carpeta, Path.GetFileName(archivo)));
-            }
+            List<string> sinVolver = Restaurar(proyecto, historiales, originales, borrados);
+            if (sinVolver.Count > 0)
+                throw new MoldeException($"inicializar falló ({error.Message}) y no pudo devolver {string.Join(", ", sinVolver.Select(proyecto.Relativa))}; copialos a mano desde {copia} antes de volver a correr");
 
             salida.WriteLine("inicializar falló: las migraciones volvieron a como estaban, así que se puede volver a correr");
             throw;
         }
-        finally
+
+        Directory.Delete(copia, recursive: true);
+    }
+
+    private static List<string> Restaurar(Proyecto proyecto, List<Historial> historiales, Dictionary<string, string> originales, List<string> borrados)
+    {
+        List<string> sinVolver = [];
+        IEnumerable<string> nuevos = historiales
+            .SelectMany(h => Directory.GetFiles(h.Carpeta, "*.cs"))
+            .Where(a => !originales.ContainsKey(a))
+            .Concat(new[] { Path.Combine(proyecto.Backend, "Hosts"), Path.Combine(proyecto.Backend, "Platform") }
+                .Where(Directory.Exists)
+                .SelectMany(c => Directory.EnumerateFiles(c, "*ModelSnapshot.cs", SearchOption.AllDirectories))
+                .Where(s => !EsSalida(proyecto, s)))
+            .ToList();
+        foreach (string nuevo in nuevos)
         {
-            Directory.Delete(copia, recursive: true);
+            try
+            {
+                File.Delete(nuevo);
+            }
+            catch (IOException)
+            {
+                sinVolver.Add(nuevo);
+            }
         }
+
+        foreach (string archivo in borrados)
+        {
+            try
+            {
+                File.Copy(originales[archivo], archivo, overwrite: true);
+            }
+            catch (Exception falla) when (falla is IOException or UnauthorizedAccessException)
+            {
+                sinVolver.Add(archivo);
+            }
+        }
+
+        return sinVolver;
     }
 
     private static void CrearMigraciones(Proyecto proyecto, Dotnet dotnet, List<Historial> historiales)

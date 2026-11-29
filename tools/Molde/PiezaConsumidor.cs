@@ -10,6 +10,7 @@ public static class PiezaConsumidor
         proyecto.ExigirFeature(feature);
 
         var plan = new Plan(proyecto);
+        IReadOnlyList<string> avisos;
         string? contrato = argumentos.Opcional("contract");
         if (contrato is not null)
         {
@@ -31,7 +32,7 @@ public static class PiezaConsumidor
                 throw new MoldeException($"no existe {proyecto.Relativa(info)}; corré primero `contract {evento} --feature {origen} --para {feature}`");
 
             (string exchange, string nombre) = NombresDelBus.Leer(plan, origen, evento);
-            PlanearEn(plan, feature, slice, origen, evento, exchange, nombre, contrato: true);
+            avisos = PlanearEn(plan, feature, slice, origen, evento, exchange, nombre, contrato: true);
         }
         else
         {
@@ -42,13 +43,13 @@ public static class PiezaConsumidor
             if (Directory.Exists(proyecto.Feature(origen)))
                 throw new MoldeException($"{origen} es una feature de este proceso: consumí su contrato con `--contract {origen}.{evento}`, porque Wolverine acepta un solo tipo por nombre en un proceso");
 
-            PlanearEn(plan, feature, slice, origen, evento, NombresDelBus.Exchange(origen), NombresDelBus.Nombre(origen, evento), contrato: false);
+            avisos = PlanearEn(plan, feature, slice, origen, evento, NombresDelBus.Exchange(origen), NombresDelBus.Nombre(origen, evento), contrato: false);
         }
 
-        return new Resultado(plan, [new Migracion(feature, $"Add{slice}", Inicial: false)], []);
+        return new Resultado(plan, [new Migracion(feature, $"Add{slice}", Inicial: false)], avisos);
     }
 
-    public static void PlanearEn(Plan plan, string feature, string slice, string origen, string evento, string exchange, string nombre, bool contrato)
+    public static IReadOnlyList<string> PlanearEn(Plan plan, string feature, string slice, string origen, string evento, string exchange, string nombre, bool contrato)
     {
         Proyecto proyecto = plan.Proyecto;
         proyecto.ExigirContexto(feature);
@@ -80,16 +81,24 @@ public static class PiezaConsumidor
             $"{raiz}.Infrastructure.Messaging.Bus",
             .. delMensaje]));
         plan.Crear(Path.Combine(carpeta, $"{evento}Consumer.cs"), Plantillas.Llenar("consumidor/Consumer.cs", valores));
+        string? aviso = null;
+        string eventoDeOrigen = Path.Combine(proyecto.Feature(origen), "Domain", "Events", $"{evento}.cs");
         if (!contrato)
         {
             plan.Crear(Path.Combine(carpeta, $"{evento}IntegrationEvent.cs"), Plantillas.Llenar("consumidor/IntegrationEvent.cs", valores));
+            aviso = $"{slice} no trae test: en este proceso nadie publica \"{nombre}\"; probalo cuando el otro proceso exista.";
+        }
+        else if (!plan.Existe(eventoDeOrigen) || !plan.Leer(eventoDeOrigen).Contains($"record {evento}(Guid Id, DateTimeOffset OccurredAt)", StringComparison.Ordinal))
+        {
+            aviso = $"{slice} no trae test: {proyecto.Relativa(eventoDeOrigen)} no tiene la forma que genera el molde ({evento}(Guid Id, DateTimeOffset OccurredAt)); escribí el test que lo guarda en el outbox de {origen} y espera el inbox de {feature}.";
         }
         else
         {
-            string contexto = proyecto.ArchivoDeContexto(feature);
-            string esquema = ArchivoCSharp.Constante(plan.Leer(contexto), "Schema")
-                ?? throw new MoldeException($"{proyecto.Relativa(contexto)} no declara la constante Schema");
-            valores.Con("Origen", origen).Con("Esquema", esquema);
+            valores
+                .Con("Origen", origen)
+                .Con("ClaseOrigen", NombresDelBus.Clase(origen))
+                .Con("Esquema", Esquema(plan, feature))
+                .Con("EsquemaOrigen", Esquema(plan, origen));
             plan.Crear(Path.Combine(carpeta, $"{slice}Tests.cs"), Plantillas.Llenar("consumidor/Tests.cs", valores));
         }
 
@@ -102,5 +111,16 @@ public static class PiezaConsumidor
             feature,
             $"services.AddIntegrationEventHandler<{tipo}, {slice}.{evento}Consumer>({clase}.{evento}, {clase}.Version, {clase}.Exchange, {slice}.{slice}.Consumer);",
             [$"{raiz}.Features.{feature}.MessageNames", $"{raiz}.Infrastructure.Messaging", .. delMensaje]);
+        return aviso is null ? [] : [aviso];
+    }
+
+    private static string Esquema(Plan plan, string feature)
+    {
+        string contexto = plan.Proyecto.ArchivoDeContexto(feature);
+        if (!plan.Existe(contexto))
+            throw new MoldeException($"la feature {feature} no tiene {plan.Proyecto.Relativa(contexto)}");
+
+        return ArchivoCSharp.Constante(plan.Leer(contexto), "Schema")
+            ?? throw new MoldeException($"{plan.Proyecto.Relativa(contexto)} no declara la constante Schema");
     }
 }

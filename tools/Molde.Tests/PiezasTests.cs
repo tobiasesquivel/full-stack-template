@@ -174,6 +174,45 @@ public sealed class PiezasTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_proyecto.Feature("Payments"), "RecordInvoicePaid")));
     }
 
+    [Fact]
+    public void Consumidor_DeUnContratoQueUnaSagaYaRecibe_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+        Escribir(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"));
+        Escribir(Planear("feature", "Audits"));
+        string payments = _proyecto.ArchivoDeFeature("Payments");
+        File.WriteAllText(payments, File.ReadAllText(payments).Replace("services.AddIntegrationEventHandler<InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(", "services.AddSagaMessage<InvoicePaidInfo>(", StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "RecordInvoicePaid", "--feature", "Audits", "--contract", "Invoices.InvoicePaid"));
+
+        Assert.Contains("Payments ya consume", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Contract_GeneraUnTestQueArrancaEnElOutboxDeLaFeatureQuePublica()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+
+        string test = Leer(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"), "ApplyInvoicePaidTests.cs");
+
+        Assert.Contains("INSERT INTO invoices.\"OutboxMessages\"", test, StringComparison.Ordinal);
+        Assert.Contains("{InvoicesEvents.InvoicePaid}, {InvoicesEvents.Version}", test, StringComparison.Ordinal);
+        Assert.Contains("await api.PublishOutboxAsync<InvoicesDbContext>();", test, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Feature_ConNombreDePalabraReservada_RegistraSusRutasConArroba()
+    {
+        Resultado resultado = Planear("feature", "Params");
+
+        Assert.Contains("RouteGroupBuilder @params = api.MapGroup(\"/params\")", Leer(resultado, "ParamsFeature.cs"), StringComparison.Ordinal);
+        Assert.Contains("ListParams.ListParamsEndpoint.Map(@params);", Leer(resultado, "ParamsFeature.cs"), StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         Directory.Delete(_raiz, recursive: true);

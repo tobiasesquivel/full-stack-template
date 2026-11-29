@@ -237,6 +237,6 @@ public static partial class ArchivoCSharp
         return t.Length;
     }
 
-    [GeneratedRegex(@"RouteGroupBuilder\s+(\w+)\s*=\s*\w+\.MapGroup\(\s*""([^""]*)""\s*\)([^;]*);")]
+    [GeneratedRegex(@"RouteGroupBuilder\s+(@?\w+)\s*=\s*\w+\.MapGroup\(\s*""([^""]*)""\s*\)([^;]*);")]
     private static partial Regex Grupo();
 }

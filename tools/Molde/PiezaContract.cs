@@ -45,8 +45,8 @@ public static class PiezaContract
             $"{raiz}.Infrastructure.Messaging.Outbox");
 
         string slice = argumentos.Opcional("slice") ?? $"Apply{evento}";
-        PiezaConsumidor.PlanearEn(plan, para, slice, feature, evento, exchange, nombre, contrato: true);
+        IReadOnlyList<string> avisos = PiezaConsumidor.PlanearEn(plan, para, slice, feature, evento, exchange, nombre, contrato: true);
 
-        return new Resultado(plan, [new Migracion(para, $"Add{slice}", Inicial: false)], []);
+        return new Resultado(plan, [new Migracion(para, $"Add{slice}", Inicial: false)], avisos);
     }
 }

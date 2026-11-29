@@ -40,8 +40,8 @@ public static class NombresDelBus
                 foreach (Match constante in Regex.Matches(plan.Leer(archivo), $@"const\s+string\s+(\w+)\s*=\s*""{Regex.Escape(nombre)}"""))
                 {
                     string uso = $"({clase}.{constante.Groups[1].Value},";
-                    if (registro.Split('\n').Any(l => l.Contains("AddIntegrationEventHandler<", StringComparison.Ordinal) && l.Replace(" ", string.Empty, StringComparison.Ordinal).Contains(uso, StringComparison.Ordinal)))
-                        throw new MoldeException($"{feature} ya consume \"{nombre}\": en un proceso cada mensaje tiene un solo consumidor (AddIntegrationEventHandler lo registra con TryAddScoped y Wolverine acepta un solo handler por nombre); sumá el efecto nuevo a la slice que ya lo consume");
+                    if (registro.Split('\n').Any(l => (l.Contains("AddIntegrationEventHandler<", StringComparison.Ordinal) || l.Contains("AddSagaMessage<", StringComparison.Ordinal)) && l.Replace(" ", string.Empty, StringComparison.Ordinal).Contains(uso, StringComparison.Ordinal)))
+                        throw new MoldeException($"{feature} ya consume \"{nombre}\": en un proceso cada mensaje tiene un solo consumidor (AddIntegrationEventHandler lo registra con TryAddScoped, AddSagaMessage lo entrega a una saga y Wolverine acepta un solo handler por nombre); sumá el efecto nuevo a la slice que ya lo consume");
                 }
             }
         }
