@@ -79,7 +79,7 @@ public sealed class WithdrawAccountClosureTests : IDisposable
         replayed.Payload?.Dispose();
         SessionResponse again = await AccountClosures.CancelAsync(alice, scheduled);
         (_, Guid started) = await AccountClosures.RequestClosureAsync(api, alice, "api/v1/users/me");
-        SessionResponse tooLate = await AccountClosures.CancelAsync(alice, started);
+        SessionResponse tooLate = await AccountClosures.CancelAsync(admin, started);
         await api.DrainAsync();
 
         ProblemAssert.Problem(unknown, HttpStatusCode.NotFound, "User.ClosureNotFound");
