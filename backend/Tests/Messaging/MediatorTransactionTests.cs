@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using TemplateApp.Hosts.Monolith;
+using TemplateApp.Infrastructure.Hosting;
 using TemplateApp.Infrastructure.Messaging.Mediator;
 using TemplateApp.Tests.Support.Hosts;
 using Wolverine;
@@ -15,12 +16,6 @@ public sealed class MediatorTransactionTests : IClassFixture<ApiFixture>
 {
     private const string ModeTag = "TransactionMiddlewareMode";
 
-#if (LABORATORIO)
-    private static readonly string[] MonolithFeatures = ["Auth", "Users", "Projects"];
-#else
-    private static readonly string[] MonolithFeatures = ["Auth", "Users"];
-#endif
-
     private readonly ApiFixture _fixture;
 
     public MediatorTransactionTests(ApiFixture fixture)
@@ -31,8 +26,9 @@ public sealed class MediatorTransactionTests : IClassFixture<ApiFixture>
     [Fact]
     public void EveryMonolithCommandAndQuery_HasARegisteredHandler()
     {
+        IReadOnlyList<string> features = _fixture.Services.GetRequiredService<HostFeatures>().Names;
         Type[] messages = typeof(MonolithHost).Assembly.GetTypes()
-            .Where(type => MonolithFeatures.Any(feature => type.Namespace?.StartsWith($"TemplateApp.Features.{feature}.", StringComparison.Ordinal) == true))
+            .Where(type => features.Any(feature => type.Namespace?.StartsWith($"TemplateApp.Features.{feature}.", StringComparison.Ordinal) == true))
             .Where(type => type.Name.EndsWith("Query", StringComparison.Ordinal) || (type.Name.EndsWith("Command", StringComparison.Ordinal) && !type.Name.EndsWith("IntegrationCommand", StringComparison.Ordinal)))
             .ToArray();
         Type[] handled = _fixture.Services.GetServices<MediatorHandlerType>()
