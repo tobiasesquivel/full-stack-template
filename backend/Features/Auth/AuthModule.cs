@@ -17,9 +17,11 @@ internal sealed class AuthModule : IAuthModule
         _access = access;
     }
 
+#if (LABORATORIO)
     public Task<bool> HasPermissionAsync(string userId, string permission, CancellationToken ct) =>
         _access.HasPermissionAsync(userId, permission, ct);
 
+#endif
     public Task<bool> CanAccessAsync(string callerId, IOwnedResource resource, string permission, CancellationToken ct) =>
         _access.CanAccessAsync(callerId, resource, permission, ct);
 

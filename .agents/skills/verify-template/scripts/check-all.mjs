@@ -83,6 +83,7 @@ const GATES = [
   { name: 'rehearsal-verdict-test', ...node('--test', '.agents/skills/verify-template/scripts/rehearsal-verdict.test.mjs') },
   { name: 'nuget-audit', cmd: 'dotnet', args: ['restore', 'TemplateApp.slnx', '--force', '-warnaserror:NU1903;NU1904'] },
   { name: 'npm-ci', ...npm('ci', '--prefix', 'frontend') },
+  { name: 'npm-ci-dune', ...npm('ci', '--prefix', 'dune') },
   { name: 'npm-audit', ...npm('audit', '--omit=dev', '--audit-level=high'), cwd: FRONTEND_DIR },
   { name: 'check-comments', ...node('dune/gates/check-comments.mjs', '--root', '.') },
   { name: 'check-comments-test', ...node('--test', 'dune/gates/check-comments.test.mjs') },

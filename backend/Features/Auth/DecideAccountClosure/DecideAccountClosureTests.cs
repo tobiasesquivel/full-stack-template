@@ -5,6 +5,7 @@ using TemplateApp.Features.Auth.Domain;
 using TemplateApp.Features.Auth.Persistence;
 using TemplateApp.Features.Users.DeleteUser;
 using TemplateApp.Infrastructure.Messaging;
+using TemplateApp.Tests.Support.Closures;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Faults;
@@ -54,7 +55,7 @@ public sealed class DecideAccountClosureTests : IDisposable
         await Task.WhenAll(first, second);
 
         Assert.Equal(2, waiting);
-        string?[] outcomes = [await DeleteUserBrokerTests.DecisionAsync(api, aliceClosure), await DeleteUserBrokerTests.DecisionAsync(api, bobClosure)];
+        string?[] outcomes = [await AccountClosures.DecisionAsync(api, aliceClosure), await AccountClosures.DecisionAsync(api, bobClosure)];
         Assert.Equal(["Completed", "Rejected"], outcomes.Order(StringComparer.Ordinal));
         long accountsLeft = (await api.Pair.OwnedRowsAsync(alice.AuthId))["auth.AspNetUsers"] + (await api.Pair.OwnedRowsAsync(bob.AuthId))["auth.AspNetUsers"];
         Assert.Equal(1, accountsLeft);
@@ -67,11 +68,11 @@ public sealed class DecideAccountClosureTests : IDisposable
         IsolatedApi api = await StartAsync(services => services.ConfigureDbContext<AuthDbContext>((_, options) => options.AddInterceptors(fault)));
         TestSession bob = await api.SignUpAsync("bob");
 
-        (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, bob, "api/v1/users/me");
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         await api.DrainAsync();
 
         Assert.Equal(1, fault.Failures);
-        Assert.Equal("Completed", await DeleteUserBrokerTests.DecisionAsync(api, closure));
+        Assert.Equal("Completed", await AccountClosures.DecisionAsync(api, closure));
         Assert.Equal(0, await api.Pair.Monolith.Services.CountAsync(
             $"""SELECT count(*) AS "Value" FROM auth."OutboxMessages" WHERE "Type" = 'auth.account-closure-rejected'"""));
         Assert.Empty((await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
@@ -89,7 +90,7 @@ public sealed class DecideAccountClosureTests : IDisposable
 
         Assert.Equal(1, fault.Failures);
         Assert.Equal(new Dictionary<string, long> { ["auth.AspNetUsers"] = 1, ["auth.AspNetUserRoles"] = 1, ["auth.Sessions"] = 1, ["users.UserProfiles"] = 1 }, (await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
-        Assert.Null(await DeleteUserBrokerTests.DecisionAsync(api, closure));
+        Assert.Null(await AccountClosures.DecisionAsync(api, closure));
         Assert.Equal(0, await api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM auth."OutboxMessages" """));
         Assert.Equal(0, await api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM auth."InboxMessages" """));
     }

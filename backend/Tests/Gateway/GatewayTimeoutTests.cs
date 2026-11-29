@@ -58,7 +58,9 @@ public sealed class GatewayTimeoutTests : IDisposable
             builder.UseEnvironment("Testing");
             builder.UseSetting("ReverseProxy:Clusters:monolith:HttpRequest:ActivityTimeout", activityTimeout);
             builder.UseSetting("ReverseProxy:Clusters:monolith:HealthCheck:Active:Enabled", "false");
+#if (LABORATORIO)
             builder.UseSetting("ReverseProxy:Clusters:tasks:HealthCheck:Active:Enabled", "false");
+#endif
             builder.UseSetting("ReverseProxy:Clusters:monolith:Destinations:api:Address", $"{apiAddress}/");
         }
     }

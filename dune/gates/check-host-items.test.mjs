@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hostFromDeclaration, referenceViolations, violations } from './check-host-items.mjs';
+import { hostFromDeclaration, missingFeatures, referenceViolations, violations } from './check-host-items.mjs';
 
 const monolith = hostFromDeclaration('backend/Hosts/Monolith/TemplateApp.csproj', { DuneHostExcludedFeatures: 'Tasks' });
 const tasks = hostFromDeclaration('backend/Hosts/Tasks/TemplateApp.Tasks.csproj', { DuneHostFeatures: 'Tasks,Health' });
@@ -40,6 +40,24 @@ describe('check-host-items', () => {
     assert.deepEqual(violations(monolith, ['backend/Features/Invoices/InvoicesFeature.cs']), []);
   });
 
+  it('acepta un host que despliega todas las features y sigue rechazando sus tests', () => {
+    const all = hostFromDeclaration('backend/Hosts/Monolith/Acme.Shop.csproj', { DuneHostAllFeatures: 'true' }, ['Auth', 'Health', 'Users']);
+    assert.equal(all.problem, undefined);
+    assert.deepEqual(violations(all, ['backend/Hosts/Monolith/Program.cs', 'backend/Features/Invoices/InvoicesFeature.cs']), []);
+    assert.deepEqual(violations(all, ['backend/Features/Users/GetUser/GetUserTests.cs']).length, 1);
+  });
+
+  it('rechaza un host que declara todas las features y deja una afuera', () => {
+    const all = hostFromDeclaration('backend/Hosts/Monolith/Acme.Shop.csproj', { DuneHostAllFeatures: 'true' }, ['Auth', 'Health', 'Users']);
+    const files = ['backend/Features/Auth/AuthFeature.cs', 'backend/Features/Users/UsersFeature.cs', 'backend/Features/Health/GetLiveness/GetLivenessTests.cs'];
+    const [failure, ...rest] = missingFeatures(all, files, ['Auth', 'Health', 'Users']);
+    assert.ok(failure?.includes('declara DuneHostAllFeatures y no compila ningún archivo de backend/Features/Health/'), failure);
+    assert.deepEqual(rest, []);
+    assert.deepEqual(missingFeatures(all, [...files, 'backend/Features/Health/HealthFeature.cs'], ['Auth', 'Health', 'Users']), []);
+    const excluded = hostFromDeclaration('backend/Hosts/Monolith/TemplateApp.csproj', { DuneHostExcludedFeatures: 'Tasks' }, ['Auth', 'Tasks']);
+    assert.deepEqual(missingFeatures(excluded, ['backend/Features/Auth/AuthFeature.cs'], ['Auth', 'Tasks']), []);
+  });
+
   it('rechaza un nombre mal escrito en la declaración, que dejaría pasar la feature', () => {
     const known = ['Auth', 'Health', 'Projects', 'Tasks', 'Users'];
     const typo = hostFromDeclaration('backend/Hosts/Monolith/TemplateApp.csproj', { DuneHostExcludedFeatures: 'Task' }, known);
@@ -52,7 +70,9 @@ describe('check-host-items', () => {
   for (const [name, declaration, expected] of [
     ['un host sin declaración', {}, 'no declara qué features despliega'],
     ['un host con la declaración vacía', { DuneHostFeatures: ' , ' }, 'no declara qué features despliega'],
-    ['un host con las dos declaraciones', { DuneHostFeatures: 'Invoices', DuneHostExcludedFeatures: 'Tasks' }, 'declara DuneHostFeatures y DuneHostExcludedFeatures'],
+    ['un host con las dos listas', { DuneHostFeatures: 'Invoices', DuneHostExcludedFeatures: 'Tasks' }, 'declara más de una entre DuneHostFeatures, DuneHostExcludedFeatures y DuneHostAllFeatures'],
+    ['un host con todas y una lista', { DuneHostExcludedFeatures: 'Tasks', DuneHostAllFeatures: 'true' }, 'declara más de una entre DuneHostFeatures, DuneHostExcludedFeatures y DuneHostAllFeatures'],
+    ['un host con DuneHostAllFeatures en false', { DuneHostAllFeatures: 'false' }, 'no declara qué features despliega'],
   ]) {
     it(`rechaza ${name}`, () => {
       const host = hostFromDeclaration('backend/Hosts/Billing/Acme.Billing.csproj', declaration);

@@ -41,6 +41,7 @@ internal sealed class UsersModule : IUsersModule
         return profile is null ? null : Describe(profile);
     }
 
+#if (LABORATORIO)
     public async Task<IReadOnlyDictionary<string, string>> FindDisplayNamesAsync(IReadOnlyCollection<string> authIds, CancellationToken ct)
     {
         if (authIds.Count == 0)
@@ -53,6 +54,7 @@ internal sealed class UsersModule : IUsersModule
             .ToDictionaryAsync(p => p.AuthId, p => p.DisplayName, StringComparer.Ordinal, ct);
     }
 
+#endif
     public static UserProfileDetails Describe(UserProfile profile) =>
         new(
             profile.DisplayName,

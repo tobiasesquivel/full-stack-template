@@ -583,6 +583,33 @@ describe('check-structure', () => {
     });
   }
 
+  it('acepta un repo sin frontend/, como el proyecto que crea el template', async () => {
+    const repo = await makeRepo();
+    try {
+      await seedValid(repo);
+      await rm(path.join(repo.dir, 'frontend'), { recursive: true, force: true });
+      const result = await runGate(repo.dir);
+      assert.equal(result.code, 0, result.output);
+      assert.match(result.output, /sin frontend\/, no hay nginx que revisar/);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
+  it('rechaza un frontend/ sin nginx.conf', async () => {
+    const repo = await makeRepo();
+    try {
+      await seedValid(repo);
+      await rm(path.join(repo.dir, 'frontend', 'nginx.conf'));
+      await repo.write('frontend/package.json', '{}');
+      const result = await runGate(repo.dir);
+      assert.equal(result.code, 1, result.output);
+      assert.match(result.output, /gateway como única entrada: falta frontend\/nginx\.conf/);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
   it('acepta severidades bajo secciones que cubren C#', async () => {
     const repo = await makeRepo();
     try {

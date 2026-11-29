@@ -21,13 +21,17 @@ public sealed class HostFeaturesTests : IClassFixture<ApiFixture>
         IReadOnlyList<string> started = _fixture.Services.GetRequiredService<HostFeatures>().Names;
 
         Assert.Equal(CompiledFeatures(typeof(MonolithHost).Assembly), started);
+#if (LABORATORIO)
         Assert.DoesNotContain("Tasks", started);
+#endif
     }
 
+#if (LABORATORIO)
     [Fact]
     public void TheTasksHost_StartsOnlyTasksAndHealth() =>
         Assert.Equal(["Health", "Tasks"], _fixture.TasksServices.GetRequiredService<HostFeatures>().Names);
 
+#endif
     private static List<string> CompiledFeatures(Assembly host) =>
         host.GetTypes()
             .Select(type => type.Namespace)

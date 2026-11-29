@@ -6,9 +6,13 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+#if (LABORATORIO)
 using TemplateApp.Features.Tasks.Access;
+#endif
 using TemplateApp.Hosts.Monolith;
+#if (LABORATORIO)
 using TemplateApp.Hosts.Tasks;
+#endif
 using TemplateApp.Infrastructure.Persistence.Initialization;
 using Wolverine;
 
@@ -17,14 +21,20 @@ namespace TemplateApp.Tests.Support.Hosts;
 public sealed class ApiPair : IDisposable
 {
     public const string MonolithAuthority = "monolith";
+#if (LABORATORIO)
     public const string TasksAuthority = "tasks";
+#endif
     public const string BrokerSetting = "Messaging:RabbitMqUri";
+#if (LABORATORIO)
     private const string TasksPrefix = "/api/v1/tasks";
     private const string PermissionsDeclarationPrefix = "/internal/v1/feature-permissions/";
     private static readonly TimeSpan PermissionsDeclarationTimeout = TimeSpan.FromSeconds(30);
+#endif
 
     private readonly MonolithFactory _monolith;
+#if (LABORATORIO)
     private readonly TasksFactory _tasks;
+#endif
     private readonly bool _kestrel;
     private readonly TaskCompletionSource<Func<HttpMessageHandler>> _monolithStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private KestrelRoute? _kestrelRoute;
@@ -34,8 +44,12 @@ public sealed class ApiPair : IDisposable
         IReadOnlyDictionary<string, string> settings,
         Action<IServiceCollection> configureServices,
         Func<HttpRequestMessage, HttpMessageHandler, HttpMessageHandler?>? interceptRemote = null,
-        bool kestrel = false,
-        Action<IServiceCollection>? configureTasks = null)
+        bool kestrel = false
+#if (LABORATORIO)
+        ,
+        Action<IServiceCollection>? configureTasks = null
+#endif
+        )
     {
         _kestrel = kestrel;
         _monolith = new MonolithFactory(connectionString, settings, services =>
@@ -44,31 +58,41 @@ public sealed class ApiPair : IDisposable
             RouteRemoteCalls(services, interceptRemote);
             services.AddHostedService(provider => new StartedSignal(provider, _monolithStarted, address => _kestrelRoute = new KestrelRoute(address)));
         });
+#if (LABORATORIO)
         _tasks = new TasksFactory(connectionString, settings, services =>
         {
             configureServices(services);
             configureTasks?.Invoke(services);
             RouteRemoteCalls(services, interceptRemote);
         });
+#endif
     }
 
     public WebApplicationFactory<MonolithHost> Monolith => _monolith;
 
+#if (LABORATORIO)
     public WebApplicationFactory<TasksHost> Tasks => _tasks;
 
+#endif
     public HttpClient CreateClient() => _kestrel
         ? _monolith.CreateDefaultClient()
+#if (LABORATORIO)
         : new(new InMemoryRoutes(request => request.RequestUri!.AbsolutePath.StartsWith(TasksPrefix, StringComparison.OrdinalIgnoreCase)
             ? _tasks.Server
             : _monolith.Server))
+#else
+        : new(new InMemoryRoutes(_ => _monolith.Server))
+#endif
         {
             BaseAddress = new Uri("http://localhost"),
         };
 
     public HttpClient CreateMonolithClient() => new(new InMemoryRoutes(_ => _monolith.Server)) { BaseAddress = new Uri("http://localhost") };
 
+#if (LABORATORIO)
     public HttpClient CreateTasksClient() => new(new InMemoryRoutes(_ => _tasks.Server)) { BaseAddress = new Uri("http://localhost") };
 
+#endif
     public void Start()
     {
         if (_kestrel)
@@ -78,20 +102,26 @@ public sealed class ApiPair : IDisposable
         }
 
         _ = _monolith.Services;
+#if (LABORATORIO)
         _ = _tasks.Services;
         if (_monolith.Services.GetServices<IHostedService>().OfType<DatabaseInitialization>().Any())
             TasksDeclared.WaitAsync(PermissionsDeclarationTimeout).GetAwaiter().GetResult();
+#endif
     }
 
+#if (LABORATORIO)
     public Task TasksDeclared => _tasks.Services.GetRequiredService<PermissionsDeclaration>().Declared;
 
     public static bool IsPermissionsDeclaration(HttpRequestMessage request) =>
         request.RequestUri!.AbsolutePath.StartsWith(PermissionsDeclarationPrefix, StringComparison.Ordinal);
 
+#endif
     public void Dispose()
     {
         _monolith.Dispose();
+#if (LABORATORIO)
         _tasks.Dispose();
+#endif
         _kestrelRoute?.Release();
     }
 
@@ -113,7 +143,9 @@ public sealed class ApiPair : IDisposable
         builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
         builder.UseSetting("Session:AbsoluteExpirationDays", "7");
         builder.UseSetting("Session:IdleTimeoutMinutes", "30");
+#if (LABORATORIO)
         builder.UseSetting("Services:Tasks:BaseAddress", $"http://{TasksAuthority}/");
+#endif
         builder.UseSetting("Services:Monolith:BaseAddress", $"http://{MonolithAuthority}/");
         builder.UseSetting("Outbox:RelayEnabled", "false");
         builder.UseSetting(BrokerSetting, "amqp://localhost:5672/");
@@ -137,6 +169,7 @@ public sealed class ApiPair : IDisposable
             ConfigureCommon(builder, connectionString, settings, configureServices);
     }
 
+#if (LABORATORIO)
     private sealed class TasksFactory(
         string connectionString,
         IReadOnlyDictionary<string, string> settings,
@@ -146,6 +179,7 @@ public sealed class ApiPair : IDisposable
             ConfigureCommon(builder, connectionString, settings, configureServices);
     }
 
+#endif
     private sealed class StartedSignal(IServiceProvider services, TaskCompletionSource<Func<HttpMessageHandler>> started, Func<Uri, KestrelRoute> own) : IHostedService
     {
         public Task StartAsync(CancellationToken cancellationToken)
@@ -197,7 +231,9 @@ public sealed class ApiPair : IDisposable
         {
             HttpMessageHandler target = request.RequestUri!.Host switch
             {
+#if (LABORATORIO)
                 TasksAuthority => pair._tasks.Server.CreateHandler(),
+#endif
                 MonolithAuthority => pair.StartedMonolith(),
                 string other => throw new InvalidOperationException($"No in-memory host answers {other}."),
             };

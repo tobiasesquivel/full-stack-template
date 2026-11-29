@@ -287,3 +287,15 @@ tests:
       - eval_time: 90m
         alertname: ApiLatencyBudgetBurn
         exp_alerts: []
+
+  - name: los 5xx del gateway no cuentan contra el SLO, porque el gateway no es un proceso de la API
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="templateapp-api", http_route="/api/v{version:apiVersion}/projects/", http_response_status_code="200"}'
+        values: '0+60x90'
+      - series: 'http_server_request_duration_seconds_count{job="templateapp-gateway", http_route="/api/{**rest}", http_response_status_code="503"}'
+        values: '0+60x90'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ApiAvailabilityBudgetBurn
+        exp_alerts: []

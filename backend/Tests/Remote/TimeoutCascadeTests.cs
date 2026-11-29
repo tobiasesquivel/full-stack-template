@@ -47,7 +47,9 @@ public sealed partial class TimeoutCascadeTests
 
     private static Dictionary<string, TimeSpan> GatewayActivityTimeouts()
     {
-        using JsonDocument gateway = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "gateway", "appsettings.json")));
+        using JsonDocument gateway = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(Root, "gateway", "appsettings.json")),
+            new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         return gateway.RootElement.GetProperty("ReverseProxy").GetProperty("Clusters").EnumerateObject()
             .ToDictionary(
                 cluster => cluster.Name,

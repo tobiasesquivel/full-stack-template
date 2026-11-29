@@ -34,7 +34,11 @@ internal sealed class IsolatedApi : IDisposable
     public IReadOnlyList<OutboxRelay> Relays =>
         [.. Hosts.SelectMany(host => host.GetKeyedServices<OutboxRelay>(KeyedService.AnyKey))];
 
+#if (LABORATORIO)
     private IServiceProvider[] Hosts => [Pair.Monolith.Services, Pair.Tasks.Services];
+#else
+    private IServiceProvider[] Hosts => [Pair.Monolith.Services];
+#endif
 
     public OutboxRelay RelayOf<TContext>()
         where TContext : DbContext =>
@@ -47,8 +51,12 @@ internal sealed class IsolatedApi : IDisposable
         Action<IServiceCollection>? configure = null,
         Func<HttpRequestMessage, HttpMessageHandler, HttpMessageHandler?>? interceptRemote = null,
         IReadOnlyDictionary<string, string>? settings = null,
-        bool kestrel = false,
-        Action<IServiceCollection>? configureTasks = null) =>
+        bool kestrel = false
+#if (LABORATORIO)
+        ,
+        Action<IServiceCollection>? configureTasks = null
+#endif
+        ) =>
         StartOn(
             new NpgsqlConnectionStringBuilder(await TestDatabases.CreateEmptyAsync(server)) { Pooling = false }.ConnectionString,
             broker,
@@ -56,8 +64,12 @@ internal sealed class IsolatedApi : IDisposable
             configure,
             interceptRemote,
             settings,
-            kestrel,
-            configureTasks);
+            kestrel
+#if (LABORATORIO)
+            ,
+            configureTasks
+#endif
+            );
 
     public static string NewPrefix() => $"t{Guid.NewGuid():N}"[..13];
 
@@ -68,8 +80,12 @@ internal sealed class IsolatedApi : IDisposable
         Action<IServiceCollection>? configure = null,
         Func<HttpRequestMessage, HttpMessageHandler, HttpMessageHandler?>? interceptRemote = null,
         IReadOnlyDictionary<string, string>? settings = null,
-        bool kestrel = false,
-        Action<IServiceCollection>? configureTasks = null)
+        bool kestrel = false
+#if (LABORATORIO)
+        ,
+        Action<IServiceCollection>? configureTasks = null
+#endif
+        )
     {
         FakeTimeProvider clock = new(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
         Dictionary<string, string> all = new(settings ?? new Dictionary<string, string>())
@@ -86,8 +102,12 @@ internal sealed class IsolatedApi : IDisposable
                 configure?.Invoke(services);
             },
             interceptRemote,
-            kestrel,
-            configureTasks);
+            kestrel
+#if (LABORATORIO)
+            ,
+            configureTasks
+#endif
+            );
         pair.Start();
         return new IsolatedApi(database, prefix, pair, clock);
     }
@@ -136,6 +156,7 @@ internal sealed class IsolatedApi : IDisposable
             """);
 
     public Task<long> UndeliveredAsync() =>
+#if (LABORATORIO)
         Pair.Monolith.Services.CountAsync(FormattableStringFactory.Create(
             $$"""
             WITH expected("Type", "Consumer") AS (VALUES
@@ -153,6 +174,13 @@ internal sealed class IsolatedApi : IDisposable
                    WHERE e."Type" = o."Type"
                      AND NOT EXISTS (SELECT 1 FROM inbox AS i WHERE i."MessageId" = o."MessageId" AND i."Consumer" = e."Consumer"))
             """));
+#else
+        Pair.Monolith.Services.CountAsync(FormattableStringFactory.Create(
+            $$"""
+            WITH outbox AS ({{UnionOf<OutboxMessage>("\"ProcessedAt\"")}})
+            SELECT count(*) AS "Value" FROM outbox AS o WHERE o."ProcessedAt" IS NULL
+            """));
+#endif
 
     private string UnionOf<TEntity>(string columns)
     {

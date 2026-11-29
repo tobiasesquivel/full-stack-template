@@ -26,10 +26,18 @@ internal static class DatabaseRows
     }
 
     public static Task<OwnedRows> OwnedRowsAsync(this ApiPair api, string authId) =>
+#if (LABORATORIO)
         OwnedRowsAsync([api.Monolith.Services, api.Tasks.Services], authId);
+#else
+        OwnedRowsAsync([api.Monolith.Services], authId);
+#endif
 
     public static Task<OwnedRows> OwnedRowsAsync(this ApiFixture fixture, string authId) =>
+#if (LABORATORIO)
         OwnedRowsAsync([fixture.Services, fixture.TasksServices], authId);
+#else
+        OwnedRowsAsync([fixture.Services], authId);
+#endif
 
     public static Task<OwnedRows> OwnedRowsAsync(this IServiceProvider host, string authId) =>
         OwnedRowsAsync([host], authId);

@@ -34,7 +34,11 @@ public sealed class GetUserTests : IClassFixture<ApiFixture>
             Assert.Equal(name, profile.GetProperty("displayName").GetString());
             Assert.Equal("UTC", profile.GetProperty("timezone").GetString());
             string[] permissions = profile.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).ToArray();
+#if (LABORATORIO)
             Assert.Equal(["Permissions.Projects.Create", "Permissions.Tasks.Create"], permissions);
+#else
+            Assert.Equal(_fixture.Services.UserPermissionsDeclared(), permissions.Order(StringComparer.Ordinal));
+#endif
             Assert.Equal("active", profile.GetProperty("accountStatus").GetString());
             Assert.Equal(JsonValueKind.Null, profile.GetProperty("lastClosure").ValueKind);
         }

@@ -472,7 +472,9 @@ async function checkGatewayIsTheOnlyEntrance() {
     }
   }
   const nginx = path.join(root, 'frontend', 'nginx.conf');
-  if (!(await exists(nginx))) {
+  if (!(await exists(path.join(root, 'frontend')))) {
+    notes.push(`${GATEWAY_RULE}: sin frontend/, no hay nginx que revisar`);
+  } else if (!(await exists(nginx))) {
     fail(`${GATEWAY_RULE}: falta frontend/nginx.conf`);
   } else {
     const targets = [...(await readText(nginx)).matchAll(/proxy_pass\s+([^;\s]+)/g)].map((match) => match[1]);

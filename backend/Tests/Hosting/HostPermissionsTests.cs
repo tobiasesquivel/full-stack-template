@@ -19,13 +19,17 @@ public sealed class HostPermissionsTests : IClassFixture<ApiFixture>
 
         Assert.NotEmpty(declared);
         Assert.Subset(_fixture.Services.GetRequiredService<HostFeatures>().Names.ToHashSet(StringComparer.Ordinal), declared.ToHashSet(StringComparer.Ordinal));
+#if (LABORATORIO)
         Assert.DoesNotContain("Tasks", declared);
+#endif
     }
 
+#if (LABORATORIO)
     [Fact]
     public void TheTasksHost_DeclaresOnlyTasks() =>
         Assert.Equal(["Tasks"], Declared(_fixture.TasksServices));
 
+#endif
     private static List<string> Declared(IServiceProvider services) =>
         services.GetRequiredService<HostPermissions>().All.Select(declaration => declaration.Feature).ToList();
 }

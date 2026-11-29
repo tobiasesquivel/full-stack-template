@@ -26,6 +26,7 @@
     <CompilerVisibleProperty Include="IntermediateOutputPath" />
     <CompilerVisibleProperty Include="DuneHostFeatures" />
     <CompilerVisibleProperty Include="DuneHostExcludedFeatures" />
+    <CompilerVisibleProperty Include="DuneHostAllFeatures" />
   </ItemGroup>
 
 </Project>

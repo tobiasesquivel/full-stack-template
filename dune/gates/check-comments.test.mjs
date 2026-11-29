@@ -93,6 +93,24 @@ describe('check-comments', () => {
     assert.deepEqual(flagged.diagnostics.map((entry) => entry.line), [1, 2]);
   });
 
+  it('accepts template directive lines in yaml and nothing else', () => {
+    const directives = inspectSource(
+      'compose.yaml',
+      'services:\n  api:\n    image: a\n#if (LABORATORIO)\n  tasks:\n    image: b\n#else\n  other:\n    image: c\n#endif\n  gateway:\n    image: d\n',
+    );
+    assert.deepEqual(directives.diagnostics, []);
+    const afterBlockScalar = inspectSource(
+      '.github/workflows/ci.yml',
+      'jobs:\n  a:\n    steps:\n      - run: |\n          echo uno\n#if (LABORATORIO)\n      - run: echo dos\n#endif\n\n#if (LABORATORIO)\n  b:\n    steps: []\n#endif\n',
+    );
+    assert.deepEqual(afterBlockScalar.diagnostics, []);
+    const prose = inspectSource(
+      'compose.yaml',
+      'services:\n#if (LABORATORIO) solo en el repo\n  api:\n    image: a\n  # if (LABORATORIO)\n  b:\n    image: c # endif\n#if LABORATORIO\n  d:\n    image: e\n#if (A || B)\n  f:\n    image: g\n',
+    );
+    assert.deepEqual(prose.diagnostics.map((entry) => entry.line), [2, 5, 7, 8, 11]);
+  });
+
   it('handles css escaped strings and reports real comments', () => {
     const inspected = inspectSource(
       'frontend/src/styles.css',

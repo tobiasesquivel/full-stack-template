@@ -10,8 +10,10 @@ namespace TemplateApp.Tests.Persistence;
 
 public sealed class DatabaseSearchPathTests : IClassFixture<ApiFixture>
 {
+#if (LABORATORIO)
     private const string MonolithSearchPath = "public,auth,platform,projects,users";
     private const string TasksSearchPath = "public,platform,tasks";
+#endif
 
     private readonly ApiFixture _fixture;
     private readonly PostgresFixture _postgres;
@@ -25,8 +27,12 @@ public sealed class DatabaseSearchPathTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task EveryContextSession_SearchesPublicAndTheSchemaOfEveryContextOfItsHost()
     {
+#if (LABORATORIO)
         Assert.Equal(Enumerable.Repeat(MonolithSearchPath, 5), await SessionSearchPathsAsync(_fixture.Services));
         Assert.Equal(Enumerable.Repeat(TasksSearchPath, 3), await SessionSearchPathsAsync(_fixture.TasksServices));
+#else
+        Assert.Equal(ExpectedSessionSearchPaths(_fixture.Services), await SessionSearchPathsAsync(_fixture.Services));
+#endif
     }
 
     [Fact]
@@ -37,14 +43,22 @@ public sealed class DatabaseSearchPathTests : IClassFixture<ApiFixture>
             new Dictionary<string, string> { ["ConnectionStrings:DefaultConnection"] = configured },
             TestDatabases.SkipInitialization);
 
+#if (LABORATORIO)
         Assert.Equal(Enumerable.Repeat(MonolithSearchPath, 5), await SessionSearchPathsAsync(api.Monolith.Services));
         Assert.Equal(Enumerable.Repeat(TasksSearchPath, 3), await SessionSearchPathsAsync(api.Tasks.Services));
+#else
+        Assert.Equal(ExpectedSessionSearchPaths(api.Monolith.Services), await SessionSearchPathsAsync(api.Monolith.Services));
+#endif
     }
 
     [Fact]
     public void TheRegisteredSchemaOfEveryContext_IsItsDefaultSchema_AndIsInTheSearchPath()
     {
+#if (LABORATORIO)
         foreach (IServiceProvider host in new[] { _fixture.Services, _fixture.TasksServices })
+#else
+        foreach (IServiceProvider host in new[] { _fixture.Services })
+#endif
         {
             using IServiceScope scope = host.CreateScope();
             string[] searchPath = DatabaseSearchPath.Of(host).Split(',');
@@ -74,6 +88,12 @@ public sealed class DatabaseSearchPathTests : IClassFixture<ApiFixture>
         Assert.Contains(
             new ServiceCollection().AddMigratedDbContext<ProbeDbContext>("probe_2", adoptsLegacyTables: false),
             descriptor => descriptor.ImplementationInstance is MigratedContext { Schema: "probe_2" });
+
+    private static string[] ExpectedSessionSearchPaths(IServiceProvider services)
+    {
+        string[] schemas = [.. services.GetServices<MigratedContext>().Select(migrated => migrated.Schema).Distinct().Order(StringComparer.Ordinal)];
+        return [.. Enumerable.Repeat(string.Join(',', ["public", .. schemas]), schemas.Length + 1)];
+    }
 
     private static async Task<string[]> SessionSearchPathsAsync(IServiceProvider services)
     {

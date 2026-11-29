@@ -7,6 +7,7 @@ using TemplateApp.Features.Tasks.Persistence;
 using TemplateApp.Features.Users.DeleteUser;
 using TemplateApp.Infrastructure.Persistence.Ownership;
 using TemplateApp.Tests.Messaging;
+using TemplateApp.Tests.Support.Closures;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Hosts;
@@ -38,23 +39,23 @@ public sealed class AccountClosureParticipantsTests : IAsyncDisposable
         await broker.ListenAsParticipantAsync(ProbeQueue);
         TestSession alice = await SuperAdminAsync(api);
 
-        (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, alice, "api/v1/users/me");
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, alice, "api/v1/users/me");
         Command hold = await NextCommandAsync(api, broker);
         string waitingForTheProbe = await Eventually.Async(() => PublishThenAwaitingAsync(api, closure), awaiting => awaiting == "Holding:Probe", Wait);
-        string? decisionBeforeTheProbe = await DeleteUserBrokerTests.DecisionAsync(api, closure);
+        string? decisionBeforeTheProbe = await AccountClosures.DecisionAsync(api, closure);
         await broker.PublishHeldReplyAsync(Guid.NewGuid(), closure, alice.AuthId, "Probe", hold.Attempt);
         Command release = await NextCommandAsync(api, broker);
         string releasingWithoutTheProbe = await Eventually.Async(() => PublishThenAwaitingAsync(api, closure), awaiting => awaiting == "Releasing:Probe", Wait);
-        JsonElement whileReleasing = await DeleteUserTests.MeAsync(alice, "api/v1/users/me");
+        JsonElement whileReleasing = await AccountClosures.MeAsync(alice, "api/v1/users/me");
         await broker.PublishReleasedReplyAsync(Guid.NewGuid(), closure, alice.AuthId, "Probe", release.Attempt);
         await api.DrainAsync();
 
         Assert.Equal(("users.hold-owner-data", "Tasks,Probe", "Holding:Probe", null), (hold.Name, hold.Participants, waitingForTheProbe, decisionBeforeTheProbe));
         Assert.Equal(("users.release-owner-data", "Tasks,Probe", "Releasing:Probe"), (release.Name, release.Participants, releasingWithoutTheProbe));
         Assert.Equal("closing", whileReleasing.GetProperty("accountStatus").GetString());
-        Assert.Equal("Rejected", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
+        Assert.Equal("Rejected", await AccountClosures.SagaStateAsync(api, closure));
         Assert.Equal(0, await DeleteUserBrokerTests.HoldsAsync(api, alice.AuthId));
-        JsonElement me = await DeleteUserTests.MeAsync(alice, "api/v1/users/me");
+        JsonElement me = await AccountClosures.MeAsync(alice, "api/v1/users/me");
         Assert.Equal(("active", "rejected"), (me.GetProperty("accountStatus").GetString(), me.GetProperty("lastClosure").GetProperty("outcome").GetString()));
     }
 
@@ -65,7 +66,7 @@ public sealed class AccountClosureParticipantsTests : IAsyncDisposable
         await broker.ListenAsParticipantAsync(ProbeQueue);
         TestSession bob = await api.SignUpAsync("bob");
 
-        (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, bob, "api/v1/users/me");
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         Command hold = await NextCommandAsync(api, broker);
         Assert.Equal("Holding:Probe", await Eventually.Async(() => PublishThenAwaitingAsync(api, closure), awaiting => awaiting == "Holding:Probe", Wait));
         Guid stale = Guid.NewGuid();
@@ -76,7 +77,7 @@ public sealed class AccountClosureParticipantsTests : IAsyncDisposable
         await api.DrainAsync();
 
         Assert.Equal("Holding:Probe", afterTheStaleReply);
-        Assert.Equal("Completed", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
+        Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
     }
 
     [Fact]
@@ -89,7 +90,7 @@ public sealed class AccountClosureParticipantsTests : IAsyncDisposable
         });
         TestSession bob = await api.SignUpAsync("bob");
 
-        (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, bob, "api/v1/users/me");
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         Assert.Equal("Holding:Probe", await Eventually.Async(() => PublishThenAwaitingAsync(api, closure), awaiting => awaiting == "Holding:Probe", Wait));
         await broker.ListenAsParticipantAsync(ProbeQueue);
         Command resent = await NextCommandAsync(api, broker);
@@ -97,7 +98,7 @@ public sealed class AccountClosureParticipantsTests : IAsyncDisposable
         await api.DrainAsync();
 
         Assert.Equal(("users.hold-owner-data", "Probe"), (resent.Name, resent.Participants));
-        Assert.Equal("Completed", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
+        Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
         Assert.Empty((await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
     }
 
@@ -108,7 +109,7 @@ public sealed class AccountClosureParticipantsTests : IAsyncDisposable
         await broker.ListenAsParticipantAsync(ProbeQueue);
         TestSession alice = await SuperAdminAsync(api);
 
-        (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, alice, "api/v1/users/me");
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, alice, "api/v1/users/me");
         Command hold = await NextCommandAsync(api, broker);
         await Eventually.Async(() => broker.CountAsync("tasks.account-closures"), waiting => waiting == 0, Wait);
         long holdsWhileClosing = await DeleteUserBrokerTests.HoldsAsync(api, alice.AuthId);
@@ -118,7 +119,7 @@ public sealed class AccountClosureParticipantsTests : IAsyncDisposable
         await api.DrainAsync();
 
         Assert.Equal(("Probe", 0L), (hold.Participants, holdsWhileClosing));
-        Assert.Equal("Rejected", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
+        Assert.Equal("Rejected", await AccountClosures.SagaStateAsync(api, closure));
         await alice.CreateTaskAsync("Tasks nunca la retuvo");
     }
 
@@ -135,11 +136,11 @@ public sealed class AccountClosureParticipantsTests : IAsyncDisposable
         _brokers.Add(broker);
         TestSession bob = await api.SignUpAsync("bob");
 
-        (_, Guid closure) = await DeleteUserTests.RequestClosureAsync(api, bob, "api/v1/users/me");
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         await api.DrainAsync();
 
-        Assert.Equal("Completed", await DeleteUserBrokerTests.SagaStateAsync(api, closure));
-        Assert.Equal("Completed", await DeleteUserBrokerTests.DecisionAsync(api, closure));
+        Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
+        Assert.Equal("Completed", await AccountClosures.DecisionAsync(api, closure));
         Assert.Equal(0u, await broker.CountAsync("tasks.account-closures"));
         OwnedRows rows = await api.Pair.OwnedRowsAsync(bob.AuthId);
         Assert.Equal(0, rows["auth.AspNetUsers"]);

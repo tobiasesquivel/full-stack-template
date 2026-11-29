@@ -21,6 +21,7 @@ public sealed class ConfigurationValidationTests : IDisposable
     [InlineData("DataProtection__KeysDirectory", "relative/keys", "DataProtection:KeysDirectory must be an absolute path.")]
     [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "collector:4318", "Otel:Endpoint (or OTEL_EXPORTER_OTLP_ENDPOINT) must be an absolute http or https URL.")]
     [InlineData("Otel__Endpoint", "localhost:4318", "Otel:Endpoint (or OTEL_EXPORTER_OTLP_ENDPOINT) must be an absolute http or https URL.")]
+#if (LABORATORIO)
     [InlineData("Services__Tasks__BaseAddress", null, "Services:Tasks:BaseAddress must be an absolute http or https URL.")]
     [InlineData("Services__Tasks__BaseAddress", "tasks:8080", "Services:Tasks:BaseAddress must be an absolute http or https URL.")]
     [InlineData("Services__Tasks__Timeout", "00:01:00", "Services:Tasks:Timeout must be between 10 ms and 15 seconds.")]
@@ -28,6 +29,7 @@ public sealed class ConfigurationValidationTests : IDisposable
     [InlineData("Services__Tasks__RetryDelay", "2.00:00:00", "Services:Tasks:RetryDelay must be greater than zero and shorter than TotalTimeout.")]
     [InlineData("Services__Tasks__TotalTimeout", "00:00:01", "Services:Tasks:TotalTimeout must be greater than Timeout and at most 30 seconds.")]
     [InlineData("Services__Tasks__BreakerMinimumThroughput", "1", "Services:Tasks:BreakerMinimumThroughput must be at least 2.")]
+#endif
     [InlineData("Messaging__RabbitMqUri", null, "Messaging:RabbitMqUri must be an absolute amqp or amqps URL.")]
     [InlineData("Messaging__RabbitMqUri", "http://rabbitmq:15672/", "Messaging:RabbitMqUri must be an absolute amqp or amqps URL.")]
     [InlineData("Messaging__Prefix", "Tests_1", "Messaging:Prefix may only use lowercase letters, digits and hyphens.")]
@@ -52,6 +54,7 @@ public sealed class ConfigurationValidationTests : IDisposable
         Assert.Contains("NpgsqlException", output, StringComparison.Ordinal);
     }
 
+#if (LABORATORIO)
     [Theory]
     [InlineData(null, "Services:Monolith:BaseAddress must be an absolute http or https URL.")]
     [InlineData("ftp://monolith/", "Services:Monolith:BaseAddress must be an absolute http or https URL.")]
@@ -66,6 +69,7 @@ public sealed class ConfigurationValidationTests : IDisposable
         Assert.DoesNotContain("NpgsqlException", output, StringComparison.Ordinal);
     }
 
+#endif
     public void Dispose() => Directory.Delete(_contentRoot, recursive: true);
 
     private async Task<(int ExitCode, string Output)> RunApiAsync(string variable, string? value, string assembly = "TemplateApp.dll")
