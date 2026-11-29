@@ -181,6 +181,8 @@
         "backend/Tests/Support/TaskCounterScenario.cs",
         "backend/Tests/Errors/ErrorContractTests.cs",
         "backend/Tests/RateLimiting/RateLimitingTests.cs",
+        "backend/Tests/Support/Bus/MonolithListener.cs",
+        "backend/Tests/Support/Rows/OutboxLog.cs",
         "dune/gates/check-frontend.mjs",
         "dune/gates/check-frontend.test.mjs",
         ".github/scripts/crear-proyecto-fst.sh",

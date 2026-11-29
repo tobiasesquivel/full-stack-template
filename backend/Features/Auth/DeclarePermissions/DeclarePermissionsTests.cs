@@ -24,11 +24,11 @@ public sealed class DeclarePermissionsTests : IClassFixture<ApiFixture>
     }
 
     [Theory]
-    [InlineData("Tasks", "Permissions.Users.Manage", "User", "a feature declares only its own permissions")]
-    [InlineData("Tasks", "Permissions.Tasks.read", "User", "a feature declares only its own permissions")]
-    [InlineData("Tasks", "Permissions.Tasks.Read\n", "User", "a feature declares only its own permissions")]
-    [InlineData("Tasks", "Permissions.Tasks.Read", "Owner", "names the unknown role 'Owner'")]
-    [InlineData("tasks", "Permissions.tasks.Read", "User", "must be a PascalCase name")]
+    [InlineData("Probe", "Permissions.Users.Manage", "User", "a feature declares only its own permissions")]
+    [InlineData("Probe", "Permissions.Probe.read", "User", "a feature declares only its own permissions")]
+    [InlineData("Probe", "Permissions.Probe.Read\n", "User", "a feature declares only its own permissions")]
+    [InlineData("Probe", "Permissions.Probe.Read", "Owner", "names the unknown role 'Owner'")]
+    [InlineData("probe", "Permissions.probe.Read", "User", "must be a PascalCase name")]
     [InlineData("Users", "Permissions.Users.Manage", "User", "runs in this process")]
     [InlineData("Health", "Permissions.Health.Read", "User", "runs in this process")]
     public async Task AnInvalidDeclaration_Answers400_AndChangesNothing(string feature, string permission, string role, string problem)
@@ -48,7 +48,7 @@ public sealed class DeclarePermissionsTests : IClassFixture<ApiFixture>
     {
         using HttpClient monolith = _fixture.CreateMonolithClient();
         IDataProtectionProvider keys = _fixture.Services.GetRequiredService<IDataProtectionProvider>();
-        FeaturePermissions escalation = new("Tasks", [Grant("Permissions.Tasks.Delete", "User")]);
+        FeaturePermissions escalation = new("Probe", [Grant("Permissions.Probe.Delete", "User")]);
         List<string> before = await GrantsAsync(_fixture.Services);
 
         string?[] seals =
@@ -60,12 +60,12 @@ public sealed class DeclarePermissionsTests : IClassFixture<ApiFixture>
         ];
         foreach (string? seal in seals)
         {
-            using HttpResponseMessage response = await SendAsync(monolith, "Tasks", seal);
+            using HttpResponseMessage response = await SendAsync(monolith, "Probe", seal);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Contains("Auth.DeclarationNotTrusted", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
 
-        using (HttpResponseMessage elsewhere = await SendAsync(monolith, "Probe", PermissionDeclarationSeal.Seal(keys, escalation)))
+        using (HttpResponseMessage elsewhere = await SendAsync(monolith, "Remota", PermissionDeclarationSeal.Seal(keys, escalation)))
             Assert.Equal(HttpStatusCode.Forbidden, elsewhere.StatusCode);
 
         Assert.Equal(before, await GrantsAsync(_fixture.Services));
