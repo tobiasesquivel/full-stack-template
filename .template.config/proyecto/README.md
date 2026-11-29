@@ -4,7 +4,7 @@ Backend ASP.NET Core 10 organizado como monolito modular, con PostgreSQL, Rabbit
 
 ## Levantarlo
 
-Necesita el SDK de .NET de `global.json`, Node 26 y Docker. La primera vez, generá el código de Wolverine: la API lo carga en modo estático y sin él no arranca (los pasos completos están en [AGENTS.md](AGENTS.md), "Crear el proyecto").
+Necesita el SDK de .NET de `global.json`, Node 26 y Docker. La primera vez, generá el código de Wolverine: la API lo carga en modo estático y sin él no arranca (los pasos completos están en [AGENTS.md](AGENTS.md), "Crear el proyecto"). Antes de `docker compose up`, cambiá en `.env` los valores de `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD`: los de `.env.example` son de ejemplo, y compose publica el puerto de PostgreSQL en la máquina.
 
 ```sh
 dotnet run --project backend/Hosts/Monolith/TemplateApp.csproj -- codegen write
@@ -13,8 +13,6 @@ mkdir -p otel-export && chmod 777 otel-export
 docker compose up --build --wait
 node .github/scripts/smoke-gateway.mjs
 ```
-
-Antes de `docker compose up`, cambiá en `.env` los valores de `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD`: los de `.env.example` son de ejemplo, y compose publica el puerto de PostgreSQL en la máquina.
 
 El gateway queda en `http://localhost:8080`. La API responde bajo `/api/v1/`: `GET /api/v1/health/ready`, `POST /api/v1/auth/register` y `GET /api/v1/users/me`, entre otras.
 
