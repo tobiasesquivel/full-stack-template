@@ -62,11 +62,16 @@ node dune/gates/check-runbooks.mjs
 node dune/gates/check-secrets.mjs
 ```
 
-Los tests necesitan Docker (PostgreSQL y RabbitMQ reales). `check-secrets` necesita gitleaks en el `PATH`. Para probar el sistema entero a través del gateway, con `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD` cambiadas en `.env` (los valores de `.env.example` son de ejemplo y compose publica el puerto de PostgreSQL):
+Los tests necesitan Docker (PostgreSQL y RabbitMQ reales). `check-secrets` necesita gitleaks en el `PATH`. Para probar el sistema entero a través del gateway, la primera vez creá `.env` y cambiá en él `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD` (los valores de `.env.example` son de ejemplo y compose publica el puerto de PostgreSQL):
 
 ```sh
 cp .env.example .env
 mkdir -p otel-export && chmod 777 otel-export
+```
+
+Con las contraseñas cambiadas:
+
+```sh
 docker compose up --build --wait
 node .github/scripts/smoke-gateway.mjs
 ```

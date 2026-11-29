@@ -33,19 +33,19 @@ export function samplesFor(gitignore, bases = [BASE]) {
     patterns(gitignore).flatMap((pattern) => {
       const name = bare(pattern).replaceAll('*', 'muestra');
       const folder = base ? `${base}/` : '';
-      const file = (written) => (pattern.endsWith('/') ? `${folder}${written}/muestra-ignorada.txt` : `${folder}${written}`);
-      return [
-        { pattern, file: file(name) },
-        { pattern: `${pattern} (en mayúsculas)`, file: file(name.toUpperCase()) },
-      ];
+      const forms = pattern.endsWith('/') ? [(written) => `${written}/muestra-ignorada.txt`] : [(written) => written, (written) => `como-carpeta/${written}/muestra-ignorada.txt`];
+      return forms.flatMap((form) => [
+        { pattern, file: `${folder}${form(name)}` },
+        { pattern: `${pattern} (en mayúsculas)`, file: `${folder}${form(name.toUpperCase())}` },
+      ]);
     }),
   );
 }
 
 export function excludesFor(gitignore) {
-  return patterns(gitignore).map((pattern) => {
+  return patterns(gitignore).flatMap((pattern) => {
     const glob = [...bare(pattern)].map((char) => (/[a-z]/i.test(char) ? `[${char.toUpperCase()}${char.toLowerCase()}]` : char)).join('');
-    return pattern.endsWith('/') ? `**/${glob}/**` : `**/${glob}`;
+    return pattern.endsWith('/') ? [`**/${glob}/**`] : [`**/${glob}`, `**/${glob}/**`];
   });
 }
 
