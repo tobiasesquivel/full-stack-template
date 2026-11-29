@@ -62,7 +62,7 @@ node dune/gates/check-runbooks.mjs
 node dune/gates/check-secrets.mjs
 ```
 
-Los tests necesitan Docker (PostgreSQL y RabbitMQ reales). `check-secrets` necesita gitleaks en el `PATH`. Para probar el sistema entero a través del gateway:
+Los tests necesitan Docker (PostgreSQL y RabbitMQ reales). `check-secrets` necesita gitleaks en el `PATH`. Para probar el sistema entero a través del gateway, con `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD` cambiadas en `.env` (los valores de `.env.example` son de ejemplo y compose publica el puerto de PostgreSQL):
 
 ```sh
 cp .env.example .env

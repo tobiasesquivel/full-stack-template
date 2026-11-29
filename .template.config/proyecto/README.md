@@ -14,6 +14,8 @@ docker compose up --build --wait
 node .github/scripts/smoke-gateway.mjs
 ```
 
+Antes de `docker compose up`, cambiá en `.env` los valores de `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD`: los de `.env.example` son de ejemplo, y compose publica el puerto de PostgreSQL en la máquina.
+
 El gateway queda en `http://localhost:8080`. La API responde bajo `/api/v1/`: `GET /api/v1/health/ready`, `POST /api/v1/auth/register` y `GET /api/v1/users/me`, entre otras.
 
 ## Trabajar en el código
