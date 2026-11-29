@@ -208,7 +208,7 @@ jobs:
     }
   });
 
-  it('en un runner dedicado borra los contenedores de cada entrada de la matriz, como un runner nuevo', { skip: spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0 && 'sin Docker' }, () => {
+  it('en un runner dedicado borra los contenedores de cada entrada de la matriz, como un runner nuevo', { skip: process.env.RUNNER_DEDICADO !== '1' && 'borra contenedores: corre solo con RUNNER_DEDICADO=1, en un runner que no comparte Docker' }, () => {
     const name = `run-workflow-${process.pid}`;
     const { root, cleanup } = project(`jobs:
   shard:

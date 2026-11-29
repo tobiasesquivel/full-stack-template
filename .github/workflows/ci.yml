@@ -494,8 +494,10 @@ jobs:
           node-version: 26.7.0
       - name: Dependencias del ejecutor del ci.yml generado (yaml de dune/package.json)
         run: npm ci --prefix dune
-      - name: Tests del ejecutor del ci.yml generado
+      - name: Tests del ejecutor del ci.yml generado (el runner es solo de este job, así que puede borrar contenedores)
         run: node --test .github/scripts/run-workflow.test.mjs
+        env:
+          RUNNER_DEDICADO: 1
       - name: Instalar el template desde una carpeta con una muestra de cada patrón de .gitignore no copia ninguna
         run: node .github/scripts/probar-ignorados.mjs
       - name: Crear Acme.Shop (nombre con punto) con dotnet new fst, en una carpeta fuera del repo

@@ -7,28 +7,52 @@ import { fileURLToPath } from 'node:url';
 
 const BASE = 'backend/Features/Auth';
 
-export function samplesFor(gitignore) {
+function patterns(gitignore) {
   return gitignore
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#') && !line.startsWith('!'))
-    .map((pattern) => {
-      const folder = pattern.endsWith('/');
-      const name = pattern.replace(/^\*\*\//, '').replace(/\/$/, '').replaceAll('**/', '').replaceAll('*', 'muestra');
-      const anchored = !pattern.startsWith('**/') && pattern.includes('/') && !pattern.endsWith('/');
-      const relative = anchored ? name : `${BASE}/${name}`;
-      return { pattern, file: folder ? `${relative}/muestra-ignorada.txt` : relative };
-    });
+    .filter((line) => line && !line.startsWith('#') && !line.startsWith('!'));
+}
+
+function bare(pattern) {
+  return pattern.replace(/^\*\*\//, '').replace(/\/$/, '');
+}
+
+export function samplesFor(gitignore) {
+  return patterns(gitignore).flatMap((pattern) => {
+    const name = bare(pattern).replaceAll('*', 'muestra');
+    const file = (written) => (pattern.endsWith('/') ? `${BASE}/${written}/muestra-ignorada.txt` : `${BASE}/${written}`);
+    return [
+      { pattern, file: file(name) },
+      { pattern: `${pattern} (en mayúsculas)`, file: file(name.toUpperCase()) },
+    ];
+  });
+}
+
+export function excludesFor(gitignore) {
+  return patterns(gitignore).map((pattern) => {
+    const glob = [...bare(pattern)].map((char) => (/[a-z]/i.test(char) ? `[${char.toUpperCase()}${char.toLowerCase()}]` : char)).join('');
+    return pattern.endsWith('/') ? `**/${glob}/**` : `**/${glob}`;
+  });
 }
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', shell: process.platform === 'win32', ...options });
+  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} terminó con ${result.status}: ${result.stderr || result.stdout}`);
   return result.stdout;
 }
 
 function main() {
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const gitignore = readFileSync(path.join(repo, '.gitignore'), 'utf8');
+  const excludes = JSON.parse(readFileSync(path.join(repo, '.template.config', 'template.json'), 'utf8')).sources[0].exclude;
+  const unmirrored = excludesFor(gitignore).filter((glob) => !excludes.includes(glob));
+  if (unmirrored.length > 0) {
+    console.log('probar-ignorados: FAIL (template.json no repite estos patrones de .gitignore, sin distinguir mayúsculas)');
+    for (const glob of unmirrored) console.log(`- sumá "${glob}" a sources[0].exclude de .template.config/template.json`);
+    process.exitCode = 1;
+    return;
+  }
   const work = mkdtempSync(path.join(os.tmpdir(), 'probar-ignorados-'));
   try {
     const source = path.join(work, 'fuente');
@@ -37,7 +61,7 @@ function main() {
       mkdirSync(path.dirname(path.join(source, file)), { recursive: true });
       cpSync(path.join(repo, file), path.join(source, file));
     }
-    const samples = samplesFor(readFileSync(path.join(repo, '.gitignore'), 'utf8'));
+    const samples = samplesFor(gitignore);
     for (const { file } of samples) {
       mkdirSync(path.dirname(path.join(source, file)), { recursive: true });
       writeFileSync(path.join(source, file), 'muestra de un archivo que Git ignora\n');
@@ -47,8 +71,8 @@ function main() {
     run('dotnet', ['new', 'install', source, '--debug:custom-hive', hive]);
     run('dotnet', ['new', 'fst', '-n', 'Acme.Shop', '--origen', 'probar-ignorados', '-o', output, '--debug:custom-hive', hive]);
     const leaked = samples.filter(({ file }) => existsSync(path.join(output, file)));
-    console.log(`probar-ignorados: ${leaked.length === 0 ? 'PASS' : 'FAIL'} (${samples.length} patrones de .gitignore)`);
-    for (const { pattern, file } of leaked) console.log(`- ${file} (patrón ${pattern} de .gitignore) viajó al proyecto: sumá su exclusión a .template.config/template.json`);
+    console.log(`probar-ignorados: ${leaked.length === 0 ? 'PASS' : 'FAIL'} (${samples.length} muestras de los patrones de .gitignore, también en mayúsculas)`);
+    for (const { pattern, file } of leaked) console.log(`- ${file} (patrón ${pattern} de .gitignore) viajó al proyecto`);
     if (leaked.length > 0) process.exitCode = 1;
   } finally {
     rmSync(work, { recursive: true, force: true });
