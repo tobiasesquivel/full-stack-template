@@ -16,12 +16,8 @@ dotnet new install "$fuente" --debug:custom-hive "$hive"
 dotnet new fst -n Acme.Shop --origen "$origen" -o "$destino" --debug:custom-hive "$hive"
 
 cd "$destino"
-ConnectionStrings__DefaultConnection='Host=localhost;Database=codegen;Username=codegen;Password=codegen' \
-  Messaging__RabbitMqUri='amqp://localhost:5672/' \
-  dotnet run --project backend/Hosts/Monolith/Acme.Shop.csproj --configuration Release -- codegen write
-git init -q -b main
-git add -A
-git -c user.name=fst -c user.email=fst@example.invalid commit -q -m "Proyecto creado con dotnet new fst desde $origen"
+GIT_AUTHOR_NAME=fst GIT_AUTHOR_EMAIL=fst@example.invalid GIT_COMMITTER_NAME=fst GIT_COMMITTER_EMAIL=fst@example.invalid \
+  dotnet run --project tools/Molde -- inicializar
 
 ignorados="$(git status --ignored --porcelain | sed -n 's/^!! //p' | grep -Ev '(^|/)(bin|obj)/$' || true)"
 if [ -n "$ignorados" ]; then

@@ -1,0 +1,127 @@
+using Xunit;
+
+namespace Molde.Tests;
+
+public sealed class PiezasTests : IDisposable
+{
+    private readonly string _raiz = Path.Combine(Path.GetTempPath(), $"molde-{Guid.NewGuid():N}");
+    private readonly Proyecto _proyecto;
+
+    public PiezasTests()
+    {
+        Directory.CreateDirectory(Path.Combine(_raiz, "backend", "Hosts", "Monolith"));
+        File.WriteAllText(Path.Combine(_raiz, "backend", "Hosts", "Monolith", "Acme.Shop.csproj"), "<Project />");
+        _proyecto = Proyecto.Encontrar(Path.Combine(_raiz, "backend"));
+    }
+
+    [Fact]
+    public void Feature_ConDueño_TraeEntidadPermisosYParticipanteDelCierre()
+    {
+        Resultado resultado = Planear("feature", "Invoices", "--con-dueño");
+
+        Assert.Equal(
+            [
+                "backend/Features/Invoices/InvoicesFeature.cs",
+                "backend/Features/Invoices/Persistence/InvoicesDbContext.cs",
+                "backend/Features/Invoices/Domain/Invoice.cs",
+                "backend/Features/Invoices/Persistence/InvoiceConfiguration.cs",
+                "backend/Features/Invoices/Access/InvoicesPermissions.cs",
+                "backend/Features/Invoices/DeleteOwnedInvoices/DeleteOwnedInvoices.cs",
+            ],
+            resultado.Plan.Rutas.Select(_proyecto.Relativa));
+        Assert.Contains("services.AddScoped<IAccountClosureParticipant, DeleteOwnedInvoices.DeleteOwnedInvoices>();", Leer(resultado, "InvoicesFeature.cs"), StringComparison.Ordinal);
+        Assert.Contains("builder.ErasedWithOwner(e => e.OwnerId);", Leer(resultado, "InvoiceConfiguration.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain(resultado.Plan.Rutas, r => r.Contains("Contracts", StringComparison.Ordinal));
+        Assert.Equal([new Migracion("Invoices", "InitialCreate", Inicial: true)], resultado.Migraciones);
+    }
+
+    [Fact]
+    public void Feature_SinDueño_NoTraeEntidadNiPermisos()
+    {
+        Resultado resultado = Planear("feature", "Invoices");
+
+        Assert.Equal(2, resultado.Plan.Rutas.Count);
+        Assert.DoesNotContain("IAccountClosureParticipant", Leer(resultado, "InvoicesFeature.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_CreaLaSliceYLaRegistraEnSuFeature()
+    {
+        Escribir(Planear("feature", "Invoices"));
+
+        Resultado resultado = Planear("comando", "CreateInvoice", "--feature", "Invoices");
+
+        string feature = Leer(resultado, "InvoicesFeature.cs");
+        Assert.Contains("services.AddMediatorHandler<CreateInvoice.CreateInvoiceCommand.Handler>(MediatorTransaction.Atomic);", feature, StringComparison.Ordinal);
+        Assert.Contains("services.AddSingleton<IValidator<CreateInvoice.CreateInvoiceCommand>, CreateInvoice.CreateInvoiceCommandValidator>();", feature, StringComparison.Ordinal);
+        Assert.Contains("CreateInvoice.CreateInvoiceEndpoint.Map(invoices);", feature, StringComparison.Ordinal);
+        Assert.Contains("using FluentValidation;", feature, StringComparison.Ordinal);
+        Assert.Contains("\"api/v1/invoices/create-invoice\"", Leer(resultado, "CreateInvoiceTests.cs"), StringComparison.Ordinal);
+        Assert.Contains("internal sealed partial record CreateInvoiceCommand", Leer(resultado, "CreateInvoiceCommandHandler.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_QueYaExiste_FallaSinEscribirNada()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("comando", "CreateInvoice", "--feature", "Invoices"));
+        string antes = File.ReadAllText(_proyecto.ArchivoDeFeature("Invoices"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("comando", "CreateInvoice", "--feature", "Invoices"));
+
+        Assert.Contains("ya existe", error.Message, StringComparison.Ordinal);
+        Assert.Equal(antes, File.ReadAllText(_proyecto.ArchivoDeFeature("Invoices")));
+    }
+
+    [Fact]
+    public void Contract_SinElEvento_PideCorrerEventoPrimero()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"));
+
+        Assert.Contains("evento InvoicePaid --feature Invoices", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Contract_PublicaElInfoYGeneraElConsumidorEnLaOtraFeature()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+
+        Resultado resultado = Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments");
+
+        Assert.Contains("public sealed record InvoicePaidInfo", Leer(resultado, "InvoicePaidInfo.cs"), StringComparison.Ordinal);
+        Assert.Contains(
+            "services.AddIntegrationEventHandler<InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, InvoicesEvents.Version, InvoicesEvents.Exchange, ApplyInvoicePaid.ApplyInvoicePaid.Consumer);",
+            Leer(resultado, "PaymentsFeature.cs"),
+            StringComparison.Ordinal);
+        Assert.Contains("public const string InvoicePaid = \"invoices.invoice-paid\";", resultado.Plan.Leer(Path.Combine(_proyecto.Feature("Payments"), "MessageNames", "InvoicesEvents.cs")), StringComparison.Ordinal);
+        Assert.Contains("modelBuilder.MapInbox();", Leer(resultado, "PaymentsDbContext.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Consumidor_DeUnaFeatureDelMismoProceso_PideElContrato()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "ApplyInvoicePaid", "--feature", "Payments", "--de", "Invoices", "--evento", "InvoicePaid"));
+
+        Assert.Contains("--contract Invoices.InvoicePaid", error.Message, StringComparison.Ordinal);
+    }
+
+    public void Dispose()
+    {
+        Directory.Delete(_raiz, recursive: true);
+    }
+
+    private Resultado Planear(params string[] args) => Cli.Planear(_proyecto, Argumentos.Leer(args));
+
+    private static void Escribir(Resultado resultado) => resultado.Plan.Escribir(TextWriter.Null);
+
+    private static string Leer(Resultado resultado, string archivo) =>
+        resultado.Plan.Leer(resultado.Plan.Rutas.Single(r => Path.GetFileName(r) == archivo));
+}

@@ -1,0 +1,61 @@
+namespace Molde;
+
+public static class NombresDelBus
+{
+    public static string Clase(string emisor) => $"{emisor}Events";
+
+    public static string Exchange(string emisor) => $"{Nombres.Minusculas(emisor)}.events";
+
+    public static string Nombre(string emisor, string evento) => $"{Nombres.Minusculas(emisor)}.{Nombres.Kebab(evento)}";
+
+    public static string Archivo(Proyecto proyecto, string feature, string emisor) =>
+        Path.Combine(proyecto.Feature(feature), "MessageNames", $"{Clase(emisor)}.cs");
+
+    public static (string Exchange, string Nombre) Leer(Plan plan, string feature, string evento)
+    {
+        string archivo = Archivo(plan.Proyecto, feature, feature);
+        string relativa = plan.Proyecto.Relativa(archivo);
+        if (!plan.Existe(archivo))
+            throw new MoldeException($"no existe {relativa}; corré primero `evento {evento} --feature {feature}`");
+
+        string texto = plan.Leer(archivo);
+        string exchange = ArchivoCSharp.Constante(texto, "Exchange")
+            ?? throw new MoldeException($"{relativa} no tiene la constante Exchange");
+        string nombre = ArchivoCSharp.Constante(texto, evento)
+            ?? throw new MoldeException($"{relativa} no tiene la constante {evento}; corré primero `evento {evento} --feature {feature}`");
+        return (exchange, nombre);
+    }
+
+    public static void Declarar(Plan plan, string feature, string emisor, string exchange, string evento, string nombre)
+    {
+        string archivo = Archivo(plan.Proyecto, feature, emisor);
+        string relativa = plan.Proyecto.Relativa(archivo);
+        if (!plan.Existe(archivo))
+        {
+            var valores = new Valores(plan.Proyecto)
+                .Con("Feature", feature)
+                .Con("Clase", Clase(emisor))
+                .Con("Exchange", exchange)
+                .Con("Evento", evento)
+                .Con("NombreDelEvento", nombre);
+            plan.Crear(archivo, Plantillas.Llenar("evento/Nombres.cs", valores));
+            return;
+        }
+
+        plan.Editar(archivo, texto =>
+        {
+            string? actual = ArchivoCSharp.Constante(texto, "Exchange");
+            if (actual != exchange)
+                throw new MoldeException($"{relativa} declara el exchange '{actual}' y esta pieza usa '{exchange}'");
+
+            string? existente = ArchivoCSharp.Constante(texto, evento);
+            if (existente == nombre)
+                return texto;
+
+            if (existente is not null)
+                throw new MoldeException($"{relativa} ya declara {evento} = \"{existente}\"");
+
+            return ArchivoCSharp.InsertarAntesDe(texto, "public const int Version", $"public const string {evento} = \"{nombre}\";", relativa);
+        });
+    }
+}

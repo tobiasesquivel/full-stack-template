@@ -1,0 +1,24 @@
+{{Usings}}
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed class {{Slice}}
+{
+    public const string Consumer = "{{Cola}}";
+
+    private readonly {{Feature}}DbContext _db;
+
+    public {{Slice}}({{Feature}}DbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task ExecuteAsync({{Mensaje}} message, EventContext context, CancellationToken ct)
+    {
+        await using IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct);
+        if (await _db.TryAcceptAsync(context, ct))
+            await _db.SaveChangesAsync(ct);
+
+        await transaction.CommitAsync(ct);
+    }
+}

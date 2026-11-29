@@ -171,6 +171,8 @@ jobs:
         run: dotnet run --project dune/Dune.CommentVerifier -- --root .
       - name: Analyzer tests Dune
         run: dotnet test dune/Dune.Analyzers.Tests/Dune.Analyzers.Tests.csproj --configuration Release --no-build
+      - name: Tests de tools/Molde (nombres, plantillas y registro de cada pieza)
+        run: dotnet test tools/Molde.Tests/Molde.Tests.csproj --configuration Release --no-build
 
 #if (LABORATORIO)
   frontend:
@@ -475,8 +477,8 @@ jobs:
           if-no-files-found: ignore
 
   template-plan:
-    name: Template fst, creación y verificaciones del proyecto generado
-    timeout-minutes: 10
+    name: Template fst, creación con tools/Molde y verificaciones del proyecto generado
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -500,8 +502,16 @@ jobs:
           RUNNER_DEDICADO: 1
       - name: Instalar el template desde una carpeta con una muestra de cada patrón de .gitignore no copia ninguna
         run: node .github/scripts/probar-ignorados.mjs
-      - name: Crear Acme.Shop (nombre con punto) con dotnet new fst, en una carpeta fuera del repo
+      - name: Crear Acme.Shop (nombre con punto) con dotnet new fst y tools/Molde inicializar, en una carpeta fuera del repo
         run: .github/scripts/crear-proyecto-fst.sh "$RUNNER_TEMP/Acme.Shop" "${{ github.sha }}"
+      - name: El primer commit del proyecto es el de inicializar y lleva el sha exacto de esta revisión
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          raiz="$(git rev-list --max-parents=0 HEAD)"
+          if ! git log -1 --format=%B "$raiz" | grep -qF "${{ github.sha }}"; then echo "::error::el primer commit no nombra ${{ github.sha }}"; git log -1 "$raiz"; exit 1; fi
+          node -e "const f = JSON.parse(process.argv[1]); if (f.origen !== process.argv[2]) { console.error('el primer commit guarda origen ' + f.origen); process.exit(1); }" "$(git show "$raiz:fst.json")" "${{ github.sha }}"
+      - name: Dos features que se hablan por contract y una pieza de cada tipo, con tools/Molde
+        run: .github/scripts/generar-piezas-fst.sh "$RUNNER_TEMP/Acme.Shop"
       - name: No queda TemplateApp, templateapp ni FullStackTemplate, ni en el contenido ni en los nombres de archivo
         working-directory: ${{ runner.temp }}/Acme.Shop
         run: |
@@ -524,6 +534,13 @@ jobs:
             exit 1
           fi
           rm -r backend/Features/Invoices
+      - name: El proyecto generado, con su historia, para los jobs de la matriz
+        run: git -C "$RUNNER_TEMP/Acme.Shop" bundle create "$RUNNER_TEMP/acme-shop.bundle" --all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acme-shop
+          path: ${{ runner.temp }}/acme-shop.bundle
+          retention-days: 1
       - name: Jobs del ci.yml generado que corre el job template (los que ningún otro job necesita)
         id: plan
         run: echo "jobs=$(node .github/scripts/run-workflow.mjs --root "$RUNNER_TEMP/Acme.Shop" --sinks)" >> "$GITHUB_OUTPUT"
@@ -551,8 +568,12 @@ jobs:
           node-version: 26.7.0
       - name: Dependencias del ejecutor del ci.yml generado (yaml de dune/package.json)
         run: npm ci --prefix dune
-      - name: Crear Acme.Shop con dotnet new fst, en una carpeta fuera del repo
-        run: .github/scripts/crear-proyecto-fst.sh "$RUNNER_TEMP/Acme.Shop" "${{ github.sha }}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: acme-shop
+          path: ${{ runner.temp }}
+      - name: Acme.Shop tal como lo dejó template-plan (inicializar y las piezas de tools/Molde)
+        run: git clone -q "$RUNNER_TEMP/acme-shop.bundle" "$RUNNER_TEMP/Acme.Shop"
       - name: El job ${{ matrix.job }} y los que necesita, corridos desde la copia limpia del proyecto generado
         run: node .github/scripts/run-workflow.mjs --root "$RUNNER_TEMP/Acme.Shop" --job "${{ matrix.job }}" --runner-dedicado --acciones-de .github/workflows/ci.yml
         env:

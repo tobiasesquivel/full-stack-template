@@ -1,0 +1,41 @@
+using System.Net;
+using {{Raiz}}.Tests.Support.Clients;
+using {{Raiz}}.Tests.Support.Hosts;
+using Xunit;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+public sealed class {{Slice}}Tests : IClassFixture<ApiFixture>
+{
+    private readonly ApiFixture _fixture;
+
+    public {{Slice}}Tests(ApiFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task {{Slice}}_Returns200_ForASignedInUser()
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+
+        SessionResponse response = await alice.SendAsync(HttpMethod.Get, "{{RutaDePrueba}}", csrf: false);
+
+        Assert.Equal(HttpStatusCode.OK, response.Status);
+        Assert.NotNull(response.Payload);
+        using (response.Payload)
+            Assert.Equal(alice.AuthId, response.Payload.RootElement.GetProperty("callerId").GetString());
+    }
+
+    [Fact]
+    public async Task {{Slice}}_Returns401_WithoutASession()
+    {
+        var anonymous = new TestSession(_fixture.CreateClient());
+
+        SessionResponse response = await anonymous.SendAsync(HttpMethod.Get, "{{RutaDePrueba}}", csrf: false);
+        response.Payload?.Dispose();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.Status);
+    }
+}

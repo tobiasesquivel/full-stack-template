@@ -1,0 +1,59 @@
+namespace Molde;
+
+public static class PiezaFeature
+{
+    public static Resultado Planear(Proyecto proyecto, Argumentos argumentos)
+    {
+        argumentos.Admite("con-dueño", "con-dueno", "entidad");
+        string feature = argumentos.Nombre("el nombre de la feature, en plural (Invoices)");
+        Nombres.ValidarPascal(feature, "La feature");
+        if (Proyecto.CarpetasTecnicas.Contains(feature))
+            throw new MoldeException($"'{feature}' es el nombre de una carpeta técnica, no de una feature");
+
+        if (Directory.Exists(proyecto.Feature(feature)))
+            throw new MoldeException($"ya existe {proyecto.Relativa(proyecto.Feature(feature))}");
+
+        bool conDueño = argumentos.Bandera("con-dueño", "con-dueno");
+        if (!conDueño && argumentos.Opcional("entidad") is not null)
+            throw new MoldeException("--entidad va con --con-dueño");
+
+        string grupo = Nombres.Camel(feature);
+        var valores = new Valores(proyecto)
+            .Con("Feature", feature)
+            .Con("Grupo", Nombres.PalabrasReservadas.Contains(grupo) ? "@" + grupo : grupo)
+            .Con("Prefijo", "/" + Nombres.Kebab(feature))
+            .Con("Esquema", Nombres.Minusculas(feature));
+
+        var plan = new Plan(proyecto);
+        plan.Crear(proyecto.ArchivoDeFeature(feature), Plantillas.Llenar("feature/Feature.cs", valores));
+        if (!conDueño)
+        {
+            plan.Crear(proyecto.ArchivoDeContexto(feature), Plantillas.Llenar("feature/DbContext.cs", valores));
+        }
+        else
+        {
+            string entidad = argumentos.Opcional("entidad") ?? Nombres.Singular(feature);
+            Nombres.ValidarPascal(entidad, "La entidad");
+            if (entidad == feature)
+                throw new MoldeException($"la entidad y la feature no pueden llamarse igual ('{entidad}'): pasá otro nombre con --entidad");
+
+            valores.Con("Entidad", entidad);
+            string carpeta = proyecto.Feature(feature);
+            plan.Crear(proyecto.ArchivoDeContexto(feature), Plantillas.Llenar("feature/DbContextConDueno.cs", valores));
+            plan.Crear(Path.Combine(carpeta, "Domain", $"{entidad}.cs"), Plantillas.Llenar("feature/Entidad.cs", valores));
+            plan.Crear(Path.Combine(carpeta, "Persistence", $"{entidad}Configuration.cs"), Plantillas.Llenar("feature/EntidadConfiguration.cs", valores));
+            plan.Crear(Path.Combine(carpeta, "Access", $"{feature}Permissions.cs"), Plantillas.Llenar("feature/Permissions.cs", valores));
+            plan.Crear(Path.Combine(carpeta, $"DeleteOwned{feature}", $"DeleteOwned{feature}.cs"), Plantillas.Llenar("feature/DeleteOwned.cs", valores));
+            Registro.EnServicios(
+                plan,
+                feature,
+                $"services.AddScoped<IAccountClosureParticipant, DeleteOwned{feature}.DeleteOwned{feature}>();",
+                $"{proyecto.Nombre}.Infrastructure.Persistence.Ownership");
+        }
+
+        return new Resultado(
+            plan,
+            [new Migracion(feature, "InitialCreate", Inicial: true)],
+            [$"{feature} todavía no tiene slices: check-structure falla hasta que sumes una con `comando` o `query`."]);
+    }
+}

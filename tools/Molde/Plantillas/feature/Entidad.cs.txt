@@ -1,0 +1,21 @@
+using {{Raiz}}.Shared.Domain;
+
+namespace {{Raiz}}.Features.{{Feature}}.Domain;
+
+internal sealed class {{Entidad}} : IOwnedResource, IAuditable
+{
+    private {{Entidad}}()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public string OwnerId { get; private set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public static {{Entidad}} Create(string ownerId, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        OwnerId = ownerId,
+        CreatedAt = now,
+    };
+}

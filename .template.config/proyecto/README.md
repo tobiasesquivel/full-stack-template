@@ -4,10 +4,9 @@ Backend ASP.NET Core 10 organizado como monolito modular, con PostgreSQL, Rabbit
 
 ## Levantarlo
 
-Necesita el SDK de .NET de `global.json`, Node 26 y Docker. La primera vez, generá el código de Wolverine: la API lo carga en modo estático y sin él no arranca (los pasos completos están en [AGENTS.md](AGENTS.md), "Crear el proyecto").
+Necesita el SDK de .NET de `global.json`, Node 26 y Docker. Si el proyecto recién sale de `dotnet new fst`, corré primero `dotnet run --project tools/Molde -- inicializar` (los pasos completos están en [AGENTS.md](AGENTS.md), "Crear el proyecto"). La primera vez, creá `.env`:
 
 ```sh
-dotnet run --project backend/Hosts/Monolith/TemplateApp.csproj -- codegen write
 cp .env.example .env
 mkdir -p otel-export && chmod 777 otel-export
 ```

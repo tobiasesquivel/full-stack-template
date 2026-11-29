@@ -1,0 +1,90 @@
+namespace Molde;
+
+public static class Cli
+{
+    public const string Uso = """
+        Uso: dotnet run --project tools/Molde -- <comando> [opciones]
+
+          inicializar
+              Una sola vez, después de `dotnet new fst`: rehace las migraciones de cada contexto sin la historia
+              del template, corre `codegen write`, hace `git init -b main` y el primer commit con el sha de fst.json.
+          feature <Feature> [--con-dueño [--entidad <Entidad>]]
+              backend/Features/<Feature>/ con su <Feature>Feature y su DbContext. Con --con-dueño suma la entidad
+              con dueño, sus permisos y su participación en el cierre de cuenta. Sin Contracts/.
+          comando <Slice> --feature <Feature> [--ruta /<ruta>]
+              Slice que escribe: comando, handler, validador, endpoint POST, request y test.
+          query <Slice> --feature <Feature> [--ruta /<ruta>]
+              Slice que lee: query, handler, validador, endpoint GET, response y test.
+          evento <Evento> --feature <Feature>
+              Evento de dominio guardado en el outbox de la feature, con su nombre en MessageNames/.
+          contract <Evento> --feature <Feature> --para <Otra> [--slice <Slice>]
+              Publica el evento como <Evento>Info en Contracts/ y genera en <Otra> el consumidor que lo pide.
+          consumidor <Slice> --feature <Feature> (--contract <Origen>.<Evento> | --de <Proceso> --evento <Evento>)
+              Slice que consume, con inbox: el contrato de otra feature o el evento de otro proceso.
+
+        Cada pieza registra lo suyo en <Feature>Feature.cs, crea la migración si el modelo cambió y corre `codegen write`.
+        No genera sagas ni procesos propios: Auth y Users son el ejemplo vivo.
+        """;
+
+    public static int Ejecutar(IReadOnlyList<string> args, string carpeta, TextWriter salida, TextWriter errores)
+    {
+        if (args.Count == 0 || args[0] is "-h" or "--help" or "ayuda")
+        {
+            salida.WriteLine(Uso);
+            return args.Count == 0 ? 1 : 0;
+        }
+
+        try
+        {
+            Argumentos argumentos = Argumentos.Leer(args);
+            Proyecto proyecto = Proyecto.Encontrar(carpeta);
+            var procesos = new Procesos(salida);
+            if (argumentos.Comando == "inicializar")
+            {
+                Inicializar.Ejecutar(proyecto, argumentos, procesos, salida);
+                return 0;
+            }
+
+            Resultado resultado = Planear(proyecto, argumentos);
+            resultado.Plan.Escribir(salida);
+            Terminar(proyecto, resultado, new Dotnet(proyecto, procesos));
+            foreach (string aviso in resultado.Avisos)
+                salida.WriteLine(aviso);
+
+            return 0;
+        }
+        catch (MoldeException error)
+        {
+            errores.WriteLine($"molde: {error.Message}");
+            return 1;
+        }
+    }
+
+    public static Resultado Planear(Proyecto proyecto, Argumentos argumentos) => argumentos.Comando switch
+    {
+        "feature" => PiezaFeature.Planear(proyecto, argumentos),
+        "comando" => PiezaSlice.Planear(proyecto, argumentos, esQuery: false),
+        "query" => PiezaSlice.Planear(proyecto, argumentos, esQuery: true),
+        "evento" => PiezaEvento.Planear(proyecto, argumentos),
+        "contract" => PiezaContract.Planear(proyecto, argumentos),
+        "consumidor" => PiezaConsumidor.Planear(proyecto, argumentos),
+        _ => throw new MoldeException($"no conozco el comando '{argumentos.Comando}'\n{Uso}"),
+    };
+
+    private static void Terminar(Proyecto proyecto, Resultado resultado, Dotnet dotnet)
+    {
+        dotnet.RestaurarHerramientas();
+        dotnet.Compilar();
+        foreach (Migracion migracion in resultado.Migraciones)
+        {
+            string contexto = $"{migracion.Feature}DbContext";
+            if (!migracion.Inicial && !dotnet.TieneCambiosPendientes(contexto))
+                continue;
+
+            string carpeta = Path.Combine(proyecto.Feature(migracion.Feature), "Persistence", "Migrations");
+            dotnet.AgregarMigracion(migracion.Nombre, contexto, carpeta, $"{proyecto.Nombre}.Features.{migracion.Feature}.Persistence.Migrations");
+        }
+
+        dotnet.RegenerarWolverine();
+    }
+}

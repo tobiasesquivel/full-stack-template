@@ -1,0 +1,23 @@
+using Microsoft.EntityFrameworkCore;
+using {{Raiz}}.Features.{{Feature}}.Domain;
+using {{Raiz}}.Infrastructure.Persistence.Audit;
+
+namespace {{Raiz}}.Features.{{Feature}}.Persistence;
+
+internal sealed class {{Feature}}DbContext : DbContext
+{
+    public const string Schema = "{{Esquema}}";
+
+    public {{Feature}}DbContext(DbContextOptions<{{Feature}}DbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<{{Entidad}}> {{Feature}} => Set<{{Entidad}}>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.ApplyConfiguration(new {{Entidad}}Configuration());
+        modelBuilder.MapSharedAuditEntries();
+    }
+}

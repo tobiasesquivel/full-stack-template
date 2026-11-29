@@ -1,0 +1,18 @@
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+using {{Raiz}}.Infrastructure.Hosting;
+using {{Raiz}}.Infrastructure.Persistence;
+
+namespace {{Raiz}}.Features.{{Feature}};
+
+internal sealed class {{Feature}}Feature : IFeature
+{
+    public void AddServices(IServiceCollection services)
+    {
+        services.AddMigratedDbContext<{{Feature}}DbContext>({{Feature}}DbContext.Schema, adoptsLegacyTables: false);
+    }
+
+    public void MapEndpoints(RouteGroupBuilder api)
+    {
+        RouteGroupBuilder {{Grupo}} = api.MapGroup("{{Prefijo}}").RequireAuthorization();
+    }
+}

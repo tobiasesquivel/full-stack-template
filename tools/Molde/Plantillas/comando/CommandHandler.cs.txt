@@ -1,0 +1,12 @@
+using ErrorOr;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed partial record {{Slice}}Command
+{
+    public sealed class Handler
+    {
+        public Task<ErrorOr<Success>> Handle({{Slice}}Command command, CancellationToken ct) =>
+            Task.FromResult<ErrorOr<Success>>(Result.Success);
+    }
+}
