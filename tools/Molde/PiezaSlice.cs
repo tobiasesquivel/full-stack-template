@@ -8,20 +8,27 @@ public static class PiezaSlice
         string slice = argumentos.Nombre("el nombre de la slice, verbo + sustantivo (CreateInvoice)");
         string feature = argumentos.Requerida("feature");
         proyecto.ExigirFeature(feature);
-        proyecto.ExigirSliceNueva(feature, slice);
 
         var plan = new Plan(proyecto);
-        string archivoDeFeature = proyecto.ArchivoDeFeature(feature);
-        (string grupo, string prefijo) = ArchivoCSharp.GrupoDeRutas(plan.Leer(archivoDeFeature), proyecto.Relativa(archivoDeFeature));
-        string ruta = argumentos.Opcional("ruta") ?? "/" + Nombres.Kebab(slice);
+        PlanearEn(plan, feature, slice, argumentos.Opcional("ruta") ?? "/" + Nombres.Kebab(slice), esQuery);
+        return new Resultado(plan, [], []);
+    }
+
+    public static void PlanearEn(Plan plan, string feature, string slice, string ruta, bool esQuery)
+    {
+        Proyecto proyecto = plan.Proyecto;
+        proyecto.ExigirSliceNueva(feature, slice);
         if (ruta.Length > 0 && !ruta.StartsWith('/'))
             throw new MoldeException($"--ruta empieza con '/' o es vacía: '{ruta}'");
 
+        string archivoDeFeature = proyecto.ArchivoDeFeature(feature);
+        (string grupo, string prefijo, bool autenticado) = ArchivoCSharp.GrupoDeRutas(plan.Leer(archivoDeFeature), proyecto.Relativa(archivoDeFeature));
         var valores = new Valores(proyecto)
             .Con("Feature", feature)
             .Con("Slice", slice)
             .Con("Grupo", grupo)
             .Con("Ruta", ruta)
+            .Con("Autorizacion", autenticado ? string.Empty : ".RequireAuthorization()")
             .Con("RutaDePrueba", "api/v1" + prefijo + ruta);
 
         string tipo = esQuery ? "query" : "comando";
@@ -41,7 +48,5 @@ public static class PiezaSlice
             $"{proyecto.Nombre}.Infrastructure.Messaging.Mediator");
         Registro.EnServicios(plan, feature, $"services.AddSingleton<IValidator<{slice}.{mensaje}>, {slice}.{mensaje}Validator>();", "FluentValidation");
         Registro.EnRutas(plan, feature, $"{slice}.{slice}Endpoint.Map({grupo});");
-
-        return new Resultado(plan, [], []);
     }
 }

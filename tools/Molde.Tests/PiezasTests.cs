@@ -27,6 +27,12 @@ public sealed class PiezasTests : IDisposable
                 "backend/Features/Invoices/Persistence/InvoiceConfiguration.cs",
                 "backend/Features/Invoices/Access/InvoicesPermissions.cs",
                 "backend/Features/Invoices/DeleteOwnedInvoices/DeleteOwnedInvoices.cs",
+                "backend/Features/Invoices/ListInvoices/ListInvoicesQuery.cs",
+                "backend/Features/Invoices/ListInvoices/ListInvoicesQueryHandler.cs",
+                "backend/Features/Invoices/ListInvoices/ListInvoicesQueryValidator.cs",
+                "backend/Features/Invoices/ListInvoices/ListInvoicesEndpoint.cs",
+                "backend/Features/Invoices/ListInvoices/ListInvoicesResponse.cs",
+                "backend/Features/Invoices/ListInvoices/ListInvoicesTests.cs",
             ],
             resultado.Plan.Rutas.Select(_proyecto.Relativa));
         Assert.Contains("services.AddScoped<IAccountClosureParticipant, DeleteOwnedInvoices.DeleteOwnedInvoices>();", Leer(resultado, "InvoicesFeature.cs"), StringComparison.Ordinal);
@@ -40,7 +46,9 @@ public sealed class PiezasTests : IDisposable
     {
         Resultado resultado = Planear("feature", "Invoices");
 
-        Assert.Equal(2, resultado.Plan.Rutas.Count);
+        Assert.Equal(8, resultado.Plan.Rutas.Count);
+        Assert.Contains("ListInvoices.ListInvoicesEndpoint.Map(invoices);", Leer(resultado, "InvoicesFeature.cs"), StringComparison.Ordinal);
+        Assert.Contains("\"api/v1/invoices\"", Leer(resultado, "ListInvoicesTests.cs"), StringComparison.Ordinal);
         Assert.DoesNotContain("IAccountClosureParticipant", Leer(resultado, "InvoicesFeature.cs"), StringComparison.Ordinal);
     }
 
@@ -100,6 +108,7 @@ public sealed class PiezasTests : IDisposable
             StringComparison.Ordinal);
         Assert.Contains("public const string InvoicePaid = \"invoices.invoice-paid\";", resultado.Plan.Leer(Path.Combine(_proyecto.Feature("Payments"), "MessageNames", "InvoicesEvents.cs")), StringComparison.Ordinal);
         Assert.Contains("modelBuilder.MapInbox();", Leer(resultado, "PaymentsDbContext.cs"), StringComparison.Ordinal);
+        Assert.Contains("FROM payments.\"InboxMessages\"", Leer(resultado, "ApplyInvoicePaidTests.cs"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -111,6 +120,58 @@ public sealed class PiezasTests : IDisposable
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "ApplyInvoicePaid", "--feature", "Payments", "--de", "Invoices", "--evento", "InvoicePaid"));
 
         Assert.Contains("--contract Invoices.InvoicePaid", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Query_EnUnGrupoSinSesion_PideSesionEnSuRuta()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        string feature = _proyecto.ArchivoDeFeature("Invoices");
+        File.WriteAllText(feature, File.ReadAllText(feature).Replace(".RequireAuthorization()", string.Empty, StringComparison.Ordinal));
+
+        Resultado resultado = Planear("query", "GetInvoiceReview", "--feature", "Invoices");
+
+        Assert.Contains("MapGet(\"/get-invoice-review\", HandleAsync).RequireAuthorization();", Leer(resultado, "GetInvoiceReviewEndpoint.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Evento_EnUnaFeatureConSuExchange_LoReusaYUsaElParametroDelContexto()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        string nombres = Path.Combine(_proyecto.Feature("Invoices"), "MessageNames", "InvoicesEvents.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(nombres)!);
+        File.WriteAllText(nombres, """
+            namespace Acme.Shop.Features.Invoices.MessageNames;
+
+            internal static class InvoicesEvents
+            {
+                public const string Exchange = "invoices.invoice-events";
+                public const int Version = 1;
+            }
+
+            """);
+        string contexto = _proyecto.ArchivoDeContexto("Invoices");
+        File.WriteAllText(contexto, File.ReadAllText(contexto).Replace("ModelBuilder modelBuilder", "ModelBuilder builder", StringComparison.Ordinal).Replace("modelBuilder.", "builder.", StringComparison.Ordinal));
+
+        Resultado resultado = Planear("evento", "InvoicePaid", "--feature", "Invoices");
+
+        Assert.Contains("public const string InvoicePaid = \"invoices.invoice-paid\";", resultado.Plan.Leer(nombres), StringComparison.Ordinal);
+        Assert.Contains("\"invoices.invoice-events\"", resultado.Plan.Leer(nombres), StringComparison.Ordinal);
+        Assert.Contains("        builder.MapOutbox();", resultado.Plan.Leer(contexto), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Consumidor_DeUnContratoQueYaTieneConsumidor_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+        Escribir(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "RecordInvoicePaid", "--feature", "Payments", "--contract", "Invoices.InvoicePaid"));
+
+        Assert.Contains("Payments ya consume \"invoices.invoice-paid\"", error.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(_proyecto.Feature("Payments"), "RecordInvoicePaid")));
     }
 
     public void Dispose()

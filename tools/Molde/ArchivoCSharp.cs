@@ -4,9 +4,18 @@ namespace Molde;
 
 public static partial class ArchivoCSharp
 {
-    public const string AddServices = "public void AddServices(IServiceCollection services)";
-    public const string MapEndpoints = "public void MapEndpoints(RouteGroupBuilder api)";
-    public const string OnModelCreating = "protected override void OnModelCreating(ModelBuilder modelBuilder)";
+    public const string AddServices = "public void AddServices(IServiceCollection ";
+    public const string MapEndpoints = "public void MapEndpoints(RouteGroupBuilder ";
+    public const string OnModelCreating = "protected override void OnModelCreating(ModelBuilder ";
+
+    public static string Parametro(string texto, string prefijo, string archivo, string? lineaParaPegar = null)
+    {
+        MatchCollection firmas = Regex.Matches(texto, Regex.Escape(prefijo) + @"(\w+)\)");
+        if (firmas.Count != 1)
+            throw new MoldeException($"en {archivo} esperaba un solo `{prefijo}<parámetro>)`{AMano(lineaParaPegar)}");
+
+        return firmas[0].Groups[1].Value;
+    }
 
     public static string InsertarAlFinalDelMetodo(string texto, string firma, string linea, string archivo, string? separarDespuesDe = null)
     {
@@ -90,13 +99,13 @@ public static partial class ArchivoCSharp
         return string.Join('\n', lineas);
     }
 
-    public static (string Variable, string Prefijo) GrupoDeRutas(string texto, string archivo)
+    public static (string Variable, string Prefijo, bool Autenticado) GrupoDeRutas(string texto, string archivo)
     {
         Match grupo = Grupo().Match(CuerpoDe(texto, MapEndpoints, archivo));
         if (!grupo.Success)
-            throw new MoldeException($"`{MapEndpoints}` de {archivo} no declara un grupo (`RouteGroupBuilder <grupo> = api.MapGroup(\"/<ruta>\")`); el molde registra la ruta de la slice en ese grupo");
+            throw new MoldeException($"`MapEndpoints` de {archivo} no declara un grupo (`RouteGroupBuilder <grupo> = api.MapGroup(\"/<ruta>\")`); el molde registra la ruta de la slice en ese grupo");
 
-        return (grupo.Groups[1].Value, grupo.Groups[2].Value);
+        return (grupo.Groups[1].Value, grupo.Groups[2].Value, grupo.Groups[3].Value.Contains(".RequireAuthorization()", StringComparison.Ordinal));
     }
 
     public static string? Constante(string texto, string nombre)
@@ -115,9 +124,15 @@ public static partial class ArchivoCSharp
         return string.CompareOrdinal(a.TrimEnd(';'), b.TrimEnd(';'));
     }
 
+    private static string AMano(string? lineaParaPegar) =>
+        lineaParaPegar is null ? string.Empty : $"; agregá a mano esta línea al final de ese método:\n    {lineaParaPegar}";
+
     private static (int Apertura, int Cierre) Cuerpo(string texto, string firma, string archivo, string? lineaParaPegar)
     {
-        string aMano = lineaParaPegar is null ? string.Empty : $"; agregá a mano esta línea al final de ese método:\n    {lineaParaPegar}";
+        if (!firma.EndsWith(')'))
+            firma = firma + Parametro(texto, firma, archivo, lineaParaPegar) + ")";
+
+        string aMano = AMano(lineaParaPegar);
         int inicio = texto.IndexOf(firma, StringComparison.Ordinal);
         if (inicio < 0 || texto.IndexOf(firma, inicio + firma.Length, StringComparison.Ordinal) >= 0)
             throw new MoldeException($"en {archivo} esperaba un solo `{firma}`{aMano}");
@@ -222,6 +237,6 @@ public static partial class ArchivoCSharp
         return t.Length;
     }
 
-    [GeneratedRegex(@"RouteGroupBuilder\s+(\w+)\s*=\s*\w+\.MapGroup\(\s*""([^""]*)""\s*\)")]
+    [GeneratedRegex(@"RouteGroupBuilder\s+(\w+)\s*=\s*\w+\.MapGroup\(\s*""([^""]*)""\s*\)([^;]*);")]
     private static partial Regex Grupo();
 }

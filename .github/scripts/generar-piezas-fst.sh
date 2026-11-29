@@ -9,7 +9,6 @@ molde feature Orders
 molde comando RegisterCustomer --feature Customers
 molde query GetCustomer --feature Customers
 molde comando PlaceOrder --feature Orders
-molde query ListOrders --feature Orders
 molde evento CustomerRegistered --feature Customers
 molde contract CustomerRegistered --feature Customers --para Orders
 molde consumidor ApplyPaymentReceived --feature Orders --de Payments --evento PaymentReceived

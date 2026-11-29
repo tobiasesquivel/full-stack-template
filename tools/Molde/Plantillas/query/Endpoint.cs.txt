@@ -7,7 +7,7 @@ namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
 
 internal static class {{Slice}}Endpoint
 {
-    public static void Map(IEndpointRouteBuilder {{Grupo}}) => {{Grupo}}.MapGet("{{Ruta}}", HandleAsync);
+    public static void Map(IEndpointRouteBuilder {{Grupo}}) => {{Grupo}}.MapGet("{{Ruta}}", HandleAsync){{Autorizacion}};
 
     private static async Task<IResult> HandleAsync(
         IMessageBus bus,

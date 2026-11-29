@@ -15,7 +15,7 @@ public static class PiezaEvento
         string raiz = proyecto.Nombre;
         var valores = new Valores(proyecto).Con("Feature", feature).Con("Evento", evento);
         plan.Crear(Path.Combine(proyecto.Feature(feature), "Domain", "Events", $"{evento}.cs"), Plantillas.Llenar("evento/Evento.cs", valores));
-        NombresDelBus.Declarar(plan, feature, feature, NombresDelBus.Exchange(feature), evento, NombresDelBus.Nombre(feature, evento));
+        NombresDelBus.Declarar(plan, feature, feature, NombresDelBus.ExchangePropio(plan, feature), evento, NombresDelBus.Nombre(feature, evento));
 
         Registro.EnModelo(plan, feature, "modelBuilder.MapOutbox();", $"{raiz}.Infrastructure.Messaging");
         string clase = NombresDelBus.Clase(feature);

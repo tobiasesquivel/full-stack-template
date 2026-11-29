@@ -53,6 +53,7 @@ public static class PiezaConsumidor
         Proyecto proyecto = plan.Proyecto;
         proyecto.ExigirContexto(feature);
         proyecto.ExigirSliceNueva(feature, slice);
+        NombresDelBus.ExigirSinConsumidor(plan, nombre);
         NombresDelBus.Declarar(plan, feature, origen, exchange, evento, nombre);
 
         string raiz = proyecto.Nombre;
@@ -80,7 +81,17 @@ public static class PiezaConsumidor
             .. delMensaje]));
         plan.Crear(Path.Combine(carpeta, $"{evento}Consumer.cs"), Plantillas.Llenar("consumidor/Consumer.cs", valores));
         if (!contrato)
+        {
             plan.Crear(Path.Combine(carpeta, $"{evento}IntegrationEvent.cs"), Plantillas.Llenar("consumidor/IntegrationEvent.cs", valores));
+        }
+        else
+        {
+            string contexto = proyecto.ArchivoDeContexto(feature);
+            string esquema = ArchivoCSharp.Constante(plan.Leer(contexto), "Schema")
+                ?? throw new MoldeException($"{proyecto.Relativa(contexto)} no declara la constante Schema");
+            valores.Con("Origen", origen).Con("Esquema", esquema);
+            plan.Crear(Path.Combine(carpeta, $"{slice}Tests.cs"), Plantillas.Llenar("consumidor/Tests.cs", valores));
+        }
 
         Registro.EnModelo(plan, feature, "modelBuilder.MapInbox();", $"{raiz}.Infrastructure.Messaging");
         string clase = NombresDelBus.Clase(origen);

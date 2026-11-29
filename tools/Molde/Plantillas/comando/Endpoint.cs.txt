@@ -8,7 +8,7 @@ namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
 
 internal static class {{Slice}}Endpoint
 {
-    public static void Map(IEndpointRouteBuilder {{Grupo}}) => {{Grupo}}.MapPost("{{Ruta}}", HandleAsync).WithIdempotency<{{Slice}}Request>();
+    public static void Map(IEndpointRouteBuilder {{Grupo}}) => {{Grupo}}.MapPost("{{Ruta}}", HandleAsync).WithIdempotency<{{Slice}}Request>(){{Autorizacion}};
 
     private static async Task<IResult> HandleAsync(
         {{Slice}}Request request,

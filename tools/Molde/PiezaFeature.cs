@@ -51,9 +51,12 @@ public static class PiezaFeature
                 $"{proyecto.Nombre}.Infrastructure.Persistence.Ownership");
         }
 
+        string primera = $"List{feature}";
+        PiezaSlice.PlanearEn(plan, feature, primera, string.Empty, esQuery: true);
+
         return new Resultado(
             plan,
             [new Migracion(feature, "InitialCreate", Inicial: true)],
-            [$"{feature} todavía no tiene slices: check-structure falla hasta que sumes una con `comando` o `query`."]);
+            [$"{feature} nace con la query {primera} (GET {"/" + Nombres.Kebab(feature)}), así check-structure ve una slice con su test; reemplazá su respuesta por la lista de verdad o borrala cuando sumes otra slice."]);
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -14,23 +15,51 @@ public static partial class Inicializar
         if (Directory.Exists(Path.Combine(proyecto.Raiz, ".git")) || File.Exists(Path.Combine(proyecto.Raiz, ".git")))
             throw new MoldeException($"{proyecto.Raiz} ya tiene git: inicializar corre una sola vez, en el proyecto recién creado con dotnet new fst");
 
+        foreach (string identidad in new[] { "GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT" })
+        {
+            if (procesos.Capturar(proyecto.Raiz, "git", "var", identidad).Codigo != 0)
+                throw new MoldeException("git no tiene identidad para el primer commit: configurá `git config --global user.name` y `user.email` (o GIT_AUTHOR_NAME y GIT_AUTHOR_EMAIL) y volvé a correr inicializar");
+        }
+
         var dotnet = new Dotnet(proyecto, procesos);
         dotnet.RestaurarHerramientas();
+        dotnet.Compilar();
         RehacerMigraciones(proyecto, dotnet, salida);
         dotnet.RegenerarWolverine();
 
-        procesos.Correr(proyecto.Raiz, "git", "init", "-q", "-b", "main");
-        procesos.Correr(proyecto.Raiz, "git", "add", "-A");
-        procesos.Correr(
-            proyecto.Raiz,
-            "git",
-            "commit",
-            "-q",
-            "-m",
-            $"Proyecto creado con dotnet new fst desde {origen}",
-            "-m",
-            $"Template: {repositorio}/tree/{origen}");
+        try
+        {
+            procesos.Correr(proyecto.Raiz, "git", "init", "-q", "-b", "main");
+            procesos.Correr(proyecto.Raiz, "git", "add", "-A");
+            procesos.Correr(
+                proyecto.Raiz,
+                "git",
+                "commit",
+                "-q",
+                "-m",
+                $"Proyecto creado con dotnet new fst desde {origen}",
+                "-m",
+                $"Template: {repositorio}/tree/{origen}");
+        }
+        catch
+        {
+            BorrarGit(proyecto);
+            throw;
+        }
+
         salida.WriteLine($"{nombre} quedó inicializado: primer commit desde {origen}.");
+    }
+
+    private static void BorrarGit(Proyecto proyecto)
+    {
+        var git = new DirectoryInfo(Path.Combine(proyecto.Raiz, ".git"));
+        if (!git.Exists)
+            return;
+
+        foreach (FileInfo archivo in git.EnumerateFiles("*", SearchOption.AllDirectories))
+            archivo.Attributes = FileAttributes.Normal;
+
+        git.Delete(recursive: true);
     }
 
     public static (string Nombre, string Origen, string Repositorio) LeerFst(Proyecto proyecto)
@@ -59,14 +88,42 @@ public static partial class Inicializar
             .Where(s => !EsSalida(proyecto, s) && !proyecto.Relativa(s).StartsWith("backend/Hosts/", StringComparison.Ordinal))
             .Select(s => Historial.Leer(proyecto, s))];
 
-        foreach (Historial historial in historiales)
+        string copia = Path.Combine(Path.GetTempPath(), $"molde-{Guid.NewGuid():N}");
+        for (int i = 0; i < historiales.Count; i++)
         {
-            foreach (string archivo in Directory.GetFiles(historial.Carpeta, "*.cs"))
-                File.Delete(archivo);
+            string destino = Directory.CreateDirectory(Path.Combine(copia, i.ToString(CultureInfo.InvariantCulture))).FullName;
+            foreach (string archivo in Directory.GetFiles(historiales[i].Carpeta, "*.cs"))
+                File.Move(archivo, Path.Combine(destino, Path.GetFileName(archivo)));
 
-            salida.WriteLine($"borrado el historial de {historial.Contexto} ({proyecto.Relativa(historial.Carpeta)}); quedan {historial.AMano.Count} migraciones escritas a mano para rehacer");
+            salida.WriteLine($"apartado el historial de {historiales[i].Contexto} ({proyecto.Relativa(historiales[i].Carpeta)}); quedan {historiales[i].AMano.Count} migraciones escritas a mano para rehacer");
         }
 
+        try
+        {
+            CrearMigraciones(proyecto, dotnet, historiales);
+        }
+        catch
+        {
+            for (int i = 0; i < historiales.Count; i++)
+            {
+                foreach (string archivo in Directory.GetFiles(historiales[i].Carpeta, "*.cs"))
+                    File.Delete(archivo);
+
+                foreach (string archivo in Directory.GetFiles(Path.Combine(copia, i.ToString(CultureInfo.InvariantCulture))))
+                    File.Move(archivo, Path.Combine(historiales[i].Carpeta, Path.GetFileName(archivo)));
+            }
+
+            salida.WriteLine("inicializar falló: las migraciones volvieron a como estaban, así que se puede volver a correr");
+            throw;
+        }
+        finally
+        {
+            Directory.Delete(copia, recursive: true);
+        }
+    }
+
+    private static void CrearMigraciones(Proyecto proyecto, Dotnet dotnet, List<Historial> historiales)
+    {
         dotnet.Compilar();
         foreach (Historial historial in historiales)
             dotnet.AgregarMigracion("InitialCreate", historial.Contexto, historial.Carpeta, historial.Espacio);

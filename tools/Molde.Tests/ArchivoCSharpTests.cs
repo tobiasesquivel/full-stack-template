@@ -121,9 +121,32 @@ public sealed class ArchivoCSharpTests
     }
 
     [Fact]
-    public void GrupoDeRutas_DevuelveLaVariableYElPrefijo()
+    public void GrupoDeRutas_DevuelveLaVariableElPrefijoYSiPideSesion()
     {
-        Assert.Equal(("invoices", "/invoices"), ArchivoCSharp.GrupoDeRutas(Feature, "InvoicesFeature.cs"));
+        string publico = Feature.Replace(".RequireAuthorization()", string.Empty, StringComparison.Ordinal);
+
+        Assert.Equal(("invoices", "/invoices", true), ArchivoCSharp.GrupoDeRutas(Feature, "InvoicesFeature.cs"));
+        Assert.Equal(("invoices", "/invoices", false), ArchivoCSharp.GrupoDeRutas(publico, "InvoicesFeature.cs"));
+    }
+
+    [Fact]
+    public void InsertarAlFinalDelMetodo_EncuentraElMetodoConOtroNombreDeParametro()
+    {
+        string contexto = """
+            internal sealed class AuthDbContext : DbContext
+            {
+                protected override void OnModelCreating(ModelBuilder builder)
+                {
+                    builder.HasDefaultSchema(Schema);
+                }
+            }
+            """;
+
+        Assert.Equal("builder", ArchivoCSharp.Parametro(contexto, ArchivoCSharp.OnModelCreating, "AuthDbContext.cs"));
+        Assert.Contains(
+            "        builder.MapInbox();\n    }",
+            ArchivoCSharp.InsertarAlFinalDelMetodo(contexto, ArchivoCSharp.OnModelCreating, "builder.MapInbox();", "AuthDbContext.cs"),
+            StringComparison.Ordinal);
     }
 
     [Fact]

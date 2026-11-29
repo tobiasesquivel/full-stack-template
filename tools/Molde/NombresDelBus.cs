@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Molde;
 
 public static class NombresDelBus
@@ -10,6 +12,40 @@ public static class NombresDelBus
 
     public static string Archivo(Proyecto proyecto, string feature, string emisor) =>
         Path.Combine(proyecto.Feature(feature), "MessageNames", $"{Clase(emisor)}.cs");
+
+    public static string ExchangePropio(Plan plan, string feature)
+    {
+        string archivo = Archivo(plan.Proyecto, feature, feature);
+        return plan.Existe(archivo) && ArchivoCSharp.Constante(plan.Leer(archivo), "Exchange") is { } declarado
+            ? declarado
+            : Exchange(feature);
+    }
+
+    public static void ExigirSinConsumidor(Plan plan, string nombre)
+    {
+        Proyecto proyecto = plan.Proyecto;
+        string features = Path.Combine(proyecto.Backend, "Features");
+        foreach (string carpeta in Directory.Exists(features) ? Directory.GetDirectories(features) : [])
+        {
+            string feature = Path.GetFileName(carpeta);
+            string archivoDeFeature = proyecto.ArchivoDeFeature(feature);
+            string mensajes = Path.Combine(carpeta, "MessageNames");
+            if (!plan.Existe(archivoDeFeature) || !Directory.Exists(mensajes))
+                continue;
+
+            string registro = plan.Leer(archivoDeFeature);
+            foreach (string archivo in Directory.GetFiles(mensajes, "*.cs"))
+            {
+                string clase = Path.GetFileNameWithoutExtension(archivo);
+                foreach (Match constante in Regex.Matches(plan.Leer(archivo), $@"const\s+string\s+(\w+)\s*=\s*""{Regex.Escape(nombre)}"""))
+                {
+                    string uso = $"({clase}.{constante.Groups[1].Value},";
+                    if (registro.Split('\n').Any(l => l.Contains("AddIntegrationEventHandler<", StringComparison.Ordinal) && l.Replace(" ", string.Empty, StringComparison.Ordinal).Contains(uso, StringComparison.Ordinal)))
+                        throw new MoldeException($"{feature} ya consume \"{nombre}\": en un proceso cada mensaje tiene un solo consumidor (AddIntegrationEventHandler lo registra con TryAddScoped y Wolverine acepta un solo handler por nombre); sumá el efecto nuevo a la slice que ya lo consume");
+                }
+            }
+        }
+    }
 
     public static (string Exchange, string Nombre) Leer(Plan plan, string feature, string evento)
     {
