@@ -179,8 +179,9 @@
           "include": [
             "docs/conventions.md",
             "docs/piramide-invertida.md",
-            "docs/adr/**",
-            "docs/operacion/**",
+            "docs/adr/*.md",
+            "docs/operacion/*.md",
+            "docs/operacion/runbooks/*.md",
             ".env.example"
           ]
         }

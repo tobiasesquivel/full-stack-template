@@ -7,6 +7,16 @@ import { fileURLToPath } from 'node:url';
 
 const BASE = 'backend/Features/Auth';
 
+export function basesFor(template) {
+  const included = (template.sources[0].modifiers ?? []).flatMap((modifier) => modifier.include ?? []);
+  const folders = included.map((glob) => {
+    const parts = glob.split('/');
+    const wildcard = parts.findIndex((part) => /[*?[]/.test(part));
+    return (wildcard >= 0 ? parts.slice(0, wildcard) : parts.slice(0, -1)).join('/');
+  });
+  return [...new Set([BASE, '', ...folders])];
+}
+
 function patterns(gitignore) {
   return gitignore
     .split(/\r?\n/)
@@ -18,15 +28,18 @@ function bare(pattern) {
   return pattern.replace(/^\*\*\//, '').replace(/\/$/, '');
 }
 
-export function samplesFor(gitignore) {
-  return patterns(gitignore).flatMap((pattern) => {
-    const name = bare(pattern).replaceAll('*', 'muestra');
-    const file = (written) => (pattern.endsWith('/') ? `${BASE}/${written}/muestra-ignorada.txt` : `${BASE}/${written}`);
-    return [
-      { pattern, file: file(name) },
-      { pattern: `${pattern} (en mayúsculas)`, file: file(name.toUpperCase()) },
-    ];
-  });
+export function samplesFor(gitignore, bases = [BASE]) {
+  return bases.flatMap((base) =>
+    patterns(gitignore).flatMap((pattern) => {
+      const name = bare(pattern).replaceAll('*', 'muestra');
+      const folder = base ? `${base}/` : '';
+      const file = (written) => (pattern.endsWith('/') ? `${folder}${written}/muestra-ignorada.txt` : `${folder}${written}`);
+      return [
+        { pattern, file: file(name) },
+        { pattern: `${pattern} (en mayúsculas)`, file: file(name.toUpperCase()) },
+      ];
+    }),
+  );
 }
 
 export function excludesFor(gitignore) {
@@ -45,7 +58,8 @@ function run(command, args, options = {}) {
 function main() {
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const gitignore = readFileSync(path.join(repo, '.gitignore'), 'utf8');
-  const excludes = JSON.parse(readFileSync(path.join(repo, '.template.config', 'template.json'), 'utf8')).sources[0].exclude;
+  const template = JSON.parse(readFileSync(path.join(repo, '.template.config', 'template.json'), 'utf8'));
+  const excludes = template.sources[0].exclude;
   const unmirrored = excludesFor(gitignore).filter((glob) => !excludes.includes(glob));
   if (unmirrored.length > 0) {
     console.log('probar-ignorados: FAIL (template.json no repite estos patrones de .gitignore, sin distinguir mayúsculas)');
@@ -61,7 +75,7 @@ function main() {
       mkdirSync(path.dirname(path.join(source, file)), { recursive: true });
       cpSync(path.join(repo, file), path.join(source, file));
     }
-    const samples = samplesFor(gitignore);
+    const samples = samplesFor(gitignore, basesFor(template)).filter(({ file }) => !existsSync(path.join(source, file)));
     for (const { file } of samples) {
       mkdirSync(path.dirname(path.join(source, file)), { recursive: true });
       writeFileSync(path.join(source, file), 'muestra de un archivo que Git ignora\n');
