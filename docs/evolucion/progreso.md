@@ -6,7 +6,7 @@ Registro vivo del [plan](plan.md). El agente lo actualiza al cerrar cada paso.
 
 **Prueba del template (tramo autónomo).** Paso P0 en curso: ver la sección "Prueba del template".
 
-**La Fase T terminó.** T0 cerró con el PR #126, T1, T2 y T3 el 2026-11-27, T4, T5, T6, T7 y T8 el 2026-11-28 y T9 el 2026-11-30. Con la fase terminó el modo autónomo (`AGENTS.md`, "Modo autónomo"): el paso siguiente es el 30, bloqueado por la decisión de Tobi, como dice el párrafo de abajo, y desde ahí rige la regla 11.
+**La Fase T terminó.** T0 cerró con el PR #126, T1, T2 y T3 el 2026-11-27, T4, T5, T6, T7 y T8 el 2026-11-28 y T9 el 2026-11-30. Con T9 terminó el tramo autónomo de la fase Template (`AGENTS.md`, "Modo autónomo"). Ahora corre el tramo de la prueba del template (arriba). El paso 30 sigue bloqueado por la decisión de Tobi, como dice el párrafo de abajo, y se trabaja con la regla 11.
 
 **Paso 30: Pasarela de pago detrás de un puerto propio.** Estado: bloqueado por la decisión de Tobi (proveedor y modalidad, regla 5). El paso 29.2 cerró el 2026-11-24 en modo autónomo. El modo autónomo sigue para la reorganización de carpetas (`AGENTS.md`, "Modo autónomo"), que va en partes, una por PR: las partes 1 (`Infrastructure/Messaging`), 2 (`Infrastructure/Persistence`), 3 (`Infrastructure/Http`), 4 (los nombres del bus en `MessageNames/`), 5 (`backend/Tests/Support`), 6 (el host del monolito en `backend/Hosts/Monolith/`), 7 (`docs/agents/`), 8 (los informes en `docs/evolucion/informes/`), 9 (los gates Node en `dune/gates/`) y 10 (lo suelto en la raíz de cada feature, a carpetas técnicas) cerraron el 2026-11-24; no queda ninguna parte. Desde el paso 30 rige la regla 11.
 
@@ -121,7 +121,7 @@ Estados: `pendiente`, `en curso`, `cerrado`, `bloqueado (⏸ decisión de Tobi)`
 
 ## Prueba del template
 
-Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Dos proyectos descartables, `Taskboard`, creados con `dotnet new fst` desde `32d9d36` fuera de este repo. Agentes que no saben que es una prueba construyen una app de tareas con los mismos pedidos en los dos; lo que hacen se compara con `Tasks` y `Projects`. Cada hueco se arregla en su paso, con su fila acá.
+Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda usa dos proyectos descartables con el mismo nombre, `Taskboard` (en `taskboard-a` y `taskboard-b`), creados con `dotnet new fst` fuera de este repo; la primera ronda, desde `32d9d36`. Agentes que no saben que es una prueba construyen una app de tareas con los mismos pedidos en los dos proyectos y en cada ronda; lo que hacen se compara con `Tasks` y `Projects`. Cada hueco se arregla en su paso, con su fila acá.
 
 | Paso | Qué | Estado | Evidencia |
 |---|---|---|---|

@@ -8,7 +8,7 @@ Monorepo template: backend ASP.NET Core 10, frontend Angular 22 con signals y Po
 
 ## Para qué existe
 
-Es la referencia de cómo Tobi quiere **todos** sus proyectos backend. Cada patrón que entra (CQRS, auth, eventos, un DbContext por feature, módulos y contracts, todo) es su estándar y se replica en cada proyecto creado desde el template, grande o chico. Ningún patrón está "solo para aprender". Tobi, 2026-11-30: "todo todo, no es solo para aprender. es algo que tiene que ser replicable siempre no importa. para eso es el template".
+Es la referencia de cómo Tobi quiere **todos** sus proyectos backend. Cada patrón que entra (CQRS, auth, eventos, un DbContext por feature, módulos y contracts, todo) es su estándar y se replica en cada proyecto creado desde el template, grande o chico. Ningún patrón está "solo para aprender". Lo que el template no copia (`Tasks`, `Projects`, el host propio de `Tasks`) es el ejemplo del patrón, no una excepción: el proyecto lo aplica cuando suma una feature que lo necesita. El frontend todavía no forma parte del template; lo marcado `LABORATORIO` en los docs es lo que no viaja por eso. Tobi, 2026-11-30: "todo todo, no es solo para aprender. es algo que tiene que ser replicable siempre no importa. para eso es el template".
 
 También es donde Tobi construye ese estándar: lleva el backend hasta una arquitectura .NET empresarial completa (patrones, observabilidad, integraciones, mensajería), **un paso por vez y aprendiendo cada concepto**. No alcanza con que funcione: cada paso enseña algo y deja evidencia de que nada se rompió.
 
@@ -52,17 +52,17 @@ El dominio (tareas) es simple a propósito: importa el rigor técnico. **Todo el
 
 ## Modo autónomo
 
-Tobi abrió el modo autónomo por tramos. Mientras dura un tramo, estas reglas reemplazan a las de arriba en el trabajo de ese tramo; fuera de él, rigen las de arriba.
+Tobi abrió el modo autónomo por tramos. Mientras dura un tramo, las reglas de "Reglas que cambian durante un tramo" (abajo) reemplazan a las que nombran, en el trabajo de ese tramo. Las demás siguen valiendo, y fuera de un tramo rigen todas como están arriba.
 
 **Tramos terminados:**
-- **Pasos 23.1 a 29.2 y la reorganización del repo.** Tobi, 2026-11-16: "yo ahora voy a saltearme la parte de aprender, lo único que quiero es que por cada hilo se realice un paso". El 2026-11-20 sumó el paso 29 ("crea otro hilo diciendo que siga con el siguiente paso y así hasta que en algún momento se termine el paso 29 o que tenga alguna pregunta") y el 2026-11-24 el 29.2 y la reorganización de carpetas ("Mergealo, no hace falta que me expliques nada, actuar en modo autónomo").
+- **Pasos 23.1 a 29.2 y la reorganización del repo.** Tobi, 2026-11-16: "yo ahora voy a saltearme la parte de aprender, lo único que quiero es que por cada hilo se realice un paso". El 2026-11-20 sumó el paso 29 ("crea otro hilo diciendo que siga con el siguiente paso y así hasta que en algún momento se termine el paso 29 o que tenga alguna pregunta") y el 2026-11-24 el 29.2 y la reorganización de carpetas ("Y cuando esos pasos ya estén completados todos, mergealo. Mergealo, no hace falta que me expliques nada, actuar en modo autónomo").
 - **La fase Template**, del 2026-11-27 ("sin paradas") al 2026-11-30, cuando cerró T9.
 
 **Tramo en curso: la prueba del template** (desde el 2026-11-30, Tobi: "hace lo que te parezca").
-- **Qué cubre.** Un orquestador crea proyectos descartables con `dotnet new fst`, fuera de este repo. Les pide a agentes que no saben que es una prueba que construyan una app de tareas, compara lo que hicieron con `Tasks` y `Projects`, y arregla cada hueco del template lo más arriba posible en la pirámide invertida.
+- **Qué cubre.** Un orquestador crea proyectos descartables con `dotnet new fst`, fuera de este repo. Les pide una app de tareas a agentes que no saben que es una prueba, compara lo que hicieron con `Tasks` y `Projects`, y arregla cada hueco del template lo más arriba posible en la pirámide invertida.
 - **Cada arreglo es un paso:** su rama, su PR, su fila en la sección "Prueba del template" de `progreso.md` y su entrada en "Cierres".
-- **Aprobación previa.** Con "hace lo que te parezca", Tobi aprobó de antemano los arreglos de este tramo. La aprobación que piden `docs/piramide-invertida.md` para cada mecanismo preventivo nuevo y la regla 10 ante un choque entre docs no frenan este tramo; las herramientas y tecnologías sí (abajo).
-- **Cuándo termina.** Cuando dos proyectos de prueba seguidos, con los mismos pedidos, salen sin huecos de arquitectura frente a `Tasks` y `Projects`, o cuando Tobi lo corta.
+- **Aprobación previa.** Con "hace lo que te parezca", Tobi aprobó de antemano los arreglos de este tramo. La aprobación que pide `docs/piramide-invertida.md` para cada mecanismo preventivo nuevo y los frenos de las reglas 10 y 12 ante un choque entre docs o con la investigación no frenan este tramo: el agente decide con su recomendación y lo anota en `docs/decisions.tsv`; las herramientas y tecnologías sí (abajo).
+- **Cuándo termina.** Cada ronda crea dos proyectos desde el `main` del momento y les hace los mismos pedidos que la primera ronda. El tramo termina cuando una ronda completa sale sin huecos del template frente a `Tasks` y `Projects` en ninguno de los dos proyectos, o cuando Tobi lo corta. Si cambian los pedidos, la ronda siguiente no cuenta como limpia hasta repetirse con los mismos.
 - **Qué no cubre.** El paso 30 y los siguientes siguen con la regla 11.
 
 **Reglas que cambian durante un tramo:**
@@ -71,7 +71,7 @@ Tobi abrió el modo autónomo por tramos. Mientras dura un tramo, estas reglas r
 - **Cada elección la toma el agente con su recomendación** ("Las opciones que él naturalmente me preguntaría van a ser siempre las que él recomiende"). La anota como decisión. Si es de diseño, va en `docs/decisions.tsv`.
 - **Excepción: herramientas y tecnologías.** Si el paso tiene que elegir una herramienta, una librería o una tecnología, el hilo frena y le pregunta a Tobi en ese hilo ("siempre que pregunten por elegir una herramienta, yo quiero responder"). La regla 5 sigue igual.
 - **Si un hilo pregunta algo,** el orquestador espera la respuesta de Tobi antes de abrir el siguiente.
-- **Regla 6, el merge:** el hilo del paso mergea su PR como dice la regla 6 (CI en verde y revisión de Codex pasada). El orquestador espera ese merge antes de abrir el paso siguiente, que sale de `main`. En la prueba del template, cada proyecto de prueba nuevo sale de un `main` con todos los arreglos anteriores mergeados.
+- **Regla 6, el merge:** el hilo del paso mergea su PR como dice la regla 6 (CI en verde y revisión independiente pasada: Codex, o un revisor Claude si Codex no tiene cupo). El orquestador espera ese merge antes de abrir el paso siguiente, que sale de `main`. En la prueba del template, cada proyecto de prueba nuevo sale de un `main` con todos los arreglos anteriores mergeados.
 
 ## Cómo enseñar
 
