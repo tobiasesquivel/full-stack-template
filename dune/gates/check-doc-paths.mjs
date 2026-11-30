@@ -16,7 +16,7 @@ const FILE_EXTENSIONS = new Set([
   'conf', 'toml', 'tsv', 'txt', 'html', 'css', 'md', 'xml', 'ps1', 'example',
 ]);
 const MIME_TYPES = new Set(['application', 'text', 'image', 'audio', 'video', 'multipart', 'font', 'model', 'message']);
-const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.+<>{}*()#&' -]+(?:\/[\p{L}\p{N}_.+<>{}*()#&' -]+)*\/?$/u;
+const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.+<>{}*-]+(?:\/[\p{L}\p{N}_.+<>{}*-]+)*\/?$/u;
 const MarkdownIt = createRequire(fileURLToPath(new URL('../package.json', import.meta.url)))('markdown-it');
 const markdownParser = new MarkdownIt({ html: true });
 const EXCEPTION = /<!--\s*ruta-no-existe:\s*(?:"([^"]+)"|(\S+))\s+\(\s*([^)\s][^)]*)\)\s*-->/g;
@@ -80,96 +80,18 @@ function sharedDocs(root, files) {
   return files.filter(file => patterns.some(pattern => path.posix.matchesGlob(file, pattern)));
 }
 
-const count = (text, char) => text.split(char).length - 1;
-
 function isMediaType(token) {
   const [type, subtype, ...rest] = token.split('/');
   if (rest.length || !MIME_TYPES.has(type) || !/^[a-z0-9][a-z0-9.+-]*$/.test(subtype ?? '')) return false;
   return !subtype.includes('.') || subtype.includes('+') || /^(?:vnd|prs|x)[.-]/.test(subtype);
 }
 
-function looksLikePath(token) {
-  if (!PATH_TOKEN.test(token) || !/\p{L}/u.test(token) || token.includes('</')) return false;
-  if (count(token, '(') !== count(token, ')')) return false;
-  if (token.split('/').some(segment => segment !== segment.trim())) return false;
-  if (isMediaType(token)) return false;
-  if (token.includes('/')) return true;
+function codePath(code) {
+  const token = code.trim();
+  if (!PATH_TOKEN.test(token) || !/\p{L}/u.test(token) || token.includes('</') || isMediaType(token)) return null;
+  if (token.includes('/')) return token;
   const [, stem, extension] = token.match(/^(.*)\.([a-z0-9]+)$/) ?? [];
-  return extension !== undefined && FILE_EXTENSIONS.has(extension) && /\p{L}/u.test(stem);
-}
-
-function unquoted(word) {
-  let clean = word.replace(/^["']+|["',;:.]+$/g, '');
-  while (clean.startsWith('(') && count(clean, '(') > count(clean, ')')) clean = clean.slice(1);
-  while (clean.endsWith(')') && count(clean, ')') > count(clean, '(')) clean = clean.slice(0, -1).replace(/[,;:.]+$/, '');
-  return clean;
-}
-
-function shellWords(text) {
-  const words = [];
-  let word = '';
-  let raw = '';
-  let quoted = '';
-  let quote = null;
-  const close = () => {
-    if (word) words.push({ text: word, quoted: /^(?:-{1,2}[A-Za-z][\w-]*=)?(["'])(?:(?!\1).)*\1[,;:.)]*$/su.test(raw) ? quoted : null });
-    word = '';
-    raw = '';
-    quoted = '';
-  };
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    const placeholder = quote ? null : text.slice(i).match(/^<\p{L}[\p{L}\p{N}_.-]*>/u)?.[0];
-    if (quote) {
-      raw += char;
-      if (char === quote) {
-        quote = null;
-      } else {
-        word += char;
-        quoted += char;
-      }
-    } else if (char === '\\' && /\s/.test(text[i + 1] ?? '')) {
-      word += text[i + 1];
-      raw += char + text[i + 1];
-      i += 1;
-    } else if (char === '"' || char === "'") {
-      quote = char;
-      raw += char;
-    } else if (placeholder) {
-      word += placeholder;
-      raw += placeholder;
-      i += placeholder.length - 1;
-    } else if (/[\s|;&<>]/.test(char)) {
-      close();
-    } else {
-      word += char;
-      raw += char;
-    }
-  }
-  close();
-  return words;
-}
-
-function looksLikeQuotedPath(text) {
-  if (!/\p{L}/u.test(text) || /[\r\n]/.test(text) || /^(?:[/-]|[A-Za-z][A-Za-z0-9+.-]*:)/.test(text)) return false;
-  if (isMediaType(text)) return false;
-  if (text.includes('/')) return true;
-  const extension = text.match(/\.([a-z0-9]+)$/)?.[1];
-  return extension !== undefined && FILE_EXTENSIONS.has(extension);
-}
-
-function codePaths(text) {
-  const paths = [];
-  for (const { text: word, quoted } of shellWords(text)) {
-    if (quoted !== null) {
-      const candidate = quoted.replaceAll('\\', '/');
-      if (looksLikeQuotedPath(candidate)) paths.push(candidate);
-      continue;
-    }
-    const value = unquoted(unquoted(word).match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? unquoted(word)).replaceAll('\\', '/');
-    if (looksLikePath(value)) paths.push(value);
-  }
-  return paths;
+  return extension !== undefined && FILE_EXTENSIONS.has(extension) && /\p{L}/u.test(stem) ? token : null;
 }
 
 function decodedPath(local) {
@@ -226,16 +148,10 @@ export function referencesIn(markdown) {
       }
       continue;
     }
-    if (token.type === 'fence' || token.type === 'code_block') {
-      const first = token.map[0] + (token.type === 'fence' ? 1 : 0);
-      token.content.split('\n').forEach((text, i) => {
-        for (const target of codePaths(text)) references.push({ kind: 'código', target, line: first + i + 1 });
-      });
-      continue;
-    }
     for (const child of token.type === 'inline' ? token.children : []) {
       if (child.type === 'code_inline') {
-        for (const target of codePaths(child.content)) references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
+        const target = codePath(child.content);
+        if (target) references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target]) });
       } else if (child.type === 'html_inline') {
         addExceptions(child.content, lineOf(`html:${child.content}`, token.map, [child.content]));
       } else if (child.type === 'link_open' || child.type === 'image') {
@@ -338,7 +254,7 @@ function checkDoc(root, doc, context) {
     if (context.onlyTemplateLinks) continue;
     const { resolved, exists, ignoreAs } = reference.kind === 'link' ? resolveLink(reference.target, doc, context) : resolveCode(reference.target, doc, context);
     if (exists || ignoreAs.some(candidate => !candidate.startsWith('..') && ignoredByGit(root, candidate))) continue;
-    const excused = exceptions.filter(entry => resolveCode(entry.target.replaceAll('\\', '/'), doc, context).resolved === resolved);
+    const excused = exceptions.filter(entry => resolveCode(entry.target, doc, context).resolved === resolved);
     if (excused.length) {
       for (const exception of excused) used.add(exception);
       continue;
@@ -394,7 +310,7 @@ function main() {
 
   if (violations.length) {
     for (const violation of violations) console.error(violation);
-    console.error(`check-doc-paths: FAIL (${violations.length})`);
+    console.error(`check-doc-paths: FAIL (${violations.length}). Revisa los destinos de los links y el código en línea de una sola palabra con forma de ruta; los bloques de código y el código con espacios quedan fuera.`);
     process.exit(1);
   }
   console.log(`check-doc-paths: OK (${docs.length} docs${isTemplate ? ' que el template copia tal cual' : ''})`);

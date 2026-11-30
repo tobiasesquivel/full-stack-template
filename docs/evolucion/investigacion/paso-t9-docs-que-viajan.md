@@ -236,3 +236,21 @@ Ninguno obliga a frenar por la regla 10: no son dos docs del repo que se contrad
 10. **Tests**: fixture válida y violación deliberada por cada forma, más la cerca con sangría.
 
 **Sin comprobar:** no corrí `dotnet new fst` con un bloque `<!--#if -->` en un `.md` ni con carpetas que empiezan con punto en `.template.config/proyecto/`. No probé si `dotnet new` copia un symlink. El prototipo aproxima el árbol del proyecto con `git ls-files` y no corre `inicializar` ni el molde. No probé la skill con Claude Code ni con Codex. La página de Codex sobre skills la leí en `learn.chatgpt.com`, adonde redirige `developers.openai.com/codex/skills`.
+
+---
+
+## Alcance final del gate (después de la revisión)
+
+La regla de la sección 3.3 se implementó y la revisión de Codex la llevó por 19 rondas. Las rondas 16 a 19 tuvieron la misma causa: el gate intentaba adivinar qué texto dentro del código es una ruta (comillas, `--opción=valor`, redirecciones, tipos MIME, nombres con espacios), y ese conjunto no tiene fin. El orquestador lo marcó y el alcance se achicó a lo que se lee sin adivinar.
+
+**Qué revisa `check-doc-paths`:**
+- El destino de cada link, imagen, definición de referencia y enlace automático, leído por markdown-it (CommonMark).
+- El código en línea que es una sola palabra con forma de ruta: tiene `/` o una extensión conocida, sin espacios.
+- Los links al repo del template: fijados a un sha en el proyecto, `tree/main/` o el marcador del sha en el repo.
+- En el proyecto, que las dos copias de cada skill sean iguales.
+
+**Qué queda afuera y por qué:**
+- Los bloques de código y el código en línea con espacios (comandos). Distinguir una ruta de un argumento, una opción o un tipo de contenido es adivinar, y cada regla nueva abría otro caso. Son falsos negativos aceptados: los comandos que importan de los docs que viajan (la verificación de `AGENTS.md`) los corre el CI del proyecto generado dentro del job `template`, y un comando roto falla ahí.
+- Una ruta escrita en prosa, sin backticks ni link.
+
+El alcance no se escribe como comentario en el gate porque `check-comments` no acepta comentarios en el código del repo: está en esta sección, en `docs/decisions.tsv`, en `docs/verificacion.md` y en el mensaje de falla del gate.

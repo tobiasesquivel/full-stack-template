@@ -89,13 +89,10 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': 'El proxy reenvía con `frontend/nginx.conf`.\n' }), 'docs/guia.md:1', '"frontend/nginx.conf"');
   });
 
-  it('falla con una ruta dentro de un comando en línea y dentro de un bloque cercado', async () => {
+  it('no revisa los bloques de código ni el código en línea con espacios: quedan fuera del contrato', async () => {
     const doc = ['Corré `node scripts/no-existe.mjs --rapido`.', '', `${FENCE}sh`, 'node tools/Falta/run.mjs', FENCE, ''].join('\n');
-    await assertFails(project({ 'docs/guia.md': doc }), 'docs/guia.md:1: el texto nombra "scripts/no-existe.mjs"', 'docs/guia.md:4: el texto nombra "tools/Falta/run.mjs"');
-  });
-
-  it('falla con un archivo sin carpeta que nombra un comando', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Corré `docker compose -f compose.legacy.yaml config`.\n' }), 'docs/guia.md:1', '"compose.legacy.yaml"');
+    const result = await check(project({ 'docs/guia.md': doc }));
+    assert.equal(result.code, 0, result.output);
   });
 
   it('resuelve ./ y ../ solo desde la carpeta del doc', async () => {
@@ -144,30 +141,21 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ '.claude/skills/agregar-feature/SKILL.md': skill }), 'falta .agents/skills/agregar-feature/SKILL.md');
   });
 
-  it('lee lo que CommonMark reconoce en varias líneas, en citas y en listas', async () => {
+  it('lee lo que CommonMark reconoce en varias líneas y en citas', async () => {
     await assertFails(project({ 'docs/guia.md': 'Ver [la guía](\ndocs/ausente-1.md).\n' }), 'docs/guia.md:2: el link nombra "docs/ausente-1.md"');
     await assertFails(project({ 'docs/guia.md': 'Ver [g].\n\n[g]:\n  docs/ausente-2.md\n' }), 'docs/guia.md:4: el link nombra "docs/ausente-2.md"');
     await assertFails(project({ 'docs/guia.md': 'Ver [g].\n\n> [g]: docs/ausente-3.md\n' }), '"docs/ausente-3.md"');
-    await assertFails(project({ 'docs/guia.md': `> ${FENCE}sh\n> cat docs/ausente-4.md\n> ${FENCE}\n` }), 'docs/guia.md:2: el texto nombra "docs/ausente-4.md"');
-    await assertFails(project({ 'docs/guia.md': '- Paso:\n\n  ```sh\n  cat docs/ausente-5.md\n  ```\n' }), 'docs/guia.md:4: el texto nombra "docs/ausente-5.md"');
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat\ndocs/ausente-6.md`.\n' }), 'docs/guia.md:2: el texto nombra "docs/ausente-6.md"');
+    await assertFails(project({ 'docs/guia.md': '> Ver `docs/ausente-4.md`.\n' }), '"docs/ausente-4.md"');
+    await assertFails(project({ 'docs/guia.md': '- Paso:\n\n  Ver `docs/ausente-5.md`.\n' }), '"docs/ausente-5.md"');
   });
 
-  it('lee rutas con + o con barras de Windows y enlaces automáticos al template', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Ver `cat docs/guia+ejemplo.md`.\n' }), '"docs/guia+ejemplo.md"');
-    await assertFails(project({ 'docs/guia.md': 'Corré `dotnet build .\\backend\\Hosts\\Obsoleto\\Servicio.csproj`.\n' }), '"./backend/Hosts/Obsoleto/Servicio.csproj"');
+  it('lee rutas con + y enlaces automáticos al template', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `docs/guia+ejemplo.md`.\n' }), '"docs/guia+ejemplo.md"');
     await assertFails(project({ 'docs/guia.md': `Ver <${REPO}/tree/main/backend/Features/Projects>.\n` }), 'docs/guia.md:1', 'no un sha de 40 caracteres');
   });
 
-  it('lee escapes dentro de <...> y paréntesis en una ruta de código', async () => {
-    const ok = await check(project({ 'docs/guia-(vigente).md': '# G\n', 'docs/indice.md': 'Ver [g](<guia-\\(vigente\\).md>) y `cat docs/guia-(vigente).md`.\n' }));
-    assert.equal(ok.code, 0, ok.output);
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/guia-(ausente).md`.\n' }), '"docs/guia-(ausente).md"');
-    await assertFails(project({ 'docs/guia.md': `${FENCE}sh\ndocker compose --file=docs/compose-(ausente).yaml config\n${FENCE}\n` }), '"docs/compose-(ausente).yaml"');
-  });
-
   it('una excepción vale para su ruta en todo el doc y para ninguna otra', async () => {
-    const same = 'Ver `docs/ausente.md`.<!-- ruta-no-existe: docs/ausente.md (adrede) -->\n\nY otra vez `docs\\ausente.md` y [el link](ausente.md).\n';
+    const same = 'Ver `docs/ausente.md`.<!-- ruta-no-existe: docs/ausente.md (adrede) -->\n\nY otra vez `./ausente.md` y [el link](ausente.md).\n';
     const excused = await check(project({ 'docs/guia.md': same.replace('[el link](ausente.md)', '[el link](../docs/ausente.md)') }));
     assert.equal(excused.code, 0, excused.output);
     const other = 'Ver `docs/ausente.md`.<!-- ruta-no-existe: docs/ausente.md (adrede) -->\nY `docs/otra-ausente.md`.\n';
@@ -180,13 +168,13 @@ describe('check-doc-paths en el proyecto generado', () => {
     const samePath = 'Ver `docs/Retirada.md`.<!-- ruta-no-existe: docs/Retirada.md (adrede) -->\nY `docs/./Retirada.md`.\n';
     const ok = await check(project({ 'docs/guia.md': samePath }));
     assert.equal(ok.code, 0, ok.output);
-    const spaced = 'Corré `cat "docs/Guía retirada.md"`.<!-- ruta-no-existe: "docs/Guía retirada.md" (adrede) -->\n';
+    const spaced = 'Ver [la guía](Guía%20retirada.md).<!-- ruta-no-existe: "./Guía retirada.md" (adrede) -->\n';
     const quoted = await check(project({ 'docs/guia.md': spaced }));
     assert.equal(quoted.code, 0, quoted.output);
   });
 
   it('la excepción que propone el mensaje, pegada tal cual, excusa la mención', async () => {
-    for (const doc of ['Ver [la guía vieja](guia-vieja.md).\n', 'Ver [la raíz](/docs/retirada.md).\n', 'Ver `cat "docs/Guía retirada.md"`.\n']) {
+    for (const doc of ['Ver [la guía vieja](guia-vieja.md).\n', 'Ver [la raíz](/docs/retirada.md).\n', 'Ver [la vieja](Guía%20vieja.md).\n']) {
       const failed = await check(project({ 'docs/guia.md': doc }));
       assert.equal(failed.code, 1, failed.output);
       const suggested = failed.output.match(/<!-- ruta-no-existe: .+? \(motivo\) -->/)[0];
@@ -195,49 +183,15 @@ describe('check-doc-paths en el proyecto generado', () => {
     }
   });
 
-  it('el código se lee como un shell: espacios y operadores separan, y un nombre con espacios va entre comillas', async () => {
-    const files = { 'docs/Guía de uso.md': '# G\n', 'tools/resumen.sh': '' };
-    const doc = [
-      'Ver `"docs/Guía de uso.md"`, `./tools/resumen.sh docs/conventions.md`,',
-      '`cat docs/conventions.md>/dev/null` y `ls backend/Features/<Feature>/Access/`.',
-      '',
-    ].join('\n');
-    const ok = await check(project({ ...files, 'docs/guia.md': doc }));
-    assert.equal(ok.code, 0, ok.output);
-    await assertFails(project({ 'docs/guia.md': 'Ver `"docs/Guía vieja.md"`.\n' }), '"docs/Guía vieja.md"');
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/guia-que-no-existe.md|head`.\n' }), '"docs/guia-que-no-existe.md"');
-  });
-
-  it('una ruta entre comillas puede tener & y apóstrofos', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía de despliegue & operación.md"`.\n' }), '"docs/Guía de despliegue & operación.md"');
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía d\'Artagnan.md"`.\n' }), '"docs/Guía d\'Artagnan.md"');
-  });
-
   it('** vale por ninguna carpeta o por varias', async () => {
-    const ok = await check(project({ 'docs/guia.md': 'Corré `node --test dune/gates/**/check-structure.mjs` y `ls backend/**/UsersPermissions.cs`.\n' }));
+    const ok = await check(project({ 'docs/guia.md': 'Ver `dune/gates/**/check-structure.mjs` y `backend/**/UsersPermissions.cs`.\n' }));
     assert.equal(ok.code, 0, ok.output);
-    await assertFails(project({ 'docs/guia.md': 'Corré `node --test dune/gates/**/falta.mjs`.\n' }), '"dune/gates/**/falta.mjs"');
-  });
-
-  it('entre comillas, una ruta puede tener cualquier carácter', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía de alertas, trazas y métricas.md"`.\n' }), '"docs/Guía de alertas, trazas y métricas.md"');
-    const ok = await check(project({ 'docs/Notas; versión [1], 50%.md': '# N\n', 'docs/guia.md': 'Corré `cat "docs/Notas; versión [1], 50%.md"`.\n' }));
-    assert.equal(ok.code, 0, ok.output);
-  });
-
-  it('lee un valor entre comillas de una opción y una comilla de otro tipo adentro', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Corré `docker compose --file="docs/Compose local, sin proxy.yaml" config`.\n' }), '"docs/Compose local, sin proxy.yaml"');
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía d\'intégration, v2.md"`.\n' }), '"docs/Guía d\'intégration, v2.md"');
-  });
-
-  it('un tipo MIME entre comillas no es una ruta', async () => {
-    const ok = await check(project({ 'docs/guia.md': 'Corré `Invoke-RestMethod -ContentType "application/json" -Uri $url`.\n' }));
-    assert.equal(ok.code, 0, ok.output);
+    await assertFails(project({ 'docs/guia.md': 'Ver `dune/gates/**/falta.mjs`.\n' }), '"dune/gates/**/falta.mjs"');
   });
 
   it('una carpeta que se llama como un tipo MIME no esconde una ruta de archivo', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Ver `"image/Logo de portada.png"` y `image/logo.png`.\n' }), '"image/Logo de portada.png"', '"image/logo.png"');
-    const ok = await check(project({ 'docs/guia.md': 'Responde `application/vnd.api+json` o `"text/plain"`.\n' }));
+    await assertFails(project({ 'docs/guia.md': 'Ver `image/logo.png`.\n' }), '"image/logo.png"');
+    const ok = await check(project({ 'docs/guia.md': 'Responde `application/vnd.api+json` o `text/plain`.\n' }));
     assert.equal(ok.code, 0, ok.output);
   });
 
@@ -257,19 +211,12 @@ describe('check-doc-paths en el proyecto generado', () => {
     assert.equal(ok.code, 0, ok.output);
   });
 
-  it('una redirección de un comando no es una ruta', async () => {
-    const ok = await check(project({ 'docs/guia.md': 'Corré `docker compose config >/dev/null` y `node dune/gates/check-structure.mjs 2>/dev/null`.\n' }));
-    assert.equal(ok.code, 0, ok.output);
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/conventions.md >docs/salida-que-no-existe.txt`.\n' }), '"docs/salida-que-no-existe.txt"');
-  });
-
   it('una carpeta nombrada con / final tiene que ser una carpeta', async () => {
     await assertFails(project({ 'docs/guia.md': 'Ver `backend/Features/Users/Access/UsersPermissions/`.\n' }), '"backend/Features/Users/Access/UsersPermissions/"');
     await assertFails(project({ 'docs/guia.md': 'Ver [c](conventions.md/).\n' }), '"conventions.md/"');
   });
 
-  it('lee un espacio escapado y un link al template sin esquema', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/operacion\\ slos.md`.\n' }), '"docs/operacion slos.md"');
+  it('lee un link al template sin esquema', async () => {
     await assertFails(project({ 'docs/guia.md': 'Ver [x](//github.com/tobiasesquivel/full-stack-template/blob/main/x.md).\n' }), 'no un sha de 40 caracteres');
   });
 
@@ -278,10 +225,7 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': '# Título\n\n[g]:\n  ausente.md\n' }), 'docs/guia.md:4: el link nombra "ausente.md"');
   });
 
-  it('lee # y comillas en un comando, el dominio en mayúsculas y una carpeta ignorada', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/guia#retirada.md`.\n' }), '"docs/guia#retirada.md"');
-    const quoted = await check(project({ 'docs/Guía de uso.md': '# G\n', 'docs/guia.md': "Corré `cat \"docs/Guía de uso.md\"` y `cat 'docs/Guía de uso.md'`.\n" }));
-    assert.equal(quoted.code, 0, quoted.output);
+  it('compara el dominio sin mayúsculas y acepta una carpeta ignorada', async () => {
     await assertFails(project({ 'docs/guia.md': 'Ver [x](https://GitHub.com/TobiasEsquivel/Full-Stack-Template/blob/main/x.md).\n' }), 'no un sha de 40 caracteres');
     const ignored = await check(project({ '.gitignore': 'otel-export/\nartifacts/\n', 'docs/guia.md': 'La evidencia va en `artifacts/`.\n' }));
     assert.equal(ignored.code, 0, ignored.output);
@@ -307,13 +251,8 @@ describe('check-doc-paths en el proyecto generado', () => {
     assert.equal(ok.code, 0, ok.output);
   });
 
-  it('lee barras de Windows mezcladas y rutas dentro de una tabla', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Ver `docs\\guias/ausente.md`.\n' }), '"docs/guias/ausente.md"');
+  it('lee rutas dentro de una tabla', async () => {
     await assertFails(project({ 'docs/guia.md': '| Patrón | Caso |\n|---|---|\n| Comando | `backend/Features/Users/Falta/` |\n' }), 'docs/guia.md:3', '"backend/Features/Users/Falta/"');
-  });
-
-  it('lee la ruta de una opción --nombre=valor', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Corré `docker compose --file=compose.legacy.yaml config`.\n' }), 'docs/guia.md:1', '"compose.legacy.yaml"');
   });
 
   it('lee el destino de un link con paréntesis balanceados, como CommonMark', async () => {
