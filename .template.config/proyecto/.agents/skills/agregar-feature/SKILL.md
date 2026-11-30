@@ -14,15 +14,17 @@ Cada pieza nace de `dotnet run --project tools/Molde -- <comando>`, nunca a mano
 | Querés | Comando |
 |---|---|
 | Una feature | `feature <Feature>`, con `--con-dueño` si sus filas pertenecen a un usuario |
-| Una slice que escribe | `comando <Slice> --feature <Feature>` |
-| Una slice que lee | `query <Slice> --feature <Feature>` |
+| El alta de la entidad con dueño | `comando <Slice> --feature <Feature> --alta` |
+| Una slice que carga la entidad con dueño por su Id | `query <Slice> --feature <Feature> --por-id` (lee) o `comando <Slice> --feature <Feature> --por-id` (escribe); `--permiso <Permiso>` si no es `Read` o `Update` |
+| Otra slice que escribe | `comando <Slice> --feature <Feature>` |
+| Otra slice que lee | `query <Slice> --feature <Feature>` |
 | Un hecho del dominio | `evento <Evento> --feature <Feature>` |
 | Que otra feature del proceso reciba ese hecho | `contract <Evento> --feature <Feature> --para <Otra>` |
 | Consumir un evento de otro proceso | `consumidor <Slice> --feature <Feature> --de <Proceso> --evento <Evento>` |
 
 `dotnet run --project tools/Molde -- ayuda` da las opciones exactas. El molde registra la pieza en `<Feature>Feature.cs`, crea la migración si el modelo cambió y corre `codegen write`. Si algo no compila, deshace lo que escribió y deja el error a la vista: corregí la causa y volvé a correrlo.
 
-El molde no escribe sagas, procesos propios ni parámetros de ruta (`--ruta` acepta solo segmentos literales). Esas piezas se escriben a mano, copiando el caso real de [patrones.md](patrones.md).
+El molde no escribe sagas, procesos propios ni parámetros de ruta (`--ruta` acepta solo segmentos literales; `--por-id` suma `{id:guid}` adelante). Esas piezas se escriben a mano, copiando el caso real de [patrones.md](patrones.md).
 
 El molde está hecho para las features que compila el monolito: compila, migra y regenera solo el monolito. En una feature que vive en su propio host (extraída con [extraer-servicio.md](extraer-servicio.md)), una pieza puede salir con 0 sin tocar ese host (una slice) o fallar y deshacerse (lo que migra su contexto). Si sale con 0, cambiá el registro del handler a `MediatorTransaction.None` con su propia transacción, como pide [extraer-servicio.md](extraer-servicio.md) para un host propio, y corré `dotnet run --project backend/Hosts/<Proceso> -- codegen write`. Si falla, escribí la pieza a mano copiando una del mismo tipo de esa feature, registrala en `<Feature>Feature.cs` y corré sobre ese host la compilación, la migración (con su `--project` y `--startup-project`) y `codegen write`.
 
@@ -33,7 +35,12 @@ Terminado cuando la pieza está escrita y registrada en `<Feature>Feature.cs`, e
 - **Dominio.** La entidad protege sus reglas: setters privados, un constructor privado y un método de creación por caso, que registra su evento, como `backend/Features/Auth/Domain/AccountClosure.cs`. El handler llama a esos métodos; no cambia campos sueltos.
 - **Eventos.** Publicá un hecho cuando otra feature tiene que reaccionar, no para avisar a quien ya llamó. Si la otra feature corre en este proceso, usá `contract`. Si corre en otro proceso, el evento viaja por el bus y cada lado tiene su copia del tipo; el contrato es el nombre y la versión de `MessageNames/`.
 - **Dueño de cada dato.** Cada tabla es de una sola feature. Las otras guardan su id, sin navegación ni clave foránea, y piden lo demás por `Contracts/` o por HTTP interno. Si los datos son de un usuario, la feature nace con `--con-dueño`: así participa del cierre de cuenta y borra lo suyo.
-- **Permisos.** Los declara la feature dueña, en `Access/<Feature>Permissions.cs`.
+- **Permisos.** Los declara la feature dueña, en `Access/<Feature>Permissions.cs`, y toda slice los chequea:
+  - El alta pide `<Feature>Permissions.Create` con `IAuthModule.HasPermissionAsync` antes de crear.
+  - La slice que carga un recurso con dueño (`IOwnedResource`) por su Id responde 404 si no existe, y después deja pasar al dueño o a quien tenga el permiso con `IAuthModule.CanAccessAsync`; si no, 403.
+  - `--alta` y `--por-id` generan los dos chequeos y sus tests. Si escribís esa carga o esa alta a mano, DUNE0037 no compila sin el chequeo.
+  - Los grants deciden quién ve lo ajeno: `Read`, `Update` y `Delete` son de `Admin` y `SuperAdmin`. Así "cada usuario ve solo lo suyo" ya se cumple, y un admin ve todo. No borres los permisos ni compares solo el dueño para lograrlo.
+  - La lista personal filtra por el dueño en la consulta y no pide permiso. La regla completa está en [conventions.md](../../../docs/conventions.md), "Seguridad".
 
 Anotá cada decisión de diseño en `docs/decisions.tsv`, con su porqué. Las reglas de código están en [conventions.md](../../../docs/conventions.md).
 

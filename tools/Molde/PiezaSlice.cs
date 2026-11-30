@@ -48,7 +48,7 @@ public static class PiezaSlice
             throw new MoldeException($"--ruta empieza con '/' o es vacía: '{ruta}'");
 
         if (!Regex.IsMatch(ruta, "^(/[a-z0-9-]+)*$"))
-            throw new MoldeException($"--ruta '{ruta}': el molde genera rutas de segmentos literales en minúsculas, dígitos y guiones, sin parámetros; agregá el parámetro (y su test) después, cuando escribas el dominio");
+            throw new MoldeException($"--ruta '{ruta}': el molde genera rutas de segmentos literales en minúsculas, dígitos y guiones, sin parámetros; para cargar la entidad con dueño por su Id usá --por-id, que suma /{{id:guid}} adelante, y otro parámetro agregalo (con su test) cuando escribas el dominio");
 
         string archivoDeFeature = proyecto.ArchivoDeFeature(feature);
         string textoDeFeature = plan.Leer(archivoDeFeature);

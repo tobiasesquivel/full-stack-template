@@ -162,6 +162,7 @@ El estado y los plazos sobreviven a reinicios. Un plazo excedido marca el cierre
 ## Autorización y sesión
 
 Una operación busca el recurso y devuelve 404 si no existe. Después exige propiedad o permiso y devuelve 403 si falta autorización.
+El alta de un recurso con dueño exige el permiso `Create` de su feature. DUNE0037 rechaza el handler que carga o da de alta un `IOwnedResource` sin esos chequeos.
 Una lista personal filtra por dueño; un permiso administrativo no amplía esa lista.
 Users concede lectura administrativa a Admin y SuperAdmin, y gestión a SuperAdmin. La propiedad permite acceder a lo propio.
 `AccessPolicy` reutiliza los permisos solo durante la petición actual. La sesión guarda identidad, sin roles ni permisos.
@@ -195,6 +196,6 @@ Prometheus evalúa disponibilidad y latencia con SLOs (objetivos de nivel de ser
 `dune/` hace cumplir la arquitectura con analizadores Roslyn y comprobaciones de Node. Sus comprobaciones y pruebas viven en `dune/gates/`.
 `Directory.Build.props` importa `dune/Dune.props`, que carga las reglas en proyectos de backend y gateway. `TemplateApp.slnx` y la integración continua las ejecutan.
 Las reglas descubren features, slices y hosts sin listas de nombres. Las excepciones usan `DuneExemption` con motivo obligatorio (DUNE0033).
-DUNE0034 exige el registro descubrible de cada feature. DUNE0036 exige registrar rutas y manejadores de cada slice.
+DUNE0034 exige el registro descubrible de cada feature. DUNE0036 exige registrar rutas y manejadores de cada slice. DUNE0037 exige chequear dueño o permiso al cargar un recurso con dueño, y el permiso al darlo de alta.
 DUNE0032 comprueba el límite de despliegue según los archivos y referencias del host. Cada regla tiene un caso válido y una violación deliberada.
 Las decisiones documentadas gobiernan las reglas. [piramide-invertida.md](piramide-invertida.md) indica cómo convertir una corrección en una restricción ejecutable.
