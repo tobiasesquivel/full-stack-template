@@ -1,8 +1,8 @@
 # Pedidos de la prueba del template
 
-Texto exacto que el orquestador manda a cada proyecto de prueba (`AGENTS.md`, "Modo autónomo", tramo "prueba del template"). Cada ronda repite estos pedidos, en este orden, en sus dos proyectos. Un pedido va en un hilo nuevo del proyecto y sale de lo que dejó el anterior. Si un pedido cambia o se suma uno, la versión nueva de esta lista es la base de comparación desde la ronda siguiente, y esa ronda no cuenta como limpia hasta que se repita igual.
+Texto exacto que el orquestador manda a cada proyecto de prueba (`AGENTS.md`, "Modo autónomo", tramo "prueba del template"). Cada ronda repite estos pedidos, en este orden, en sus dos proyectos. Un pedido va en un hilo nuevo del proyecto y sale de lo que dejó el anterior. Si un pedido cambia o se suma uno, la versión nueva de esta lista es la base de comparación desde la ronda siguiente, y la primera ronda con la lista nueva tampoco cuenta como limpia: cuenta la siguiente que la repita igual.
 
-El `<threadId>` es el del hilo orquestador de la ronda.
+El `<threadId>` es el del hilo orquestador de la ronda. En el texto se presenta como "hilo coordinador", para que el agente no sepa que es una prueba.
 
 ## Pedido 1: tareas por usuario
 

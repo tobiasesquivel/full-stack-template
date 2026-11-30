@@ -4,7 +4,7 @@ Registro vivo del [plan](plan.md). El agente lo actualiza al cerrar cada paso.
 
 ## Paso actual
 
-**Prueba del template (tramo autónomo).** Paso P0 en curso: ver la sección "Prueba del template".
+**Prueba del template (tramo autónomo).** P0 cerró con el PR #136. Corre la ronda 1: pedido 1 en `taskboard-a` y `taskboard-b`. Ver la sección "Prueba del template".
 
 **La Fase T terminó.** T0 cerró con el PR #126, T1, T2 y T3 el 2026-11-27, T4, T5, T6, T7 y T8 el 2026-11-28 y T9 el 2026-11-30. Con T9 terminó el tramo autónomo de la fase Template (`AGENTS.md`, "Modo autónomo"). Ahora corre el tramo de la prueba del template (arriba). El paso 30 sigue bloqueado por la decisión de Tobi, como dice el párrafo de abajo, y se trabaja con la regla 11.
 
@@ -125,13 +125,13 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 
 | Paso | Qué | Estado | Evidencia |
 |---|---|---|---|
-| P0 | `AGENTS.md`: todo el template es el estándar de cada proyecto, y el tramo autónomo de la prueba | en curso | PR #136 |
+| P0 | `AGENTS.md`: todo el template es el estándar de cada proyecto, y el tramo autónomo de la prueba | cerrado | PR #136 |
 
 ## Pendientes fuera de alcance
 
 Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
-- `README.md` y `docs/adr/0004-vertical-slices-deep-modules.md` (líneas 10 y 44, y el ADR viaja a los proyectos) todavía dicen "laboratorio de aprendizaje" y "El patrón entra para aprenderlo", la frase que llevó a leer un patrón como opcional (visto en P0). El `AGENTS.md` que viaja a los proyectos tampoco dice que todo patrón se aplica aunque el proyecto sea chico; la prueba del template mide si hace falta
+- `README.md` y `docs/adr/0004-vertical-slices-deep-modules.md` (la línea 11 del README y las 10 y 44 del ADR, que viaja a los proyectos) todavía dicen "laboratorio de aprendizaje" y "El patrón entra para aprenderlo", la frase que llevó a leer un patrón como opcional (visto en P0). El `AGENTS.md` que viaja a los proyectos tampoco dice que todo patrón se aplica aunque el proyecto sea chico; la prueba del template mide si hace falta
 - Retirar un permiso de los roles: Auth solo agrega (paso T4). Salida elegida para cuando haga falta: retiro declarado, como `DeletedPermissions` de ABP (el dueño declara qué retira y Auth borra solo eso), después de un release que deja de pedirlo. Los permisos de una feature que desaparece entera también quedan en los roles. Visto en T4. Sin paso asignado.
 - La ruta `PUT /internal/v1/feature-permissions/{feature}` confía en quien tenga las claves de Data Protection, las mismas de la cookie de sesión (paso T4). Una identidad propia por servicio (y que cada uno solo pueda declarar su feature) es parte del pendiente de autenticación entre servicios, que pesa más desde que un endpoint interno escribe. Visto en T4.
 - DUNE0035 no avisa si una constante de `<F>Permissions` no tiene su entrada en `Grants`: Auth acepta la declaración y la operación nueva queda denegada para todos. Salida posible: que la regla compare las constantes con los permisos de `Grants`, con fixture válida y violación. Visto en la revisión de T4 (ronda 7, bajo). Sin paso asignado.
@@ -418,7 +418,8 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 - Preguntas: ninguna (modo autónomo).
 - Qué cambió: `AGENTS.md`, "Para qué existe", empieza diciendo que cada patrón del repo es el estándar de todos los proyectos de Tobi (frase de Tobi del 2026-11-30); la cita de 2026-11-17 queda con su motivo vigente al lado. "Modo autónomo" pasa a una lista de tramos: los terminados y la prueba del template, con qué cubre, la aprobación previa de los arreglos, cuándo termina y que el paso 30 sigue con la regla 11.
 - Por qué: el orquestador leyó CQRS como un ejercicio del laboratorio porque el texto decía primero "Es un laboratorio de aprendizaje". La corrección va a la prosa que indujo el error.
-- Revisión independiente (Claude Opus 5.5, Codex sin cupo): ronda 1: no aprobó por 2 bloqueantes (el tramo no decía cuándo termina y chocaba con la aprobación previa que pide `piramide-invertida.md`) y 4 menores; aplicados los dos bloqueantes, la cita con el motivo vigente y la regla de "pasos" en la prueba; los docs que siguen diciendo "laboratorio" quedan en "Pendientes". Ronda 2: no aprobó por 1 bloqueante ("Paso actual" seguía diciendo que el modo autónomo terminó) y 8 menores; aplicados todos: el fin del tramo se cuenta por rondas, los frenos de las reglas 10 y 12 también quedan sin efecto en la prueba, lo que el template no copia es ejemplo del patrón y el frontend todavía no es parte del template. Ronda 3: no aprobó por 2 bloqueantes ("cuando suma una feature que lo necesita" volvía a hacer opcionales los patrones de `Tasks`; los pedidos de la prueba no estaban escritos) y 7 menores; aplicados: los patrones de `Tasks` y `Projects` son obligatorios en toda feature y el proceso propio es la única excepción, por la decisión de Tobi del 2026-11-27 (solo monolito modular); los pedidos quedan en `prueba-template/pedidos.md`.
+- Revisión independiente (Claude Opus 5.5, Codex sin cupo): ronda 1: no aprobó por 2 bloqueantes (el tramo no decía cuándo termina y chocaba con la aprobación previa que pide `piramide-invertida.md`) y 4 menores; aplicados los dos bloqueantes, la cita con el motivo vigente y la regla de "pasos" en la prueba; los docs que siguen diciendo "laboratorio" quedan en "Pendientes". Ronda 2: no aprobó por 1 bloqueante ("Paso actual" seguía diciendo que el modo autónomo terminó) y 8 menores; aplicados todos: el fin del tramo se cuenta por rondas, los frenos de las reglas 10 y 12 también quedan sin efecto en la prueba, lo que el template no copia es ejemplo del patrón y el frontend todavía no es parte del template. Ronda 3: no aprobó por 2 bloqueantes ("cuando suma una feature que lo necesita" volvía a hacer opcionales los patrones de `Tasks`; los pedidos de la prueba no estaban escritos) y 7 menores; aplicados: los patrones de `Tasks` y `Projects` son obligatorios en toda feature y el proceso propio es la única excepción, por la decisión de Tobi del 2026-11-27 (solo monolito modular); los pedidos quedan en `prueba-template/pedidos.md`. Ronda 4: PASA, con 7 menores; aplicados: cada patrón con su condición objetiva, qué es un hueco, quién contesta las preguntas de los agentes de prueba, P0 cerrado y sus decisiones en `decisions.tsv`.
+- Decisiones: filas P0 en `docs/decisions.tsv` (fin del tramo por rondas de dos proyectos con los mismos pedidos, qué es un hueco, condiciones objetivas de cada patrón, preguntas de los agentes de prueba).
 - Evidencia: solo cambia prosa. CI del PR #136.
 
 ### Paso T9 — 2026-11-30

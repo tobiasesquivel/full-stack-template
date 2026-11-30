@@ -10,9 +10,13 @@ Monorepo template: backend ASP.NET Core 10, frontend Angular 22 con signals y Po
 
 Es la referencia de cómo Tobi quiere **todos** sus proyectos backend. Cada patrón del repo es su estándar y se replica en cada proyecto creado desde el template, grande o chico: CQRS, auth, eventos, un DbContext por feature, módulos y contracts, todo. Ningún patrón está "solo para aprender".
 
-- **Lo que muestran `Tasks` y `Projects` también es estándar,** aunque esas features no viajen: idempotencia, concurrencia optimista, paginación keyset, entidad con invariantes, lectura proyectada, eventos, permisos y cierre de cuenta. Toda feature nueva los aplica, aunque sea chica.
+- **Lo que muestran `Tasks` y `Projects` también es estándar,** aunque esas features no viajen. Cada patrón tiene una condición objetiva, no "si hace falta":
+  - **Toda feature:** comandos y consultas separados, entidad con invariantes, permisos declarados y chequeados, alta idempotente, edición con concurrencia optimista, listado con paginación keyset y consulta que proyecta a la respuesta sin rastrear la entidad.
+  - **Si guarda datos de un usuario:** se borra con su dueño y participa del cierre de cuenta.
+  - **Si reacciona a otra feature:** por eventos y contracts, nunca leyendo su base.
+  - **Si muestra datos de otra feature:** con una proyección propia que alimentan los eventos de esa feature, como `TaskCountersProjection`.
 - **La única excepción es el proceso propio.** El proyecto es un monolito modular, y una feature pasa a su propio proceso solo cuando hace falta, con `extraer-servicio.md` (Tobi, 2026-11-27). El host de `Tasks` es el ejemplo de cómo se hace.
-- **El frontend todavía no forma parte del template.** Lo marcado `LABORATORIO` en los docs no viaja: el frontend y lo propio del laboratorio.
+- **El frontend todavía no forma parte del template.** Lo marcado `LABORATORIO` (en docs y en código) no viaja: el frontend y los ejemplos de `Tasks` y `Projects`.
 
 Tobi, 2026-11-30: "todo todo, no es solo para aprender. es algo que tiene que ser replicable siempre no importa. para eso es el template".
 
@@ -58,7 +62,7 @@ El dominio (tareas) es simple a propósito: importa el rigor técnico. **Todo el
 
 ## Modo autónomo
 
-Tobi abrió el modo autónomo por tramos. Mientras dura un tramo, la lista "Reglas que cambian durante un tramo" (abajo) reemplaza a las reglas que nombra. Las demás siguen valiendo. Fuera de un tramo rigen todas como están arriba.
+Tobi abrió el modo autónomo por tramos. Mientras dura un tramo, la lista "Reglas que cambian durante un tramo" (abajo) y lo que diga ese tramo reemplazan a las reglas que nombran. Las demás siguen valiendo. Fuera de un tramo rigen todas como están arriba.
 
 **Tramos terminados:**
 - **Pasos 23.1 a 29.2 y la reorganización del repo.** Tobi, 2026-11-16: "yo ahora voy a saltearme la parte de aprender, lo único que quiero es que por cada hilo se realice un paso". El 2026-11-20 sumó el paso 29 ("crea otro hilo diciendo que siga con el siguiente paso y así hasta que en algún momento se termine el paso 29 o que tenga alguna pregunta") y el 2026-11-24 el 29.2 y la reorganización de carpetas ("Y cuando esos pasos ya estén completados todos, mergealo. Mergealo, no hace falta que me expliques nada, actuar en modo autónomo").
@@ -67,7 +71,9 @@ Tobi abrió el modo autónomo por tramos. Mientras dura un tramo, la lista "Regl
 **Tramo en curso: la prueba del template** (desde el 2026-11-30, Tobi: "hace lo que te parezca").
 - **Qué cubre.** Un orquestador crea proyectos descartables con `dotnet new fst`, fuera de este repo. Les pide una app de tareas a agentes que no saben que es una prueba, compara lo que hicieron con `Tasks` y `Projects`, y arregla cada hueco del template lo más arriba posible en la pirámide invertida.
 - **Cada arreglo es un paso:** su rama, su PR, su fila en la sección "Prueba del template" de `progreso.md` y su entrada en "Cierres".
-- **Aprobación previa.** Con "hace lo que te parezca", Tobi aprobó de antemano los arreglos de este tramo. La aprobación que pide `docs/piramide-invertida.md` para las mejoras arquitectónicas y los mecanismos preventivos nuevos, y los frenos de las reglas 10 y 12 ante un choque entre docs o con la investigación no frenan este tramo: el agente decide con su recomendación y lo anota en `docs/decisions.tsv`; las herramientas y tecnologías sí (abajo).
+- **Aprobación previa.** Con "hace lo que te parezca", Tobi aprobó de antemano los arreglos de este tramo. No hace falta la aprobación que pide `docs/piramide-invertida.md` para mejoras arquitectónicas y mecanismos preventivos nuevos. Tampoco frenan las reglas 10 y 12 ante un choque entre docs o con la investigación: el agente decide con su recomendación y lo anota en `docs/decisions.tsv`. Las herramientas y tecnologías siguen siendo de Tobi (abajo).
+- **Qué es un hueco.** Una diferencia de arquitectura con `Tasks` o `Projects`, en lo que el pedido toca, que el template no impidió con código, molde, Dune o doc. Si aparece en los dos proyectos, es hueco. Si aparece en uno solo y el template guiaba bien, es un error aislado: se anota y no se arregla, salvo que se repita en otra ronda.
+- **Las preguntas de los agentes de prueba.** El orquestador les contesta como lo haría Tobi, con lo que dicen los docs del template. Las que piden elegir una herramienta, una librería o una tecnología se las pasa a Tobi, y ese proyecto espera su respuesta. En el pedido, el orquestador se presenta como "hilo coordinador", para que el agente no sepa que es una prueba.
 - **Cuándo termina.** Cada ronda crea dos proyectos desde el `main` del momento y les manda los pedidos de [docs/evolucion/prueba-template/pedidos.md](docs/evolucion/prueba-template/pedidos.md), con su texto exacto. El tramo termina cuando una ronda completa sale sin huecos del template frente a `Tasks` y `Projects` en los dos proyectos, o cuando Tobi lo corta.
 - **Qué no cubre.** El paso 30 y los siguientes siguen con la regla 11.
 
