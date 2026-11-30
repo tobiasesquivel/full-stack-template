@@ -46,7 +46,7 @@ public static class Cli
             }
 
             Resultado resultado = Planear(proyecto, argumentos);
-            Respaldo respaldo = Respaldo.Tomar(proyecto);
+            Respaldo respaldo = Respaldo.DeLaSalidaDeHerramientas(proyecto, resultado.Migraciones.Select(m => m.Feature));
             try
             {
                 resultado.Plan.Escribir(salida);
@@ -54,8 +54,12 @@ public static class Cli
             }
             catch (Exception error) when (error is MoldeException or IOException or UnauthorizedAccessException)
             {
+                IReadOnlyList<string> tocados = resultado.Plan.Deshacer();
                 respaldo.Restaurar();
-                throw new MoldeException($"{error.Message}\nel molde deshizo lo que escribió (backend/Features y el host del monolito quedaron como antes); el error del compilador está arriba");
+                string aviso = tocados.Count == 0
+                    ? string.Empty
+                    : $"; no toqué {string.Join(", ", tocados.Select(proyecto.Relativa))}, que cambiaron mientras corría el molde";
+                throw new MoldeException($"{error.Message}\nel molde deshizo lo que escribió (sus archivos, las migraciones nuevas y el código generado de Wolverine){aviso}; el error del compilador está arriba");
             }
             foreach (string aviso in resultado.Avisos)
                 salida.WriteLine(aviso);

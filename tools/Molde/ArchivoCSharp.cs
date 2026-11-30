@@ -109,8 +109,8 @@ public static partial class ArchivoCSharp
         string variable = grupo.Groups[1].Value;
         string cadena = grupo.Groups[3].Value;
         bool Llama(string metodo) =>
-            cadena.Contains($".{metodo}(", StringComparison.Ordinal)
-            || Regex.IsMatch(cuerpo, $@"(?<![\w@]){Regex.Escape(variable)}\s*\.\s*{metodo}\(");
+            Regex.IsMatch(cadena, $@"\.\s*{metodo}\s*\(")
+            || Regex.IsMatch(cuerpo, $@"(?<![\w@]){Regex.Escape(variable)}\s*\.\s*{metodo}\s*\(");
         return (variable, grupo.Groups[2].Value, Llama("RequireAuthorization"), Llama("AllowAnonymous"));
     }
 

@@ -370,12 +370,15 @@ public sealed class PiezasTests : IDisposable
         Assert.Contains("segmentos literales", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Query_EnUnGrupoQueSeVuelveAnonimoEnOtraLinea_FallaSinEscribir()
+    [Theory]
+    [InlineData(";\n        invoices.AllowAnonymous();")]
+    [InlineData(";\n        invoices . AllowAnonymous ();")]
+    [InlineData(".AllowAnonymous ();")]
+    public void Query_EnUnGrupoQueSeVuelveAnonimo_FallaSinEscribir(string anonimo)
     {
         Escribir(Planear("feature", "Invoices"));
         string feature = _proyecto.ArchivoDeFeature("Invoices");
-        File.WriteAllText(feature, File.ReadAllText(feature).Replace(".RequireAuthorization();", ";\n        invoices.AllowAnonymous();", StringComparison.Ordinal));
+        File.WriteAllText(feature, File.ReadAllText(feature).Replace(".RequireAuthorization();", anonimo, StringComparison.Ordinal));
 
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoiceStatus", "--feature", "Invoices"));
 

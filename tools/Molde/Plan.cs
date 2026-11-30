@@ -12,6 +12,7 @@ public sealed class Plan
     private readonly HashSet<string> _nuevos = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _conBom = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _orden = [];
+    private readonly List<(string Ruta, byte[]? Original, byte[] Escrito)> _escritos = [];
 
     public Plan(Proyecto proyecto)
     {
@@ -66,9 +67,50 @@ public sealed class Plan
     {
         foreach (string ruta in _orden)
         {
+            byte[]? original = File.Exists(ruta) ? File.ReadAllBytes(ruta) : null;
+            UTF8Encoding codificacion = _conBom.Contains(ruta) ? ConBom : SinBom;
+            byte[] escrito = [.. codificacion.GetPreamble(), .. codificacion.GetBytes(_contenidos[ruta])];
+            _escritos.Add((ruta, original, escrito));
             Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
-            File.WriteAllText(ruta, _contenidos[ruta], _conBom.Contains(ruta) ? ConBom : SinBom);
+            File.WriteAllBytes(ruta, escrito);
             salida.WriteLine($"{(_nuevos.Contains(ruta) ? "creado " : "editado")} {_proyecto.Relativa(ruta)}");
+        }
+    }
+
+    public IReadOnlyList<string> Deshacer()
+    {
+        List<string> tocadosPorOtro = [];
+        foreach ((string ruta, byte[]? original, byte[] escrito) in Enumerable.Reverse(_escritos))
+        {
+            if (!File.Exists(ruta) || !File.ReadAllBytes(ruta).AsSpan().SequenceEqual(escrito))
+            {
+                tocadosPorOtro.Add(ruta);
+                continue;
+            }
+
+            if (original is null)
+            {
+                File.Delete(ruta);
+                BorrarCarpetasVacias(Path.GetDirectoryName(ruta)!);
+            }
+            else
+            {
+                File.WriteAllBytes(ruta, original);
+            }
+        }
+
+        _escritos.Clear();
+        return tocadosPorOtro;
+    }
+
+    private void BorrarCarpetasVacias(string carpeta)
+    {
+        string features = Path.Combine(_proyecto.Backend, "Features");
+        for (DirectoryInfo? actual = new(carpeta);
+             actual is not null && actual.Exists && actual.FullName.Length > features.Length && !actual.EnumerateFileSystemInfos().Any();
+             actual = actual.Parent)
+        {
+            actual.Delete();
         }
     }
 }
