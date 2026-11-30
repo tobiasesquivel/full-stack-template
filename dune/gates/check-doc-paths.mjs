@@ -86,12 +86,45 @@ function looksLikePath(token) {
   return extension !== undefined && FILE_EXTENSIONS.has(extension) && /\p{L}/u.test(stem);
 }
 
-function commandPaths(text, line) {
+function unquoted(word) {
+  return word.replace(/^["'(]+|["'),;:.]+$/g, '');
+}
+
+function codePaths(text, line) {
   return text
     .split(/\s+/)
-    .map(raw => raw.replace(/^["'(]+|["'),;:.]+$/g, ''))
+    .map(unquoted)
+    .map(word => unquoted(word.match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? word))
     .filter(looksLikePath)
     .map(target => ({ line, kind: 'código', target }));
+}
+
+function inlineDestinations(text) {
+  const destinations = [];
+  for (let start = text.indexOf(']('); start !== -1; start = text.indexOf('](', start + 2)) {
+    let i = start + 2;
+    while (text[i] === ' ' || text[i] === '\t') i += 1;
+    if (text[i] === '<') {
+      const end = text.indexOf('>', i);
+      if (end !== -1) destinations.push(text.slice(i + 1, end));
+      continue;
+    }
+    let destination = '';
+    for (let depth = 0; i < text.length; i += 1) {
+      const char = text[i];
+      if (char === '\\' && /[!-/:-@[-`{-~]/.test(text[i + 1] ?? '')) {
+        destination += text[i + 1];
+        i += 1;
+        continue;
+      }
+      if (/\s/.test(char) || (char === ')' && depth === 0)) break;
+      if (char === '(') depth += 1;
+      if (char === ')') depth -= 1;
+      destination += char;
+    }
+    if (destination) destinations.push(destination);
+  }
+  return destinations;
 }
 
 function linkTarget(destination) {
@@ -116,7 +149,7 @@ export function referencesIn(markdown) {
     const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})\s*(\S*)/);
     if (fence) {
       if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length && !fenceMatch[2]) fence = null;
-      else references.push(...commandPaths(line, lineNumber));
+      else references.push(...codePaths(line, lineNumber));
       return;
     }
     if (fenceMatch) {
@@ -128,12 +161,10 @@ export function referencesIn(markdown) {
     const prose = line
       .replace(/<!--.*?-->/g, ' ')
       .replace(/(`+)(.+?)(?<!`)\1(?!`)/g, (_, _ticks, code) => {
-        const token = code.trim();
-        if (/\s/.test(token)) references.push(...commandPaths(token, lineNumber));
-        else if (looksLikePath(token)) references.push({ line: lineNumber, kind: 'código', target: token });
+        references.push(...codePaths(code.trim(), lineNumber));
         return ' ';
       });
-    const destinations = [...prose.matchAll(/!?\[[^\]]*\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g)].map(match => match[1]);
+    const destinations = inlineDestinations(prose);
     const definition = prose.match(/^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)/);
     if (definition) destinations.push(definition[1]);
     for (const destination of destinations) {
@@ -233,13 +264,14 @@ function skillCopyProblems(root, files) {
   const agentFiles = filesOf(agents);
   const claudeFiles = filesOf(claude);
   const skillOf = file => file.split('/')[0];
-  const shared = new Set(agentFiles.map(skillOf).filter(skill => claudeFiles.some(file => skillOf(file) === skill)));
   const problems = [];
-  for (const file of new Set([...agentFiles, ...claudeFiles].filter(entry => shared.has(skillOf(entry))))) {
+  for (const file of new Set([...agentFiles, ...claudeFiles])) {
+    const skill = skillOf(file);
     const a = path.join(root, agents, file);
     const b = path.join(root, claude, file);
-    if (!existsSync(a) || !existsSync(b) || !readFileSync(a).equals(readFileSync(b))) {
-      problems.push(`${claude}/${file}: la skill "${skillOf(file)}" difiere de ${agents}/${file}; Codex lee una copia y Claude Code la otra. Copiá ${agents}/${skillOf(file)} sobre ${claude}/${skillOf(file)}`);
+    const difference = !existsSync(a) ? `falta ${agents}/${file}` : !existsSync(b) ? `falta ${claude}/${file}` : readFileSync(a).equals(readFileSync(b)) ? null : `${agents}/${file} y ${claude}/${file} difieren`;
+    if (difference) {
+      problems.push(`la skill "${skill}": ${difference}. Codex lee ${agents} y Claude Code lee ${claude}: las dos copias tienen que ser iguales`);
     }
   }
   return problems;

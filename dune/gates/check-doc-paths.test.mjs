@@ -130,12 +130,29 @@ describe('check-doc-paths en el proyecto generado', () => {
     assert.equal(same.code, 0, same.output);
     await assertFails(
       project({ '.agents/skills/agregar-feature/SKILL.md': skill, '.claude/skills/agregar-feature/SKILL.md': `${skill}Otra.\n` }),
-      '.claude/skills/agregar-feature/SKILL.md: la skill "agregar-feature" difiere',
+      'la skill "agregar-feature": .agents/skills/agregar-feature/SKILL.md y .claude/skills/agregar-feature/SKILL.md difieren',
     );
     await assertFails(
       project({ '.agents/skills/agregar-feature/SKILL.md': skill, '.agents/skills/agregar-feature/patrones.md': '# P\n', '.claude/skills/agregar-feature/SKILL.md': skill }),
-      '.claude/skills/agregar-feature/patrones.md',
+      'falta .claude/skills/agregar-feature/patrones.md',
     );
+  });
+
+  it('falla si una skill está en una sola de las dos carpetas', async () => {
+    const skill = '---\nname: agregar-feature\n---\n';
+    await assertFails(project({ '.agents/skills/agregar-feature/SKILL.md': skill }), 'falta .claude/skills/agregar-feature/SKILL.md');
+    await assertFails(project({ '.claude/skills/agregar-feature/SKILL.md': skill }), 'falta .agents/skills/agregar-feature/SKILL.md');
+  });
+
+  it('lee la ruta de una opción --nombre=valor', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Corré `docker compose --file=compose.legacy.yaml config`.\n' }), 'docs/guia.md:1', '"compose.legacy.yaml"');
+  });
+
+  it('lee el destino de un link con paréntesis balanceados, como CommonMark', async () => {
+    const files = project({ 'docs/guia-(vigente).md': '# Guía\n', 'docs/indice.md': 'Ver [la guía](guia-(vigente).md) y [la vieja](guia-(vieja).md).\n' });
+    await assertFails(files, 'docs/indice.md:1: el link nombra "guia-(vieja).md"');
+    const result = await check(project({ 'docs/guia-(vigente).md': '# Guía\n', 'docs/indice.md': 'Ver [la guía](guia-(vigente).md) y [<la otra>](<guia-(vigente).md>).\n' }));
+    assert.equal(result.code, 0, result.output);
   });
 });
 
