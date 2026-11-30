@@ -11,10 +11,14 @@ public static class Cli
           feature <Feature> [--con-dueño [--entidad <Entidad>]]
               backend/Features/<Feature>/ con su <Feature>Feature y su DbContext. Con --con-dueño suma la entidad
               con dueño, sus permisos y su participación en el cierre de cuenta. Sin Contracts/.
-          comando <Slice> --feature <Feature> [--ruta /<ruta>]
+          comando <Slice> --feature <Feature> [--ruta /<ruta>] [--alta | --por-id [--permiso <Permiso>]] [--entidad <Entidad>]
               Slice que escribe: comando, handler, validador, endpoint POST, request y test.
-          query <Slice> --feature <Feature> [--ruta /<ruta>]
+              --alta: da de alta la entidad con dueño de la feature y antes pide el permiso Create.
+              --por-id: POST /{id}/<ruta>; carga la entidad (404 si no existe) y deja pasar al dueño o a quien
+              tenga el permiso (403 si no): Update si no pasás --permiso. Sus tests cubren 403, 404 y el rol con el permiso.
+          query <Slice> --feature <Feature> [--ruta /<ruta>] [--por-id [--permiso <Permiso>]] [--entidad <Entidad>]
               Slice que lee: query, handler, validador, endpoint GET, response y test.
+              --por-id: GET /{id}, proyecta la entidad con su dueño y chequea dueño o permiso: Read si no pasás --permiso.
           evento <Evento> --feature <Feature>
               Evento de dominio guardado en el outbox de la feature, con su nombre en MessageNames/.
           contract <Evento> --feature <Feature> --para <Otra> [--slice <Slice>]

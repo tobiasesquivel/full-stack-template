@@ -108,7 +108,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
                     DuneDiagnostics.OwnedResourceAccess,
                     insert.Location,
                     handler.ContainingType.Name,
-                    $"da de alta '{insert.Type.Name}', que es un IOwnedResource, y no pide el permiso de su feature: antes de crearlo, `if (!await _auth.HasPermissionAsync(callerId, {permissions}.Create, ct)) return <Errores>.Forbidden;` (IAuthModule, en el monolito) o `Caller.HasPermission({permissions}.Create)` (en un proceso propio). El permiso es una constante de Access/{permissions}.cs"));
+                    $"da de alta '{insert.Type.Name}', que es un IOwnedResource, y no pide el permiso de su feature: antes de crearlo, `if (!await _auth.HasPermissionAsync(callerId, {permissions}.Create, ct)) return <Errores>.Forbidden;` (IAuthModule, en el monolito: si su contrato todavía no tiene HasPermissionAsync, `comando <Slice> --feature {feature} --alta` de tools/Molde lo agrega, delegando en AccessPolicy) o `Caller.HasPermission({permissions}.Create)` (en un proceso propio). El permiso es una constante de Access/{permissions}.cs"));
             }
         });
     }

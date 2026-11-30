@@ -455,9 +455,166 @@ public sealed class PiezasTests : IDisposable
         Assert.Contains("propio schema", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Feature_ConDueño_DaLosPermisosComoLaReferencia()
+    {
+        string permisos = Leer(Planear("feature", "Invoices", "--con-dueño"), "InvoicesPermissions.cs");
+
+        Assert.Contains("new(Create, [AppRoles.User, AppRoles.Admin, AppRoles.SuperAdmin]),", permisos, StringComparison.Ordinal);
+        Assert.Contains("new(Read, [AppRoles.Admin, AppRoles.SuperAdmin]),", permisos, StringComparison.Ordinal);
+        Assert.Contains("new(Update, [AppRoles.Admin, AppRoles.SuperAdmin]),", permisos, StringComparison.Ordinal);
+        Assert.Contains("new(Delete, [AppRoles.Admin, AppRoles.SuperAdmin]),", permisos, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_ConAlta_PideElPermisoCreateAntesDeGuardarYSuTestCubreEl403()
+    {
+        EscribirContratoDeAuth();
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        Resultado resultado = Planear("comando", "CreateInvoice", "--feature", "Invoices", "--alta");
+
+        string handler = Leer(resultado, "CreateInvoiceCommandHandler.cs");
+        int permiso = handler.IndexOf("if (!await _auth.HasPermissionAsync(command.CallerId, InvoicesPermissions.Create, ct))", StringComparison.Ordinal);
+        int alta = handler.IndexOf("_db.Invoices.Add(Invoice.Create(command.CallerId, _clock.GetUtcNow()));", StringComparison.Ordinal);
+        Assert.True(permiso >= 0 && alta > permiso, handler);
+        Assert.Contains("return InvoiceErrors.Forbidden;", handler, StringComparison.Ordinal);
+        Assert.Contains("public static readonly Error Forbidden", Leer(resultado, "InvoiceErrors.cs"), StringComparison.Ordinal);
+        string tests = Leer(resultado, "CreateInvoiceTests.cs");
+        Assert.Contains("await _fixture.SetRoleAsync(alice.UserName, AppRoles.User, member: false);", tests, StringComparison.Ordinal);
+        Assert.Contains("Assert.Equal(HttpStatusCode.Forbidden, response.Status);", tests, StringComparison.Ordinal);
+        Assert.Empty(resultado.Avisos);
+        Assert.Contains("    Task<bool> HasPermissionAsync(string userId, string permission, CancellationToken ct);\n\n    Task<bool> CanAccessAsync(", Leer(resultado, "IAuthModule.cs"), StringComparison.Ordinal);
+        Assert.Contains("_access.HasPermissionAsync(userId, permission, ct);", Leer(resultado, "AuthModule.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_ConAlta_ConElContratoDeAuthYaCompleto_NoLoToca()
+    {
+        EscribirContratoDeAuth();
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        Escribir(Planear("comando", "CreateInvoice", "--feature", "Invoices", "--alta"));
+
+        Resultado resultado = Planear("comando", "ImportInvoice", "--feature", "Invoices", "--alta");
+
+        Assert.DoesNotContain(resultado.Plan.Rutas, r => r.Contains(Path.Combine("Features", "Auth"), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Query_PorId_Responde404AntesQue403ConDueñoOPermisoYSuTestPruebaAlRolConElPermiso()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        Resultado resultado = Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id");
+
+        Assert.Contains("invoices.MapGet(\"/{id:guid}\", HandleAsync);", Leer(resultado, "GetInvoiceEndpoint.cs"), StringComparison.Ordinal);
+        string handler = Leer(resultado, "GetInvoiceQueryHandler.cs");
+        int noExiste = handler.IndexOf("return InvoiceErrors.NotFound(query.Id);", StringComparison.Ordinal);
+        int acceso = handler.IndexOf("if (!await _auth.CanAccessAsync(query.CallerId, found, InvoicesPermissions.Read, ct))", StringComparison.Ordinal);
+        Assert.True(noExiste >= 0 && acceso > noExiste, handler);
+        Assert.Contains(".Select(e => new Owned(e.OwnerId, new GetInvoiceResponse(e.Id)))", handler, StringComparison.Ordinal);
+        string tests = Leer(resultado, "GetInvoiceTests.cs");
+        Assert.Contains("$\"api/v1/invoices/{id}\"", tests, StringComparison.Ordinal);
+        Assert.Contains("await _fixture.SetRoleAsync(bob.UserName, AppRoles.Admin, member: true);", tests, StringComparison.Ordinal);
+        Assert.Contains("Assert.Equal(HttpStatusCode.Forbidden, await SendAsync(bob, id));", tests, StringComparison.Ordinal);
+        Assert.Contains("Assert.Equal(HttpStatusCode.NotFound, await SendAsync(alice, Guid.NewGuid()));", tests, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_PorId_PideUpdateSinPermisoExplicitoYReusaLosErroresDeLaEntidad()
+    {
+        EscribirContratoDeAuth();
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        Escribir(Planear("comando", "CreateInvoice", "--feature", "Invoices", "--alta"));
+
+        Resultado resultado = Planear("comando", "ArchiveInvoice", "--feature", "Invoices", "--por-id");
+
+        Assert.DoesNotContain(resultado.Plan.Rutas, r => r.EndsWith("InvoiceErrors.cs", StringComparison.Ordinal));
+        Assert.Contains("invoices.MapPost(\"/{id:guid}/archive-invoice\", HandleAsync).WithIdempotency<ArchiveInvoiceRequest>();", Leer(resultado, "ArchiveInvoiceEndpoint.cs"), StringComparison.Ordinal);
+        Assert.Contains("_auth.CanAccessAsync(command.CallerId, entity, InvoicesPermissions.Update, ct)", Leer(resultado, "ArchiveInvoiceCommandHandler.cs"), StringComparison.Ordinal);
+        Assert.Contains("$\"api/v1/invoices/{id}/archive-invoice\"", Leer(resultado, "ArchiveInvoiceTests.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PorId_ConUnPermisoQueTieneTodoUsuario_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id", "--permiso", "Create"));
+
+        Assert.Contains("pasaría cualquier usuario", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PorId_ConUnaRutaDeOtraSliceQueSoloCambiaElNombreDelParametro_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        Escribir(Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id"));
+        string endpoint = Path.Combine(_proyecto.Feature("Invoices"), "GetInvoice", "GetInvoiceEndpoint.cs");
+        File.WriteAllText(endpoint, File.ReadAllText(endpoint).Replace("{id:guid}", "{invoiceId:guid}", StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "ReadInvoice", "--feature", "Invoices", "--por-id"));
+
+        Assert.Contains("ya mapea GET /invoices/{invoiceId:guid}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("comando", "--alta")]
+    [InlineData("query", "--por-id")]
+    public void Acceso_EnUnaFeatureSinDueño_PideCrearlaConDueño(string pieza, string opcion)
+    {
+        Escribir(Planear("feature", "Invoices"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear(pieza, "TouchInvoice", "--feature", "Invoices", opcion));
+
+        Assert.Contains("--con-dueño", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("query", "--alta")]
+    [InlineData("comando", "--alta", "--por-id")]
+    [InlineData("comando", "--alta", "--permiso", "Update")]
+    public void Acceso_ConOpcionesQueNoVanJuntas_FallaSinEscribir(string pieza, params string[] opciones)
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        Assert.Throws<MoldeException>(() => Planear([pieza, "TouchInvoice", "--feature", "Invoices", .. opciones]));
+    }
+
+    [Fact]
+    public void Comando_SinAccesoEnUnaFeatureConDueño_AvisaDeAltaYPorId()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        Resultado resultado = Planear("comando", "RecalculateInvoices", "--feature", "Invoices");
+
+        Assert.Contains(resultado.Avisos, aviso => aviso.Contains("--alta", StringComparison.Ordinal) && aviso.Contains("--por-id", StringComparison.Ordinal) && aviso.Contains("DUNE0037", StringComparison.Ordinal));
+    }
+
     public void Dispose()
     {
         Directory.Delete(_raiz, recursive: true);
+    }
+
+    private void EscribirContratoDeAuth()
+    {
+        string auth = _proyecto.Feature("Auth");
+        Directory.CreateDirectory(Path.Combine(auth, "Contracts"));
+        File.WriteAllText(Path.Combine(auth, "Contracts", "IAuthModule.cs"), """
+            public interface IAuthModule
+            {
+                Task<bool> CanAccessAsync(string callerId, IOwnedResource resource, string permission, CancellationToken ct);
+            }
+
+            """);
+        File.WriteAllText(Path.Combine(auth, "AuthModule.cs"), """
+            internal sealed class AuthModule : IAuthModule
+            {
+                public Task<bool> CanAccessAsync(string callerId, IOwnedResource resource, string permission, CancellationToken ct) =>
+                    _access.CanAccessAsync(callerId, resource, permission, ct);
+            }
+
+            """);
     }
 
     private Resultado Planear(params string[] args) => Cli.Planear(_proyecto, Argumentos.Leer(args));

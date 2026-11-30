@@ -540,6 +540,22 @@ jobs:
             exit 1
           fi
           rm -r backend/Features/Invoices
+      - name: Una slice generada sin su chequeo de acceso hace fallar a Dune (DUNE0037)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          handler=backend/Features/Customers/GetCustomer/GetCustomerQueryHandler.cs
+          sed -i 's/!await _auth.CanAccessAsync([^)]*)/found.OwnerId.Length == 0/' "$handler"
+          if grep -q "CanAccessAsync" "$handler"; then echo "::error::no pude sacar el chequeo de $handler"; exit 1; fi
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation-access.log" 2>&1; then
+            echo "::error::Dune no falló con una slice que carga un recurso con dueño sin chequear el acceso"
+            exit 1
+          fi
+          if ! grep -q "DUNE0037" "$RUNNER_TEMP/violation-access.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation-access.log"
+            echo "::error::el build falló, pero no por DUNE0037"
+            exit 1
+          fi
+          git checkout -- "$handler"
       - name: Una ruta inexistente a propósito en un doc que viaja hace fallar a check-doc-paths
         working-directory: ${{ runner.temp }}/Acme.Shop
         run: |

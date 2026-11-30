@@ -1,0 +1,35 @@
+using ErrorOr;
+using Microsoft.EntityFrameworkCore;
+using {{Raiz}}.Features.Auth.Contracts;
+using {{Raiz}}.Features.{{Feature}}.Access;
+using {{Raiz}}.Features.{{Feature}}.Domain;
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed partial record {{Slice}}Command
+{
+    public sealed class Handler
+    {
+        private readonly {{Feature}}DbContext _db;
+        private readonly IAuthModule _auth;
+
+        public Handler({{Feature}}DbContext db, IAuthModule auth)
+        {
+            _db = db;
+            _auth = auth;
+        }
+
+        public async Task<ErrorOr<Success>> Handle({{Slice}}Command command, CancellationToken ct)
+        {
+            {{Entidad}}? entity = await _db.{{DbSet}}.SingleOrDefaultAsync(e => e.Id == command.Id, ct);
+            if (entity is null)
+                return {{Entidad}}Errors.NotFound(command.Id);
+
+            if (!await _auth.CanAccessAsync(command.CallerId, entity, {{Feature}}Permissions.{{Permiso}}, ct))
+                return {{Entidad}}Errors.Forbidden;
+
+            return Result.Success;
+        }
+    }
+}

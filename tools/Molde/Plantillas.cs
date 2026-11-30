@@ -21,14 +21,16 @@ public static class Plantillas
         return texto;
     }
 
+    public static bool Existe(string plantilla) => Recurso(plantilla) is not null;
+
+    private static string? Recurso(string plantilla) =>
+        typeof(Plantillas).Assembly.GetManifestResourceNames()
+            .FirstOrDefault(n => string.Equals(n.Replace('\\', '/'), "Plantillas/" + plantilla + ".txt", StringComparison.Ordinal));
+
     private static string Leer(string plantilla)
     {
         Assembly assembly = typeof(Plantillas).Assembly;
-        string buscado = "Plantillas/" + plantilla + ".txt";
-        string? recurso = assembly.GetManifestResourceNames()
-            .FirstOrDefault(n => string.Equals(n.Replace('\\', '/'), buscado, StringComparison.Ordinal));
-        if (recurso is null)
-            throw new MoldeException($"el molde no trae la plantilla {buscado}");
+        string recurso = Recurso(plantilla) ?? throw new MoldeException($"el molde no trae la plantilla Plantillas/{plantilla}.txt");
 
         using Stream stream = assembly.GetManifestResourceStream(recurso)!;
         using var reader = new StreamReader(stream);
