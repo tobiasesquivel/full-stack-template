@@ -24,15 +24,19 @@ public static class PiezaSlice
             throw new MoldeException($"--ruta empieza con '/' o es vacía: '{ruta}'");
 
         string archivoDeFeature = proyecto.ArchivoDeFeature(feature);
-        (string grupo, string prefijo, bool autenticado) = ArchivoCSharp.GrupoDeRutas(plan.Leer(archivoDeFeature), proyecto.Relativa(archivoDeFeature));
-        ExigirRutaLibre(proyecto, feature, esQuery ? "Get" : "Post", prefijo, ruta);
+        string textoDeFeature = plan.Leer(archivoDeFeature);
+        (string grupo, string prefijo, bool autenticado, bool anonimo) = ArchivoCSharp.GrupoDeRutas(textoDeFeature, proyecto.Relativa(archivoDeFeature));
+        if (anonimo)
+            throw new MoldeException($"el grupo {prefijo} de {feature} es anónimo (AllowAnonymous) y la slice que genera el molde lee el usuario de la sesión; generala en una feature cuyo grupo pida sesión");
+
+        ExigirRutaLibre(proyecto, feature, textoDeFeature, esQuery ? "Get" : "Post", prefijo, ruta);
         var valores = new Valores(proyecto)
             .Con("Feature", feature)
             .Con("Slice", slice)
             .Con("Grupo", grupo)
             .Con("Ruta", ruta)
             .Con("Autorizacion", autenticado ? string.Empty : ".RequireAuthorization()")
-            .Con("RutaDePrueba", "api/v1" + prefijo + ruta);
+            .Con("RutaDePrueba", "api/v1" + prefijo + ConValores(ruta));
 
         string tipo = esQuery ? "query" : "comando";
         string mensaje = slice + (esQuery ? "Query" : "Command");
@@ -53,19 +57,32 @@ public static class PiezaSlice
         Registro.EnRutas(plan, feature, $"{slice}.{slice}Endpoint.Map({grupo});");
     }
 
-    private static void ExigirRutaLibre(Proyecto proyecto, string feature, string verbo, string prefijo, string ruta)
+    private static void ExigirRutaLibre(Proyecto proyecto, string feature, string textoDeFeature, string verbo, string prefijo, string ruta)
     {
         string buscada = Normalizar(ruta);
-        string carpeta = proyecto.Feature(feature);
-        foreach (string endpoint in Directory.Exists(carpeta) ? Directory.EnumerateFiles(carpeta, "*Endpoint.cs", SearchOption.AllDirectories) : [])
+        string rutas = ArchivoCSharp.CuerpoDe(textoDeFeature, ArchivoCSharp.MapEndpoints, proyecto.Relativa(proyecto.ArchivoDeFeature(feature)));
+        foreach (Match publica in Regex.Matches(rutas, @"\b(\w+)\.\1Endpoint\.Map\("))
         {
+            string endpoint = Path.Combine(proyecto.Feature(feature), publica.Groups[1].Value, $"{publica.Groups[1].Value}Endpoint.cs");
+            if (!File.Exists(endpoint))
+                continue;
+
             foreach (Match mapeo in Regex.Matches(File.ReadAllText(endpoint), $@"\.Map{verbo}\(\s*""([^""]*)"""))
             {
                 if (Normalizar(mapeo.Groups[1].Value) == buscada)
-                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{ruta}: con dos rutas iguales ASP.NET no sabe cuál correr; elegí otra con --ruta");
+                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{mapeo.Groups[1].Value}: ASP.NET compara rutas sin mayúsculas y con dos iguales no sabe cuál correr; elegí otra con --ruta");
             }
         }
     }
 
-    private static string Normalizar(string ruta) => Regex.Replace(ruta.TrimEnd('/'), @"\{[^}]*\}", "{}");
+    private static string Normalizar(string ruta) =>
+        Regex.Replace(ruta.TrimEnd('/'), @"\{[^}:]*(:[^}]*)?\}|[^{}]+", m => m.Value.StartsWith('{') ? "{" + m.Groups[1].Value + "}" : m.Value.ToLowerInvariant());
+
+    private static string ConValores(string ruta) =>
+        Regex.Replace(ruta, @"\{[^}:]*(?::([^}]*))?\}", m => m.Groups[1].Value switch
+        {
+            var r when r.StartsWith("guid", StringComparison.OrdinalIgnoreCase) => "00000000-0000-0000-0000-000000000001",
+            var r when r.StartsWith("int", StringComparison.OrdinalIgnoreCase) || r.StartsWith("long", StringComparison.OrdinalIgnoreCase) => "1",
+            _ => "valor",
+        });
 }

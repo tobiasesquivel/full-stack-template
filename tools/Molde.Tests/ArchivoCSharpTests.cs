@@ -125,8 +125,11 @@ public sealed class ArchivoCSharpTests
     {
         string publico = Feature.Replace(".RequireAuthorization()", string.Empty, StringComparison.Ordinal);
 
-        Assert.Equal(("invoices", "/invoices", true), ArchivoCSharp.GrupoDeRutas(Feature, "InvoicesFeature.cs"));
-        Assert.Equal(("invoices", "/invoices", false), ArchivoCSharp.GrupoDeRutas(publico, "InvoicesFeature.cs"));
+        string anonimo = Feature.Replace(".RequireAuthorization()", ".AllowAnonymous()", StringComparison.Ordinal);
+
+        Assert.Equal(("invoices", "/invoices", true, false), ArchivoCSharp.GrupoDeRutas(Feature, "InvoicesFeature.cs"));
+        Assert.Equal(("invoices", "/invoices", false, false), ArchivoCSharp.GrupoDeRutas(publico, "InvoicesFeature.cs"));
+        Assert.Equal(("invoices", "/invoices", false, true), ArchivoCSharp.GrupoDeRutas(anonimo, "InvoicesFeature.cs"));
     }
 
     [Fact]

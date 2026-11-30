@@ -99,13 +99,14 @@ public static partial class ArchivoCSharp
         return string.Join('\n', lineas);
     }
 
-    public static (string Variable, string Prefijo, bool Autenticado) GrupoDeRutas(string texto, string archivo)
+    public static (string Variable, string Prefijo, bool Autenticado, bool Anonimo) GrupoDeRutas(string texto, string archivo)
     {
         Match grupo = Grupo().Match(CuerpoDe(texto, MapEndpoints, archivo));
         if (!grupo.Success)
             throw new MoldeException($"`MapEndpoints` de {archivo} no declara un grupo (`RouteGroupBuilder <grupo> = api.MapGroup(\"/<ruta>\")`); el molde registra la ruta de la slice en ese grupo");
 
-        return (grupo.Groups[1].Value, grupo.Groups[2].Value, grupo.Groups[3].Value.Contains(".RequireAuthorization()", StringComparison.Ordinal));
+        string cadena = grupo.Groups[3].Value;
+        return (grupo.Groups[1].Value, grupo.Groups[2].Value, cadena.Contains(".RequireAuthorization()", StringComparison.Ordinal), cadena.Contains(".AllowAnonymous()", StringComparison.Ordinal));
     }
 
     public static string? Constante(string texto, string nombre)

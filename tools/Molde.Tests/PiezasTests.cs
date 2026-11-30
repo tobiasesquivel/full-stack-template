@@ -319,6 +319,77 @@ public sealed class PiezasTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_proyecto.Feature("Invoices"), "InspectInvoices")));
     }
 
+    [Fact]
+    public void Contract_RegistraLaPublicacionConElTipoCalificado()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+
+        string feature = Leer(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"), "InvoicesFeature.cs");
+
+        Assert.Contains("services.AddIntegrationEventPublication<Contracts.InvoicePaidInfo>(", feature, StringComparison.Ordinal);
+        Assert.Contains("services.AddEventHandler<Domain.Events.InvoicePaid, PublishInvoicePaid.InvoicePaidPublisher>();", feature, StringComparison.Ordinal);
+        Assert.DoesNotContain("using Acme.Shop.Features.Invoices.Contracts;", feature, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_ConUnaRutaQueSoloCambiaMayusculas_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("comando", "CreateInvoice", "--feature", "Invoices"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("comando", "RegisterInvoice", "--feature", "Invoices", "--ruta", "/CREATE-INVOICE"));
+
+        Assert.Contains("ya mapea POST /invoices/create-invoice", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Query_ConOtraRestriccionDeParametro_SeAceptaYSuTestCompletaLaRuta()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("query", "GetInvoice", "--feature", "Invoices", "--ruta", "/{id:guid}"));
+
+        Resultado resultado = Planear("query", "GetLegacyInvoice", "--feature", "Invoices", "--ruta", "/{legacyId:int}");
+
+        Assert.Contains("\"api/v1/invoices/1\"", Leer(resultado, "GetLegacyInvoiceTests.cs"), StringComparison.Ordinal);
+        Assert.Contains("\"api/v1/invoices/00000000-0000-0000-0000-000000000001\"", File.ReadAllText(Path.Combine(_proyecto.Feature("Invoices"), "GetInvoice", "GetInvoiceTests.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_ConLaRutaDeUnaSliceInterna_SeAcepta()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        string feature = _proyecto.ArchivoDeFeature("Invoices");
+        File.WriteAllText(feature, File.ReadAllText(feature).TrimEnd().TrimEnd('}') + """
+
+                public void MapInternalEndpoints(RouteGroupBuilder internalApi)
+                {
+                    CheckInvoices.CheckInvoicesEndpoint.Map(internalApi);
+                }
+            }
+
+            """);
+        Directory.CreateDirectory(Path.Combine(_proyecto.Feature("Invoices"), "CheckInvoices"));
+        File.WriteAllText(Path.Combine(_proyecto.Feature("Invoices"), "CheckInvoices", "CheckInvoicesEndpoint.cs"), "internalApi.MapPost(\"/invoice-checks\", HandleAsync);");
+
+        Resultado resultado = Planear("comando", "CheckInvoice", "--feature", "Invoices", "--ruta", "/invoice-checks");
+
+        Assert.Contains(resultado.Plan.Rutas, r => r.EndsWith("CheckInvoiceEndpoint.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Query_EnUnGrupoAnonimo_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        string feature = _proyecto.ArchivoDeFeature("Invoices");
+        File.WriteAllText(feature, File.ReadAllText(feature).Replace(".RequireAuthorization()", ".AllowAnonymous()", StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoiceStatus", "--feature", "Invoices"));
+
+        Assert.Contains("es anónimo", error.Message, StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         Directory.Delete(_raiz, recursive: true);

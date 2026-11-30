@@ -33,15 +33,13 @@ public static class PiezaContract
         Registro.EnServicios(
             plan,
             feature,
-            $"services.AddIntegrationEventPublication<{evento}Info>({clase}.{evento}, {clase}.Version, {clase}.Exchange);",
-            $"{raiz}.Features.{feature}.Contracts",
+            $"services.AddIntegrationEventPublication<Contracts.{evento}Info>({clase}.{evento}, {clase}.Version, {clase}.Exchange);",
             $"{raiz}.Features.{feature}.MessageNames",
             $"{raiz}.Infrastructure.Messaging");
         Registro.EnServicios(
             plan,
             feature,
-            $"services.AddEventHandler<{evento}, {publicar}.{evento}Publisher>();",
-            $"{raiz}.Features.{feature}.Domain.Events",
+            $"services.AddEventHandler<Domain.Events.{evento}, {publicar}.{evento}Publisher>();",
             $"{raiz}.Infrastructure.Messaging.Outbox");
 
         string slice = argumentos.Opcional("slice") ?? $"Apply{evento}";
