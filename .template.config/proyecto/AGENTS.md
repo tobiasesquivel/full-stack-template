@@ -60,6 +60,8 @@ npm ci --prefix dune
 node dune/gates/check-comments.mjs --root .
 node dune/gates/check-structure.mjs
 node dune/gates/check-runbooks.mjs
+node dune/gates/check-doc-paths.mjs
+node --test dune/gates/check-doc-paths.test.mjs
 node dune/gates/check-secrets.mjs
 ```
 

@@ -24,6 +24,7 @@ Terminado cuando ninguna feature del monolito importa nada de la feature extraí
 - El `.csproj` del monolito hace las dos cosas: deja de compilar la carpeta (`<Compile Remove="$(BackendRoot)/Features/<Feature>/**" />`) y lo declara con `DuneHostExcludedFeatures`. Declarar sin sacar no alcanza: `check-host-items` falla y lista los archivos de la feature que el monolito sigue compilando.
 - Sumá el proyecto a la solución. Las migraciones de la feature se generan ahora con `--project` y `--startup-project` del host nuevo.
 - Configurá `Services:<Servicio>:BaseAddress` en cada lado que llama al otro.
+- **Pruebas.** El proyecto de `backend/Tests/` referencia el `.csproj` del host nuevo, como referencia el del monolito; sin eso, una prueba que usa el contexto de la feature no compila. Las pruebas que llaman a la feature por HTTP necesitan los dos procesos: `backend/Tests/Support/Hosts/ApiPair.cs` arranca hoy solo el monolito, y el del template suma el host de Tasks y reparte cada request con `InMemoryRoutes` ([ApiPair.cs del template](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Tests/Support/Hosts/ApiPair.cs)). Sin ese cambio, la ruta de la feature llega al monolito y responde 404.
 
 ## 3. Conectar el proceso
 
@@ -33,6 +34,6 @@ Terminado cuando ninguna feature del monolito importa nada de la feature extraí
 
 ## 4. Desplegar
 
-El proceso nuevo sale primero, y el monolito sin la feature después, en un solo release: así nadie se queda sin quien responda. Los tests de dos procesos del template (`ApiPair`) son el modelo para probar el corte: [backend/Tests/Support/Hosts](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Tests/Support/Hosts).
+El proceso nuevo sale primero, y el monolito sin la feature después, en un solo release: así nadie se queda sin quien responda.
 
 Terminado cuando la sección "Verificación" de [AGENTS.md](../../../AGENTS.md) da `PASS` y el smoke del gateway llega a la feature por su ruta.

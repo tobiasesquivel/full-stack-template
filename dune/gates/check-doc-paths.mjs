@@ -15,7 +15,8 @@ const FILE_EXTENSIONS = new Set([
   'conf', 'toml', 'tsv', 'txt', 'html', 'css', 'md', 'xml', 'ps1', 'example',
 ]);
 const MIME_TYPES = new Set(['application', 'text', 'image', 'audio', 'video', 'multipart', 'font', 'model', 'message']);
-const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.<>{}*-]+(?:\/[\p{L}\p{N}_.<>{}*-]+)*\/?$/u;
+const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.<>{}*()-]+(?:\/[\p{L}\p{N}_.<>{}*()-]+)*\/?$/u;
+const ESCAPABLE = /[!-/:-@[-`{-~]/;
 const EXCEPTION = /<!--\s*ruta-no-existe:\s*(\S+)\s+\(\s*([^)\s][^)]*)\)\s*-->/g;
 
 function parseArgs(argv) {
@@ -77,8 +78,11 @@ function sharedDocs(root, files) {
   return files.filter(file => patterns.some(pattern => path.posix.matchesGlob(file, pattern)));
 }
 
+const count = (text, char) => text.split(char).length - 1;
+
 function looksLikePath(token) {
   if (!PATH_TOKEN.test(token) || !/\p{L}/u.test(token) || token.includes('</')) return false;
+  if (count(token, '(') !== count(token, ')')) return false;
   const segments = token.replace(/\/+$/, '').split('/');
   if (segments.length === 2 && MIME_TYPES.has(segments[0])) return false;
   if (token.includes('/')) return true;
@@ -87,7 +91,10 @@ function looksLikePath(token) {
 }
 
 function unquoted(word) {
-  return word.replace(/^["'(]+|["'),;:.]+$/g, '');
+  let clean = word.replace(/^["']+|["',;:.]+$/g, '');
+  while (clean.startsWith('(') && count(clean, '(') > count(clean, ')')) clean = clean.slice(1);
+  while (clean.endsWith(')') && count(clean, ')') > count(clean, '(')) clean = clean.slice(0, -1).replace(/[,;:.]+$/, '');
+  return clean;
 }
 
 function codePaths(text, line) {
@@ -99,37 +106,45 @@ function codePaths(text, line) {
     .map(target => ({ line, kind: 'código', target }));
 }
 
-function inlineDestinations(text) {
-  const destinations = [];
-  for (let start = text.indexOf(']('); start !== -1; start = text.indexOf('](', start + 2)) {
-    let i = start + 2;
-    while (text[i] === ' ' || text[i] === '\t') i += 1;
-    if (text[i] === '<') {
-      const end = text.indexOf('>', i);
-      if (end !== -1) destinations.push(text.slice(i + 1, end));
+function readDestination(text, from, { inline }) {
+  let i = from;
+  while (text[i] === ' ' || text[i] === '\t') i += 1;
+  if (i >= text.length) return { unreadable: true };
+  let destination = '';
+  if (text[i] === '<') {
+    for (i += 1; i < text.length && text[i] !== '>'; i += 1) {
+      if (text[i] === '\\' && ESCAPABLE.test(text[i + 1] ?? '')) i += 1;
+      destination += text[i];
+    }
+    return i < text.length ? { destination } : { unreadable: true };
+  }
+  for (let depth = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === '\\' && ESCAPABLE.test(text[i + 1] ?? '')) {
+      destination += text[i + 1];
+      i += 1;
       continue;
     }
-    let destination = '';
-    for (let depth = 0; i < text.length; i += 1) {
-      const char = text[i];
-      if (char === '\\' && /[!-/:-@[-`{-~]/.test(text[i + 1] ?? '')) {
-        destination += text[i + 1];
-        i += 1;
-        continue;
-      }
-      if (/\s/.test(char) || (char === ')' && depth === 0)) break;
-      if (char === '(') depth += 1;
-      if (char === ')') depth -= 1;
-      destination += char;
-    }
-    if (destination) destinations.push(destination);
+    if (/\s/.test(char) || (inline && char === ')' && depth === 0)) break;
+    if (char === '(') depth += 1;
+    if (char === ')') depth -= 1;
+    destination += char;
   }
-  return destinations;
+  return { destination };
+}
+
+function linkDestinations(prose) {
+  const found = [];
+  for (let start = prose.indexOf(']('); start !== -1; start = prose.indexOf('](', start + 2)) {
+    found.push(readDestination(prose, start + 2, { inline: true }));
+  }
+  const definition = prose.match(/^ {0,3}\[[^\]]+\]:/);
+  if (definition) found.push(readDestination(prose, definition[0].length, { inline: false }));
+  return found;
 }
 
 function linkTarget(destination) {
-  let target = destination.trim();
-  if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
+  const target = destination.trim();
   if (!target || target.startsWith('#')) return null;
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target) || target.startsWith('//')) return { url: target };
   const local = target.replace(/[#?].*$/, '');
@@ -164,10 +179,11 @@ export function referencesIn(markdown) {
         references.push(...codePaths(code.trim(), lineNumber));
         return ' ';
       });
-    const destinations = inlineDestinations(prose);
-    const definition = prose.match(/^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)/);
-    if (definition) destinations.push(definition[1]);
-    for (const destination of destinations) {
+    for (const { destination, unreadable } of linkDestinations(prose)) {
+      if (unreadable) {
+        references.push({ line: lineNumber, kind: 'ilegible', target: line.trim() });
+        continue;
+      }
       const target = linkTarget(destination);
       if (target?.path) references.push({ line: lineNumber, kind: 'link', target: target.path });
       else if (target?.url) references.push({ line: lineNumber, kind: 'url', target: target.url });
@@ -236,6 +252,10 @@ function checkDoc(root, doc, context) {
   const violations = [];
   const used = new Set();
   for (const reference of references) {
+    if (reference.kind === 'ilegible') {
+      violations.push(`${doc}:${reference.line}: el destino de un link no se puede leer en esta línea (sigue en la siguiente o le falta el ">"): escribilo entero en la misma línea, así el gate lo revisa`);
+      continue;
+    }
     if (reference.kind === 'url') {
       const link = templateLink(reference.target, context.repository);
       const problem = link && templateLinkProblem(link, context);

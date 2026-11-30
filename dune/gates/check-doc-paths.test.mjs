@@ -144,6 +144,19 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ '.claude/skills/agregar-feature/SKILL.md': skill }), 'falta .agents/skills/agregar-feature/SKILL.md');
   });
 
+  it('falla con un link cuyo destino no puede leer en su línea', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver [la guía](\ndocs/ausente.md).\n' }), 'docs/guia.md:1: el destino de un link no se puede leer');
+    await assertFails(project({ 'docs/guia.md': 'Ver [g].\n\n[g]:\n  docs/ausente.md\n' }), 'docs/guia.md:3: el destino de un link no se puede leer');
+    await assertFails(project({ 'docs/guia.md': 'Ver [la guía](<docs/ausente.md\n' }), 'docs/guia.md:1: el destino de un link no se puede leer');
+  });
+
+  it('lee escapes dentro de <...> y paréntesis en una ruta de código', async () => {
+    const ok = await check(project({ 'docs/guia-(vigente).md': '# G\n', 'docs/indice.md': 'Ver [g](<guia-\\(vigente\\).md>) y `cat docs/guia-(vigente).md`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/guia-(ausente).md`.\n' }), '"docs/guia-(ausente).md"');
+    await assertFails(project({ 'docs/guia.md': `${FENCE}sh\ndocker compose --file=docs/compose-(ausente).yaml config\n${FENCE}\n` }), '"docs/compose-(ausente).yaml"');
+  });
+
   it('lee la ruta de una opción --nombre=valor', async () => {
     await assertFails(project({ 'docs/guia.md': 'Corré `docker compose --file=compose.legacy.yaml config`.\n' }), 'docs/guia.md:1', '"compose.legacy.yaml"');
   });
