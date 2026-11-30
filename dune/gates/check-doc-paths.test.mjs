@@ -219,6 +219,17 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': 'Corré `node --test dune/gates/**/falta.mjs`.\n' }), '"dune/gates/**/falta.mjs"');
   });
 
+  it('entre comillas, una ruta puede tener cualquier carácter', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía de alertas, trazas y métricas.md"`.\n' }), '"docs/Guía de alertas, trazas y métricas.md"');
+    const ok = await check(project({ 'docs/Notas; versión [1], 50%.md': '# N\n', 'docs/guia.md': 'Corré `cat "docs/Notas; versión [1], 50%.md"`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+  });
+
+  it('una excepción mostrada como código no cuenta', async () => {
+    const ok = await check(project({ 'docs/guia.md': 'La sintaxis es `<!-- ruta-no-existe: <ruta> (motivo) -->`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+  });
+
   it('un link a la raíz del proyecto existe', async () => {
     const ok = await check(project({ 'docs/guia.md': 'Ver [la raíz](../) y [esta carpeta](./).\n' }));
     assert.equal(ok.code, 0, ok.output);

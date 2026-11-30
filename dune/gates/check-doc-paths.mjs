@@ -103,41 +103,67 @@ function unquoted(word) {
 function shellWords(text) {
   const words = [];
   let word = '';
+  let raw = '';
+  let quoted = '';
   let quote = null;
   const close = () => {
-    if (word) words.push(word);
+    if (word) words.push({ text: word, quoted: /^(["'])[^"']*\1[,;:.)]*$/.test(raw) ? quoted : null });
     word = '';
+    raw = '';
+    quoted = '';
   };
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
     const placeholder = quote ? null : text.slice(i).match(/^<\p{L}[\p{L}\p{N}_.-]*>/u)?.[0];
     if (quote) {
-      if (char === quote) quote = null;
-      else word += char;
+      raw += char;
+      if (char === quote) {
+        quote = null;
+      } else {
+        word += char;
+        quoted += char;
+      }
     } else if (char === '\\' && /\s/.test(text[i + 1] ?? '')) {
       word += text[i + 1];
+      raw += char + text[i + 1];
       i += 1;
     } else if (char === '"' || char === "'") {
       quote = char;
+      raw += char;
     } else if (placeholder) {
       word += placeholder;
+      raw += placeholder;
       i += placeholder.length - 1;
     } else if (/[\s|;&<>]/.test(char)) {
       close();
     } else {
       word += char;
+      raw += char;
     }
   }
   close();
   return words;
 }
 
+function looksLikeQuotedPath(text) {
+  if (!/\p{L}/u.test(text) || /[\r\n]/.test(text) || /^(?:[/-]|[A-Za-z][A-Za-z0-9+.-]*:)/.test(text)) return false;
+  if (text.includes('/')) return true;
+  const extension = text.match(/\.([a-z0-9]+)$/)?.[1];
+  return extension !== undefined && FILE_EXTENSIONS.has(extension);
+}
+
 function codePaths(text) {
-  return shellWords(text)
-    .map(unquoted)
-    .map(word => unquoted(word.match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? word))
-    .map(word => word.replaceAll('\\', '/'))
-    .filter(looksLikePath);
+  const paths = [];
+  for (const { text: word, quoted } of shellWords(text)) {
+    if (quoted !== null) {
+      const candidate = quoted.replaceAll('\\', '/');
+      if (looksLikeQuotedPath(candidate)) paths.push(candidate);
+      continue;
+    }
+    const value = unquoted(unquoted(word).match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? unquoted(word)).replaceAll('\\', '/');
+    if (looksLikePath(value)) paths.push(value);
+  }
+  return paths;
 }
 
 function decodedPath(local) {
@@ -162,7 +188,10 @@ function linkTarget(href) {
 
 export function referencesIn(markdown) {
   const lines = markdown.split(/\r?\n/);
-  const exceptions = lines.flatMap((line, index) => [...line.matchAll(EXCEPTION)].map(match => ({ line: index + 1, target: match[1] ?? match[2] })));
+  const exceptions = [];
+  const addExceptions = (html, line) => {
+    for (const match of html.matchAll(EXCEPTION)) exceptions.push({ line, target: match[1] ?? match[2] });
+  };
   const references = [];
   const lastLine = new Map();
   const lineOf = (key, map, needles) => {
@@ -184,6 +213,10 @@ export function referencesIn(markdown) {
   };
   const env = {};
   for (const token of markdownParser.parse(markdown, env)) {
+    if (token.type === 'html_block') {
+      token.content.split('\n').forEach((html, i) => addExceptions(html, token.map[0] + i + 1));
+      continue;
+    }
     if (token.type === 'fence' || token.type === 'code_block') {
       const first = token.map[0] + (token.type === 'fence' ? 1 : 0);
       token.content.split('\n').forEach((text, i) => {
@@ -194,6 +227,8 @@ export function referencesIn(markdown) {
     for (const child of token.type === 'inline' ? token.children : []) {
       if (child.type === 'code_inline') {
         for (const target of codePaths(child.content)) references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
+      } else if (child.type === 'html_inline') {
+        addExceptions(child.content, lineOf(`html:${child.content}`, token.map, [child.content]));
       } else if (child.type === 'link_open' || child.type === 'image') {
         addLink(child.attrGet(child.type === 'image' ? 'src' : 'href'), token.map, 'link');
       }
