@@ -123,9 +123,16 @@ Estados: `pendiente`, `en curso`, `cerrado`, `bloqueado (⏸ decisión de Tobi)`
 
 Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda usa dos proyectos descartables con el mismo nombre, `Taskboard` (en `taskboard-a` y `taskboard-b`), creados con `dotnet new fst` fuera de este repo; la primera ronda, desde `32d9d36`. Agentes que no saben que es una prueba construyen una app de tareas con los mismos pedidos en los dos proyectos y en cada ronda; lo que hacen se compara con `Tasks` y `Projects`. Los pedidos, con su texto exacto, están en [prueba-template/pedidos.md](prueba-template/pedidos.md). Cada hueco se arregla en su paso, con su fila acá.
 
+**Ronda 1, pedido 1 (tareas):** comparación en [prueba-template/ronda-1-pedido-1.md](prueba-template/ronda-1-pedido-1.md), con el inventario previo en [prueba-template/inventario.md](prueba-template/inventario.md). Los dos agentes usaron Molde y acertaron en estructura, CQRS, keyset, lectura proyectada, idempotencia y cierre de cuenta. Huecos en los dos: permisos sin chequear (P1), concurrencia sin guía (P2), las condiciones de cada patrón no viajan (P3) y prosa que nombra código ausente (P4). Bugs de la referencia: P5. Errores aislados: ninguno. El pedido nombraba mal el acceso de un admin; corregido para la ronda 2 ("Historia" en `pedidos.md`).
+
 | Paso | Qué | Estado | Evidencia |
 |---|---|---|---|
 | P0 | `AGENTS.md`: todo el template es el estándar de cada proyecto, y el tramo autónomo de la prueba | cerrado | PR #136 |
+| P1 | Los permisos se chequean: Molde genera handlers que chequean dueño o permiso, y Dune lo exige | pendiente | |
+| P2 | Concurrencia optimista desde Molde: la entidad trae su versión y la edición responde 409; `Tasks` y `Projects` con el mismo mecanismo | pendiente | |
+| P3 | Las condiciones de cada patrón viajan al `AGENTS.md` y a la skill del proyecto | pendiente | |
+| P4 | Los docs que viajan no nombran código que no viaja | pendiente | |
+| P5 | Bugs de la referencia que mostró la prueba | pendiente | |
 
 ## Pendientes fuera de alcance
 
