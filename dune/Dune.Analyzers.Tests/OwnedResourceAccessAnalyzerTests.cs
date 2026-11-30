@@ -291,6 +291,10 @@ public sealed class OwnedResourceAccessAnalyzerTests
                         db.AddRange([Note.Create(message.CallerId), .. new[] { Note.Create(message.CallerId) }]);
                         return 204;
                 """),
+            Handler("Notes", "EnterNote", "Command", """
+                        db.Entry(new Note { Id = message.Id, OwnerId = message.CallerId }).State = EntityState.Added;
+                        return 204;
+                """),
             Handler("Notes", "WrapNotes", "Command", """
                         if (!await auth.HasPermissionAsync(message.CallerId, NotesPermissions.Create, ct))
                             return 403;
@@ -314,17 +318,17 @@ public sealed class OwnedResourceAccessAnalyzerTests
             new[]
             {
                 ("backend/Features/Notes/ArchiveNote/ArchiveNoteCommandHandler.cs", 20, "carga 'Note'"),
-                ("backend/Features/Notes/BulkNote/BulkNoteCommandHandler.cs", 20, "da de alta por el DbContext sin tipo"),
-                ("backend/Features/Notes/CloneNotes/CloneNotesCommandHandler.cs", 20, "da de alta por el DbContext sin tipo"),
+                ("backend/Features/Notes/BulkNote/BulkNoteCommandHandler.cs", 20, "da de alta 'Note'"),
+                ("backend/Features/Notes/CloneNotes/CloneNotesCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/CopyNote/CopyNoteCommandHandler.cs", 24, "da de alta 'Note'"),
                 ("backend/Features/Notes/DeleteNote/DeleteNoteCommandHandler.cs", 20, "carga 'Note'"),
                 ("backend/Features/Notes/DraftNote/DraftNoteCommandHandler.cs", 23, "da de alta 'Note'"),
+                ("backend/Features/Notes/EnterNote/EnterNoteCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/ImportNote/ImportNoteCommandHandler.cs", 20, "da de alta 'Note'"),
-                ("backend/Features/Notes/ImportNotes/ImportNotesCommandHandler.cs", 20, "da de alta por el DbContext sin tipo"),
+                ("backend/Features/Notes/ImportNotes/ImportNotesCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/PinNote/PinNoteCommandHandler.cs", 20, "carga 'Note'"),
-                ("backend/Features/Notes/SeedNotes/SeedNotesCommandHandler.cs", 20, "da de alta por el DbContext sin tipo"),
+                ("backend/Features/Notes/SeedNotes/SeedNotesCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/TouchNote/TouchNoteCommandHandler.cs", 20, "carga 'Note'"),
-                ("backend/Features/Notes/WrapNotes/WrapNotesCommandHandler.cs", 23, "da de alta por el DbContext sin tipo"),
             },
             Findings(diagnostics));
     }

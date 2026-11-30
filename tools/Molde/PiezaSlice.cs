@@ -111,7 +111,12 @@ public static class PiezaSlice
             if (!File.Exists(endpoint))
                 continue;
 
-            foreach (Match mapeo in Regex.Matches(File.ReadAllText(endpoint), $@"\.Map{verbo}\(\s*""([^""]*)"""))
+            string texto = File.ReadAllText(endpoint);
+            Match sinTexto = Regex.Match(texto, $@"\.Map{verbo}\(\s*(?!""[^""]*""\s*[,)])([^,)]*)");
+            if (sinTexto.Success)
+                throw new MoldeException($"{proyecto.Relativa(endpoint)} mapea {verbo.ToUpperInvariant()} con una ruta que no está escrita como texto ({sinTexto.Groups[1].Value.Trim()}), así que el molde no puede saber si choca con la de la slice nueva; escribila como texto literal y volvé a correr el molde");
+
+            foreach (Match mapeo in Regex.Matches(texto, $@"\.Map{verbo}\(\s*""([^""]*)"""))
             {
                 if (Rutas.Chocan(mapeo.Groups[1].Value, ruta))
                     throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{mapeo.Groups[1].Value}: ASP.NET compara rutas sin mayúsculas y con dos iguales no sabe cuál correr, y el molde cuenta como iguales dos segmentos con parámetros aunque cambie su forma o su restricción ({{id:guid}}, {{x:bool}} o {{a}}-{{b}}), y suma los parámetros opcionales y los catch-all, porque no imita al router; elegí otra con --ruta");

@@ -67,7 +67,6 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
         var loads = new ConcurrentQueue<(Location Location, ITypeSymbol Type)>();
         var inserts = new ConcurrentQueue<(Location Location, ITypeSymbol Type)>();
         var checks = new ConcurrentQueue<string>();
-        var untyped = new ConcurrentQueue<Location>();
         context.RegisterOperationAction(
             operation =>
             {
@@ -89,25 +88,25 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
                 {
                     inserts.Enqueue((invocation.Syntax.GetLocation(), inserted));
                 }
-                else if (IsUntypedInsert(method, operation.Compilation))
+                else if (CreatedEntity(method, owned) is { } created)
                 {
-                    untyped.Enqueue(invocation.Syntax.GetLocation());
+                    inserts.Enqueue((invocation.Syntax.GetLocation(), created));
                 }
             },
             OperationKind.Invocation);
+        context.RegisterOperationAction(
+            operation =>
+            {
+                if (operation.Operation.Type is { } created && IsOwnedEntity(created, owned))
+                {
+                    inserts.Enqueue((operation.Operation.Syntax.GetLocation(), created));
+                }
+            },
+            OperationKind.ObjectCreation);
 
         context.RegisterSymbolEndAction(end =>
         {
             var permissions = feature + "Permissions";
-            foreach (var location in untyped)
-            {
-                end.ReportDiagnostic(Diagnostic.Create(
-                    DuneDiagnostics.OwnedResourceAccess,
-                    location,
-                    handler.ContainingType.Name,
-                    "da de alta por el DbContext sin tipo (Add, AddRange, AddAsync o AddRangeAsync que reciben object): DUNE0037 no puede ver qué entidades entran ni si alguna tiene dueño. Dalas de alta por su DbSet (`_db.<Entidades>.AddRange(...)`) o con Add<TEntity>"));
-            }
-
             if (loads.TryPeek(out var load) && !checks.Contains("access"))
             {
                 end.ReportDiagnostic(Diagnostic.Create(
@@ -192,11 +191,21 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
         return entity is not null && IsOwned(entity, owned) ? entity : null;
     }
 
-    private static bool IsUntypedInsert(IMethodSymbol method, Compilation compilation) =>
-        Inserts.Contains(method.Name)
-        && !method.IsGenericMethod
+    private static ITypeSymbol? CreatedEntity(IMethodSymbol method, INamedTypeSymbol owned) =>
+        method.IsStatic
         && method.ContainingType is { } type
-        && IsDbContext(type, compilation);
+        && SymbolEqualityComparer.Default.Equals(method.ReturnType.OriginalDefinition, type.OriginalDefinition)
+        && IsOwnedEntity(type, owned)
+            ? type
+            : null;
+
+    private static bool IsOwnedEntity(ITypeSymbol type, INamedTypeSymbol owned)
+    {
+        var ns = DuneSymbols.NamespaceOf(type);
+        return IsOwned(type, owned)
+            && ns.IndexOf(".Features.", StringComparison.Ordinal) >= 0
+            && (ns.EndsWith(".Domain", StringComparison.Ordinal) || ns.IndexOf(".Domain.", StringComparison.Ordinal) >= 0);
+    }
 
     private static bool IsDbContext(INamedTypeSymbol type, Compilation compilation) =>
         (type.Name.Equals("DbContext", StringComparison.Ordinal) && DuneSymbols.NamespaceOf(type).Equals("Microsoft.EntityFrameworkCore", StringComparison.Ordinal))

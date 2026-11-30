@@ -580,6 +580,20 @@ public sealed class PiezasTests : IDisposable
     }
 
     [Fact]
+    public void PorId_JuntoAUnaRutaQueNoEstaEscritaComoTexto_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        Directory.CreateDirectory(Path.Combine(_proyecto.Feature("Invoices"), "GetLegacyInvoice"));
+        File.WriteAllText(Path.Combine(_proyecto.Feature("Invoices"), "GetLegacyInvoice", "GetLegacyInvoiceEndpoint.cs"), "invoices.MapGet(LegacyRoutes.ById, HandleAsync);");
+        string feature = _proyecto.ArchivoDeFeature("Invoices");
+        File.WriteAllText(feature, File.ReadAllText(feature).Replace("ListInvoices.ListInvoicesEndpoint.Map(invoices);", "ListInvoices.ListInvoicesEndpoint.Map(invoices);\n        GetLegacyInvoice.GetLegacyInvoiceEndpoint.Map(invoices);", StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id"));
+
+        Assert.Contains("no está escrita como texto (LegacyRoutes.ById)", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Proyecto_ConSuProyectoDeTests_LoCompilaEnVezDelMonolito()
     {
         Assert.Null(_proyecto.Pruebas);
