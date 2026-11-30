@@ -4,7 +4,7 @@ Registro vivo del [plan](plan.md). El agente lo actualiza al cerrar cada paso.
 
 ## Paso actual
 
-**Prueba del template (tramo autónomo).** P0 cerró con el PR #136. Corre la ronda 1: pedido 1 en `taskboard-a` y `taskboard-b`. Ver la sección "Prueba del template".
+**Prueba del template (tramo autónomo).** P0 cerró con el PR #136. Corre la ronda 1: el pedido 1 terminó (ver abajo) y corre el pedido 2 en `taskboard-a` y `taskboard-b`. Los arreglos P1 a P9 van de a uno. Ver la sección "Prueba del template".
 
 **La Fase T terminó.** T0 cerró con el PR #126, T1, T2 y T3 el 2026-11-27, T4, T5, T6, T7 y T8 el 2026-11-28 y T9 el 2026-11-30. Con T9 terminó el tramo autónomo de la fase Template (`AGENTS.md`, "Modo autónomo"). Ahora corre el tramo de la prueba del template (arriba). El paso 30 sigue bloqueado por la decisión de Tobi, como dice el párrafo de abajo, y se trabaja con la regla 11.
 
@@ -123,9 +123,20 @@ Estados: `pendiente`, `en curso`, `cerrado`, `bloqueado (⏸ decisión de Tobi)`
 
 Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda usa dos proyectos descartables con el mismo nombre, `Taskboard` (en `taskboard-a` y `taskboard-b`), creados con `dotnet new fst` fuera de este repo; la primera ronda, desde `32d9d36`. Agentes que no saben que es una prueba construyen una app de tareas con los mismos pedidos en los dos proyectos y en cada ronda; lo que hacen se compara con `Tasks` y `Projects`. Los pedidos, con su texto exacto, están en [prueba-template/pedidos.md](prueba-template/pedidos.md). Cada hueco se arregla en su paso, con su fila acá.
 
+**Ronda 1, pedido 1 (tareas):** comparación en [prueba-template/ronda-1-pedido-1.md](prueba-template/ronda-1-pedido-1.md), con el inventario previo en [prueba-template/inventario.md](prueba-template/inventario.md). Los dos agentes usaron Molde y acertaron en estructura, CQRS, keyset, lectura proyectada, idempotencia y cierre de cuenta. Huecos en los dos: permisos sin chequear (P1), concurrencia sin guía (P2), las condiciones de cada patrón no viajan (P3) y prosa que nombra código ausente (P4). Bugs de la referencia: P5 a P9, uno por paso (el de `xmin` va en P2). Errores aislados: ninguno. El pedido nombraba mal el acceso de un admin; corregido para la ronda 2 ("Historia" en `pedidos.md`).
+
 | Paso | Qué | Estado | Evidencia |
 |---|---|---|---|
 | P0 | `AGENTS.md`: todo el template es el estándar de cada proyecto, y el tramo autónomo de la prueba | cerrado | PR #136 |
+| P1 | Los permisos se chequean: Molde genera handlers que chequean dueño o permiso, y Dune lo exige | pendiente | |
+| P2 | Concurrencia optimista desde Molde: la entidad trae su versión y la edición responde 409; `Tasks` y `Projects` dejan `xmin` y usan el mismo mecanismo, con un test que encadena la versión del alta. Si cambia el tipo de `version` en una respuesta, corren las e2e (regla 3) | pendiente | |
+| P3 | Las condiciones de cada patrón viajan al `AGENTS.md` y a la skill del proyecto | pendiente | |
+| P4 | Los docs que viajan no nombran código que no viaja | pendiente | |
+| P5 | Referencia: el alta devuelve `CreatedAt` con la misma precisión que guarda PostgreSQL | pendiente | |
+| P6 | Referencia: editar una tarea sin `isCompleted` responde 400 en vez de reabrirla (contrato HTTP: backend, frontend y tests, regla 3) | pendiente | |
+| P7 | Referencia: `TaskItem.Update` devuelve un enum por transición y la entidad valida el título, como `Project` | pendiente | |
+| P8 | Referencia: `Projects` en el monolito no acepta un alta de un dueño ya purgado (lápida) | pendiente | |
+| P9 | Referencia: `ProjectsPermissions` suma Admin al permiso de crear, como `TasksPermissions` (hoy un Admin sin el rol User no puede crear proyectos) | pendiente | |
 
 ## Pendientes fuera de alcance
 
