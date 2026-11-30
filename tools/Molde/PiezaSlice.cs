@@ -111,17 +111,18 @@ public static class PiezaSlice
             if (!File.Exists(endpoint))
                 continue;
 
-            foreach (Match mapeo in Regex.Matches(File.ReadAllText(endpoint), @"\.(?<metodo>Map(?:Get|Post|Put|Delete|Patch|Methods)?)\s*\(\s*(?<ruta>""[^""]*""|[^,)]*)"))
+            foreach (Match mapeo in Regex.Matches(File.ReadAllText(endpoint), @"\.(?<metodo>Map(?:Get|Post|Put|Delete|Patch|Methods)?)\s*\(\s*(?<ruta>""[^""]*""(?=\s*[,)])|[^,)]*)"))
             {
                 string metodo = mapeo.Groups["metodo"].Value;
                 if (metodo is not ("Map" or "MapMethods") && metodo != "Map" + verbo)
                     continue;
 
                 string escrita = mapeo.Groups["ruta"].Value.Trim();
-                if (!escrita.StartsWith('"') && metodo == "Map")
+                bool literal = Regex.IsMatch(escrita, @"^""[^""]*""$");
+                if (!literal && metodo == "Map")
                     continue;
 
-                if (!escrita.StartsWith('"'))
+                if (!literal)
                     throw new MoldeException($"{proyecto.Relativa(endpoint)} registra una ruta con {metodo} que no está escrita como texto ({escrita}), así que el molde no puede saber si choca con la de la slice nueva; escribila como texto literal y volvé a correr el molde");
 
                 string existente = escrita[1..^1];
