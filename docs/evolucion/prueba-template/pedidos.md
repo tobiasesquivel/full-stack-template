@@ -47,4 +47,4 @@ Cuando termines, avisame con t3_thread_send al hilo coordinador (threadId <threa
 
 ## Historia
 
-- 2026-11-30, después del pedido 1 de la ronda 1: los pedidos 1 y 2 nombran el acceso de un admin a lo ajeno, que la referencia da (`TasksPermissions`, `ProjectsPermissions`) y el texto anterior negaba ("cada usuario ve y toca solo las suyas"). Los dos agentes borraron los permisos de Molde por esa frase ([ronda-1-pedido-1.md](ronda-1-pedido-1.md), hueco 1). La ronda 1 sigue con el texto viejo.
+- 2026-11-30, después del pedido 1 de la ronda 1: los pedidos 1 y 2 nombran el acceso de un admin a lo ajeno, que la referencia da (`TasksPermissions`, `ProjectsPermissions`) y el texto anterior negaba ("cada usuario ve y toca solo las suyas"). Los dos agentes borraron los permisos de Molde por esa frase ([ronda-1-pedido-1.md](ronda-1-pedido-1.md), hueco 1). La ronda 1 ya había mandado el pedido 2 con el texto anterior, el de `dbe1e41`; no cuenta como limpia porque ya tiene huecos. Desde la ronda 2 vale el texto de arriba.
