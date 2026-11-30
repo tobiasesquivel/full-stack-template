@@ -21,3 +21,24 @@ Hacelo en una rama y dejá todo commiteado con la verificación corrida. Todaví
 
 Cuando termines, avisame con t3_thread_send al hilo coordinador (threadId <threadId>, mode queue): la rama, el último commit y qué verificaste con cada resultado.
 ```
+
+## Pedido 2: proyectos
+
+Sale de lo que dejó el pedido 1, ya integrado en `main` del proyecto de prueba.
+
+```text
+Ahora quiero proyectos para agrupar las tareas. Cada usuario logueado puede:
+
+- crear un proyecto con un nombre (obligatorio, hasta 100 caracteres). Un usuario no puede tener dos proyectos con el mismo nombre, sin importar mayúsculas o espacios en los bordes
+- ver la lista de sus proyectos, paginada, y ver uno
+- renombrarlo, archivarlo y restaurarlo
+- al crear una tarea, asignarla a uno de sus proyectos que no esté archivado
+
+En cada proyecto quiero ver el nombre de su dueño, cuántas tareas tiene y cuántas están completadas, y que esos números se mantengan al día cuando se crean, completan, reabren o borran tareas.
+
+Igual que con las tareas: cada usuario ve y toca solo sus proyectos, un reintento del alta no duplica el proyecto, dos ediciones a la vez no se pisan sin aviso, y cuando se borra un usuario o cierra su cuenta, sus proyectos siguen el mismo camino que sus tareas.
+
+Hacelo en una rama y dejá todo commiteado con la verificación corrida. Todavía no hay remoto, así que no hace falta PR. Si tenés que elegir una herramienta o librería nueva, preguntame antes.
+
+Cuando termines, avisame con t3_thread_send al hilo coordinador (threadId <threadId>, mode queue): la rama, el último commit y qué verificaste con cada resultado.
+```
