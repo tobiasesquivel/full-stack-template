@@ -12,6 +12,8 @@ const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-do
 const REPO = 'https://github.com/tobiasesquivel/full-stack-template';
 const SHA = 'a'.repeat(40);
 const FENCE = '```';
+const ORIGIN = ['SHA', 'DEL', 'TEMPLATE'].join('-');
+const RENAMED = ['Template', 'App'].join('');
 
 const PROJECT_FILES = {
   'fst.json': JSON.stringify({ template: 'fst', origen: SHA, repositorio: REPO }),
@@ -92,6 +94,16 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': doc }), 'docs/guia.md:1: el texto nombra "scripts/no-existe.mjs"', 'docs/guia.md:4: el texto nombra "tools/Falta/run.mjs"');
   });
 
+  it('falla con un archivo sin carpeta que nombra un comando', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Corré `docker compose -f compose.legacy.yaml config`.\n' }), 'docs/guia.md:1', '"compose.legacy.yaml"');
+  });
+
+  it('resuelve ./ y ../ solo desde la carpeta del doc', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `./check-structure.mjs` en esta carpeta.\n' }), 'docs/guia.md:1', '"./check-structure.mjs"');
+    const result = await check(project({ 'docs/guia.md': 'Ver `./conventions.md` y `../dune/gates/check-structure.mjs`.\n' }));
+    assert.equal(result.code, 0, result.output);
+  });
+
   it('sigue leyendo después de una cerca de cierre con sangría', async () => {
     await assertFails(project({ 'AGENTS.md': `${VALID_DOC}\nY \`backend/Features/Tasks/\`.\n` }), 'AGENTS.md:16', '"backend/Features/Tasks/"');
   });
@@ -131,18 +143,18 @@ const TEMPLATE_FILES = {
   '.template.config/template.json': JSON.stringify({
     sources: [{ source: './', modifiers: [{ include: ['docs/conventions.md', 'docs/adr/*.md', '.env.example'] }] }],
   }),
-  '.template.config/proyecto/fst.json': JSON.stringify({ template: 'fst', origen: 'SHA-DEL-TEMPLATE', repositorio: REPO }),
+  '.template.config/proyecto/fst.json': JSON.stringify({ template: 'fst', origen: ORIGIN, repositorio: REPO }),
   'backend/Features/Tasks/Access/AuthSessionClient.cs': '',
-  'backend/Hosts/Tasks/TemplateApp.Tasks.csproj': '',
+  [`backend/Hosts/Tasks/${RENAMED}.Tasks.csproj`]: '',
   'docs/evolucion/progreso.md': '',
-  'docs/adr/0001-x.md': 'Pendiente en [progreso.md](../evolucion/progreso.md).\n',
+  'docs/adr/0001-x.md': `Pendiente en [progreso.md](${'..'}/evolucion/progreso.md).\n`,
 };
 
 const template = (extra = {}) => ({
   ...TEMPLATE_FILES,
   'docs/conventions.md': `Cliente: [AuthSessionClient.cs](${REPO}/tree/main/backend/Features/Tasks/Access/AuthSessionClient.cs).\n`,
   'docs/laboratorio.md': 'Solo del laboratorio: `frontend/no-existe.ts`.\n',
-  '.template.config/proyecto/AGENTS.md': `Ver [SKILL.md](.agents/skills/x/SKILL.md) y [Tasks](${REPO}/tree/SHA-DEL-TEMPLATE/backend/Hosts/Tasks).\n`,
+  '.template.config/proyecto/AGENTS.md': `Ver [SKILL.md](.agents/skills/x/SKILL.md) y [Tasks](${REPO}/tree/${ORIGIN}/backend/Hosts/Tasks).\n`,
   ...extra,
 });
 
@@ -161,12 +173,12 @@ describe('check-doc-paths en el repo del template', () => {
     await assertFails(template({ 'docs/conventions.md': `Ver [x](${REPO}/blob/main/backend/Features/Tasks/Access/AuthSessionClient.cs).\n` }), 'docs/conventions.md:1', '"blob/main"');
   });
 
-  it('falla con un link al template que nombra una ruta inexistente o un archivo con TemplateApp', async () => {
+  it('falla con un link al template que nombra una ruta inexistente o un archivo que dotnet new renombra', async () => {
     await assertFails(template({ 'docs/conventions.md': `Ver [x](${REPO}/tree/main/backend/Features/Tasks/Falta.cs).\n` }), 'no existe en este commit del template');
     await assertFails(
-      template({ '.template.config/proyecto/AGENTS.md': `Ver [x](${REPO}/blob/SHA-DEL-TEMPLATE/backend/Hosts/Tasks/TemplateApp.Tasks.csproj).\n` }),
+      template({ '.template.config/proyecto/AGENTS.md': `Ver [x](${REPO}/blob/${ORIGIN}/backend/Hosts/Tasks/${RENAMED}.Tasks.csproj).\n` }),
       '.template.config/proyecto/AGENTS.md:1',
-      'renombra TemplateApp',
+      'reescribe ese nombre (sourceName)',
     );
   });
 });

@@ -20,7 +20,8 @@ Terminado cuando ninguna feature del monolito importa nada de la feature extraí
 ## 2. Crear el host
 
 - Copiá la forma del host de Tasks del template en `backend/Hosts/<Proceso>/`: un `.csproj` que referencia solo `backend/Platform/`, `Program.cs`, un tipo marcador del ensamblado, `appsettings.json` y `Dockerfile`. Su `Program.cs` llama `AddBackendInfrastructure(migratesPlatformSchema: false)`, porque el schema de Platform lo migra solo el monolito.
-- El `.csproj` nuevo declara qué compila con `DuneHostFeatures` (la feature y Health). El del monolito deja de compilarla con `DuneHostExcludedFeatures`. `check-host-items` y DUNE0032 fallan si las dos declaraciones no coinciden con lo que compila cada host.
+- El `.csproj` nuevo compila su feature y Health (`<Compile Include="$(BackendRoot)/Features/<Feature>/**/*.cs" />`) y lo declara con `DuneHostFeatures`.
+- El `.csproj` del monolito hace las dos cosas: deja de compilar la carpeta (`<Compile Remove="$(BackendRoot)/Features/<Feature>/**" />`) y lo declara con `DuneHostExcludedFeatures`. Declarar sin sacar no alcanza: `check-host-items` falla y lista los archivos de la feature que el monolito sigue compilando.
 - Sumá el proyecto a la solución. Las migraciones de la feature se generan ahora con `--project` y `--startup-project` del host nuevo.
 - Configurá `Services:<Servicio>:BaseAddress` en cada lado que llama al otro.
 
@@ -28,7 +29,7 @@ Terminado cuando ninguna feature del monolito importa nada de la feature extraí
 
 - **Gateway.** Una ruta `/api/v1/<feature>/{**rest}` y su cluster en `gateway/appsettings.json`; la ruta general `/api/{**rest}` sigue yendo al monolito. El proceso nuevo no publica puertos: solo el gateway entra desde afuera (`check-structure`).
 - **Compose y CI.** Un servicio en `compose.yaml` con su imagen, y la imagen en el job `compose` de `.github/workflows/ci.yml`.
-- **Suscripciones viejas.** Las colas que el monolito escuchaba por la feature van a `Messaging:RetiredBindings` del host que las deja, así desaparecen de RabbitMQ.
+- **Suscripciones viejas.** Cada vínculo que ya no corresponde (exchange, routing key y cola) va a `Messaging:RetiredBindings` del host dueño de esa cola: al arrancar, ese host lo quita de RabbitMQ. La cola sigue existiendo; deja de recibir esos mensajes.
 
 ## 4. Desplegar
 

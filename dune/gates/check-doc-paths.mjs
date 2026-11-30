@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const TEMPLATE_CONFIG = '.template.config/template.json';
 const TEMPLATE_PROJECT = '.template.config/proyecto';
-const ORIGIN_PLACEHOLDER = 'SHA-DEL-TEMPLATE';
+const ORIGIN_PLACEHOLDER = ['SHA', 'DEL', 'TEMPLATE'].join('-');
+const RENAMED_ON_CREATE = new RegExp(['Template', 'App'].join(''), 'i');
 const SKILL_ROOTS = ['.agents/skills', '.claude/skills'];
 const SKIPPED_DIRS = new Set(['.git', 'node_modules', 'bin', 'obj']);
 const FILE_EXTENSIONS = new Set([
@@ -76,12 +77,11 @@ function sharedDocs(root, files) {
   return files.filter(file => patterns.some(pattern => path.posix.matchesGlob(file, pattern)));
 }
 
-function looksLikePath(token, { inCommand }) {
+function looksLikePath(token) {
   if (!PATH_TOKEN.test(token) || !/\p{L}/u.test(token) || token.includes('</')) return false;
   const segments = token.replace(/\/+$/, '').split('/');
   if (segments.length === 2 && MIME_TYPES.has(segments[0])) return false;
   if (token.includes('/')) return true;
-  if (inCommand) return false;
   const [, stem, extension] = token.match(/^(.*)\.([a-z0-9]+)$/) ?? [];
   return extension !== undefined && FILE_EXTENSIONS.has(extension) && /\p{L}/u.test(stem);
 }
@@ -90,7 +90,7 @@ function commandPaths(text, line) {
   return text
     .split(/\s+/)
     .map(raw => raw.replace(/^["'(]+|["'),;:.]+$/g, ''))
-    .filter(token => looksLikePath(token, { inCommand: true }))
+    .filter(looksLikePath)
     .map(target => ({ line, kind: 'código', target }));
 }
 
@@ -130,7 +130,7 @@ export function referencesIn(markdown) {
       .replace(/(`+)(.+?)(?<!`)\1(?!`)/g, (_, _ticks, code) => {
         const token = code.trim();
         if (/\s/.test(token)) references.push(...commandPaths(token, lineNumber));
-        else if (looksLikePath(token, { inCommand: false })) references.push({ line: lineNumber, kind: 'código', target: token });
+        else if (looksLikePath(token)) references.push({ line: lineNumber, kind: 'código', target: token });
         return ' ';
       });
     const destinations = [...prose.matchAll(/!?\[[^\]]*\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g)].map(match => match[1]);
@@ -165,12 +165,14 @@ function globToRegExp(glob) {
 }
 
 function existsInProject(target, doc, { paths, rootEntries }) {
-  const clean = target.replace(/\/+$/, '').replace(/^\.\//, '');
+  const clean = target.replace(/\/+$/, '');
   const relative = path.posix.normalize(path.posix.join(path.posix.dirname(doc), clean));
-  if (!/[<>{}*]/.test(clean) && (paths.has(path.posix.normalize(clean)) || paths.has(relative))) return true;
-  const extension = /\.[a-z0-9]+$/.test(clean) ? '' : '(?:\\.cs)?';
-  const anchored = rootEntries.has(clean.split('/')[0]);
-  const matcher = new RegExp(`${anchored ? '^' : '(?:^|/)'}${globToRegExp(clean)}${extension}$`, 'u');
+  const fromDoc = /^\.{1,2}\//.test(clean);
+  const wanted = fromDoc ? relative : clean;
+  if (!/[<>{}*]/.test(wanted) && (paths.has(path.posix.normalize(wanted)) || (!fromDoc && paths.has(relative)))) return true;
+  const extension = /\.[a-z0-9]+$/.test(wanted) ? '' : '(?:\\.cs)?';
+  const anchored = fromDoc || rootEntries.has(wanted.split('/')[0]);
+  const matcher = new RegExp(`${anchored ? '^' : '(?:^|/)'}${globToRegExp(wanted)}${extension}$`, 'u');
   for (const candidate of paths) if (matcher.test(candidate)) return true;
   return false;
 }
@@ -193,7 +195,7 @@ function templateLinkProblem(link, { isTemplate, paths }) {
   }
   const pinnedOnCreate = link.ref === ORIGIN_PLACEHOLDER || (link.kind === 'tree' && link.ref === 'main');
   if (!pinnedOnCreate) return `el link al template usa "${link.kind}/${link.ref}", que dotnet new no fija al sha de origen: usá "tree/main/" o "${ORIGIN_PLACEHOLDER}"`;
-  if (/templateapp/i.test(link.path)) return `el link al template nombra "${link.path}", y el template renombra TemplateApp: enlazá la carpeta que lo contiene`;
+  if (RENAMED_ON_CREATE.test(link.path)) return `el link al template nombra "${link.path}", y dotnet new reescribe ese nombre (sourceName) al crear el proyecto: enlazá la carpeta que lo contiene`;
   if (link.path && !paths.has(link.path)) return `el link al template nombra "${link.path}", que no existe en este commit del template`;
   return null;
 }
