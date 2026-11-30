@@ -232,7 +232,7 @@ public sealed class OwnedResourceAccessAnalyzerTests
     }
 
     [Fact]
-    public async Task LoadsWithoutCheck_ChecksWithAnotherPermission_AndAltasWithoutPermission_FailTheBuild()
+    public async Task LoadsWithoutCheck_ChecksWithAnotherPermission_AndAltasWithoutCreate_FailTheBuild()
     {
         var diagnostics = await AnalyzeAsync(
             Handler("Notes", "DeleteNote", "Command", """
@@ -265,16 +265,34 @@ public sealed class OwnedResourceAccessAnalyzerTests
             Handler("Notes", "TouchNote", "Command", """
                         Note? note = await db.Notes.SingleOrDefaultAsync(n => n.Id == message.Id, ct);
                         return note is null ? 404 : 204;
-                """, Exemption));
+                """, Exemption),
+            Handler("Notes", "BulkNote", "Command", """
+                        db.AddRange(Note.Create(message.CallerId), Note.Create(message.CallerId));
+                        return 204;
+                """),
+            Handler("Notes", "SeedNotes", "Command", """
+                        await db.AddRangeAsync(new System.Collections.Generic.List<Note> { Note.Create(message.CallerId) }, ct);
+                        return 204;
+                """),
+            Handler("Notes", "DraftNote", "Command", """
+                        if (!await auth.HasPermissionAsync(message.CallerId, NotesPermissions.Read, ct))
+                            return 403;
+
+                        db.Notes.Add(Note.Create(message.CallerId));
+                        return 204;
+                """));
 
         Assert.Equal(
             new[]
             {
                 ("backend/Features/Notes/ArchiveNote/ArchiveNoteCommandHandler.cs", 20, "carga 'Note'"),
+                ("backend/Features/Notes/BulkNote/BulkNoteCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/CopyNote/CopyNoteCommandHandler.cs", 24, "da de alta 'Note'"),
                 ("backend/Features/Notes/DeleteNote/DeleteNoteCommandHandler.cs", 20, "carga 'Note'"),
+                ("backend/Features/Notes/DraftNote/DraftNoteCommandHandler.cs", 23, "da de alta 'Note'"),
                 ("backend/Features/Notes/ImportNote/ImportNoteCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/PinNote/PinNoteCommandHandler.cs", 20, "carga 'Note'"),
+                ("backend/Features/Notes/SeedNotes/SeedNotesCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/TouchNote/TouchNoteCommandHandler.cs", 20, "carga 'Note'"),
             },
             Findings(diagnostics));

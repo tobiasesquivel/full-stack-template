@@ -26,7 +26,7 @@ public static class PiezaSlice
 
         var plan = new Plan(proyecto);
         Acceso? acceso = alta || porId
-            ? Acceso.Leer(plan, feature, alta, entidad, permiso ?? (esQuery ? "Read" : "Update"))
+            ? Acceso.Leer(plan, feature, alta, entidad, alta ? Acceso.PermisoDeAlta : permiso ?? (esQuery ? "Read" : "Update"))
             : null;
         string ruta = argumentos.Opcional("ruta") ?? (porId && esQuery ? string.Empty : "/" + Nombres.Kebab(slice));
         PlanearEn(plan, feature, slice, ruta, esQuery, acceso);
@@ -120,5 +120,5 @@ public static class PiezaSlice
         }
     }
 
-    private static string Normalizar(string ruta) => Regex.Replace(ruta.TrimEnd('/').ToLowerInvariant(), @"\{[^}]*\}", "{}");
+    private static string Normalizar(string ruta) => Regex.Replace(ruta.TrimEnd('/').ToLowerInvariant(), @"\{[^}:]*(:[^}]*)?\}", "{$1}");
 }

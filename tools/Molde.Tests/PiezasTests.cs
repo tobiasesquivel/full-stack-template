@@ -536,6 +536,46 @@ public sealed class PiezasTests : IDisposable
     }
 
     [Fact]
+    public void Comando_ConAlta_EnUnaFeatureQueDeclaraSoloCreateYRead_SeAcepta()
+    {
+        EscribirContratoDeAuth();
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        string permisos = Path.Combine(_proyecto.Feature("Invoices"), "Access", "InvoicesPermissions.cs");
+        File.WriteAllText(permisos, """
+            internal sealed class InvoicesPermissions : IFeaturePermissions
+            {
+                public const string Create = "Permissions.Invoices.Create";
+                public const string Read = "Permissions.Invoices.Read";
+
+                public IReadOnlyList<PermissionGrant> Grants { get; } =
+                [
+                    new(Create, [AppRoles.User, AppRoles.SuperAdmin]),
+                    new(Read, [AppRoles.Admin, AppRoles.SuperAdmin]),
+                ];
+            }
+
+            """);
+
+        Resultado resultado = Planear("comando", "CreateInvoice", "--feature", "Invoices", "--alta");
+
+        Assert.Contains("InvoicesPermissions.Create", Leer(resultado, "CreateInvoiceCommandHandler.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PorId_JuntoAUnaRutaConOtraRestriccionEnElMismoSegmento_SeAcepta()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        Directory.CreateDirectory(Path.Combine(_proyecto.Feature("Invoices"), "ListPaid"));
+        File.WriteAllText(Path.Combine(_proyecto.Feature("Invoices"), "ListPaid", "ListPaidEndpoint.cs"), "invoices.MapGet(\"/{paid:bool}\", HandleAsync);");
+        string feature = _proyecto.ArchivoDeFeature("Invoices");
+        File.WriteAllText(feature, File.ReadAllText(feature).Replace("ListInvoices.ListInvoicesEndpoint.Map(invoices);", "ListInvoices.ListInvoicesEndpoint.Map(invoices);\n        ListPaid.ListPaidEndpoint.Map(invoices);", StringComparison.Ordinal));
+
+        Resultado resultado = Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id");
+
+        Assert.Contains(resultado.Plan.Rutas, r => r.EndsWith("GetInvoiceEndpoint.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void PorId_ConUnPermisoQueTieneTodoUsuario_FallaSinEscribir()
     {
         Escribir(Planear("feature", "Invoices", "--con-dueño"));

@@ -13,6 +13,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
 {
     private const string OwnedResource = "TemplateApp.Shared.Domain.IOwnedResource";
     private const string TestsProject = "backend/Tests/";
+    private const string CreatePermission = "Create";
 
     private static readonly ImmutableHashSet<string> Loads = ImmutableHashSet.Create(
         StringComparer.Ordinal,
@@ -71,11 +72,11 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
             {
                 var invocation = (IInvocationOperation)operation.Operation;
                 var method = invocation.TargetMethod;
-                if (IsAccessCheck(method, owned) && AsksOwnPermission(invocation, feature))
+                if (IsAccessCheck(method, owned) && AsksOwnPermission(invocation, feature, name: null))
                 {
                     checks.Enqueue("access");
                 }
-                else if (IsPermissionCheck(method) && AsksOwnPermission(invocation, feature))
+                else if (IsPermissionCheck(method) && AsksOwnPermission(invocation, feature, CreatePermission))
                 {
                     checks.Enqueue("permission");
                 }
@@ -83,7 +84,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
                 {
                     loads.Enqueue((invocation.Syntax.GetLocation(), loaded));
                 }
-                else if (InsertedType(invocation) is { } inserted && IsOwned(inserted, owned))
+                else if (InsertedType(invocation, owned) is { } inserted)
                 {
                     inserts.Enqueue((invocation.Syntax.GetLocation(), inserted));
                 }
@@ -108,7 +109,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
                     DuneDiagnostics.OwnedResourceAccess,
                     insert.Location,
                     handler.ContainingType.Name,
-                    $"da de alta '{insert.Type.Name}', que es un IOwnedResource, y no pide el permiso de su feature: antes de crearlo, `if (!await _auth.HasPermissionAsync(callerId, {permissions}.Create, ct)) return <Errores>.Forbidden;` (IAuthModule, en el monolito: si su contrato todavía no tiene HasPermissionAsync, `comando <Slice> --feature {feature} --alta` de tools/Molde lo agrega, delegando en AccessPolicy) o `Caller.HasPermission({permissions}.Create)` (en un proceso propio). El permiso es una constante de Access/{permissions}.cs"));
+                    $"da de alta '{insert.Type.Name}', que es un IOwnedResource, y no pide el permiso Create de su feature: antes de crearlo, `if (!await _auth.HasPermissionAsync(callerId, {permissions}.Create, ct)) return <Errores>.Forbidden;` (IAuthModule, en el monolito: si su contrato todavía no tiene HasPermissionAsync, `comando <Slice> --feature {feature} --alta` de tools/Molde lo agrega, delegando en AccessPolicy) o `Caller.HasPermission({permissions}.Create)` (en un proceso propio). Otro permiso de la feature (Read, Update) no cuenta: el alta pide Create"));
             }
         });
     }
@@ -127,7 +128,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
     private static bool IsPermissionCheck(IMethodSymbol method) =>
         method.Name is "HasPermission" or "HasPermissionAsync";
 
-    private static bool AsksOwnPermission(IInvocationOperation invocation, string feature) =>
+    private static bool AsksOwnPermission(IInvocationOperation invocation, string feature, string? name) =>
         invocation.Arguments.Any(argument =>
         {
             var value = argument.Value;
@@ -137,6 +138,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
             }
 
             return value is IFieldReferenceOperation { Field: { IsConst: true } field }
+                && (name is null || field.Name.Equals(name, StringComparison.Ordinal))
                 && field.ContainingType.Name.Equals(feature + "Permissions", StringComparison.Ordinal)
                 && DuneSymbols.NamespaceOf(field.ContainingType).EndsWith(".Features." + feature + ".Access", StringComparison.Ordinal);
         });
@@ -160,7 +162,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
         return type;
     }
 
-    private static ITypeSymbol? InsertedType(IInvocationOperation invocation)
+    private static ITypeSymbol? InsertedType(IInvocationOperation invocation, INamedTypeSymbol owned)
     {
         var method = invocation.TargetMethod;
         if (!Inserts.Contains(method.Name))
@@ -170,7 +172,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
 
         if (method.ContainingType is { } set && DuneSymbols.IsDbSet(set))
         {
-            return set.TypeArguments[0];
+            return IsOwned(set.TypeArguments[0], owned) ? set.TypeArguments[0] : null;
         }
 
         if (!DuneSymbols.InNamespace(method.ContainingType, "Microsoft.EntityFrameworkCore"))
@@ -180,16 +182,53 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
 
         if (method.IsGenericMethod && method.TypeArguments.Length == 1)
         {
-            return method.TypeArguments[0];
+            return IsOwned(method.TypeArguments[0], owned) ? method.TypeArguments[0] : null;
         }
 
-        var argument = invocation.Arguments.FirstOrDefault()?.Value;
-        while (argument is IConversionOperation conversion)
+        return invocation.Arguments
+            .SelectMany(argument => EntityTypes(Unwrap(argument.Value)))
+            .FirstOrDefault(type => IsOwned(type, owned));
+    }
+
+    private static System.Collections.Generic.IEnumerable<ITypeSymbol> EntityTypes(IOperation? value)
+    {
+        if (value is IArrayCreationOperation { Initializer: { } initializer })
         {
-            argument = conversion.Operand;
+            foreach (var element in initializer.ElementValues)
+            {
+                if (Unwrap(element)?.Type is { } elementType)
+                {
+                    yield return elementType;
+                }
+            }
+
+            yield break;
         }
 
-        return argument?.Type;
+        switch (value?.Type)
+        {
+            case IArrayTypeSymbol array:
+                yield return array.ElementType;
+                break;
+            case INamedTypeSymbol named:
+                yield return named;
+                foreach (var sequence in named.AllInterfaces.Prepend(named).Where(type => type.Arity == 1 && type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
+                {
+                    yield return sequence.TypeArguments[0];
+                }
+
+                break;
+        }
+    }
+
+    private static IOperation? Unwrap(IOperation? value)
+    {
+        while (value is IConversionOperation conversion)
+        {
+            value = conversion.Operand;
+        }
+
+        return value;
     }
 
     private static bool IsOwned(ITypeSymbol type, INamedTypeSymbol owned) =>
