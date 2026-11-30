@@ -243,7 +243,7 @@ public sealed class PiezasTests : IDisposable
         File.WriteAllText(payments, File.ReadAllText(payments).Replace("services.AddIntegrationEventHandler<", "Registrar<", StringComparison.Ordinal));
         string generado = Path.Combine(_proyecto.CarpetaDelMonolito, "Internal", "Generated", "WolverineHandlers");
         Directory.CreateDirectory(generado);
-        File.WriteAllText(Path.Combine(generado, "InvoicePaidInfoHandler123.cs"), string.Empty);
+        File.WriteAllText(Path.Combine(generado, "InvoicePaidInfoHandler123.cs"), "var message = (Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo)context.Envelope.Message;");
         Escribir(Planear("feature", "Audits"));
 
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "RecordInvoicePaid", "--feature", "Audits", "--contract", "Invoices.InvoicePaid"));
@@ -258,6 +258,40 @@ public sealed class PiezasTests : IDisposable
 
         Assert.Contains("RouteGroupBuilder apiGroup = api.MapGroup(\"/api\")", feature, StringComparison.Ordinal);
         Assert.Contains("ListApi.ListApiEndpoint.Map(apiGroup);", feature, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Consumidor_DeUnContratoRegistradoConArgumentosConNombre_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+        Escribir(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"));
+        Escribir(Planear("feature", "Audits"));
+        string payments = _proyecto.ArchivoDeFeature("Payments");
+        File.WriteAllText(payments, File.ReadAllText(payments).Replace(
+            "services.AddIntegrationEventHandler<InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, ",
+            "services.AddIntegrationEventHandler<InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(name: InvoicesEvents.InvoicePaid, ",
+            StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "RecordInvoicePaid", "--feature", "Audits", "--contract", "Invoices.InvoicePaid"));
+
+        Assert.Contains("Payments ya consume", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Contract_ConElMismoNombreDeClaseQueOtroYaConsumido_NoSeConfunde()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+        string generado = Path.Combine(_proyecto.CarpetaDelMonolito, "Internal", "Generated", "WolverineHandlers");
+        Directory.CreateDirectory(generado);
+        File.WriteAllText(Path.Combine(generado, "InvoicePaidInfoHandler123.cs"), "var message = (Acme.Shop.Features.Legacy.Contracts.InvoicePaidInfo)context.Envelope.Message;");
+
+        Resultado resultado = Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments");
+
+        Assert.Contains(resultado.Plan.Rutas, r => r.EndsWith("ApplyInvoicePaid.cs", StringComparison.Ordinal));
     }
 
     public void Dispose()

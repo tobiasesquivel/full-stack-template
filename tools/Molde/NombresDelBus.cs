@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Molde;
 
-public static class NombresDelBus
+public static partial class NombresDelBus
 {
     public static string Clase(string emisor) => $"{emisor}Events";
 
@@ -24,10 +24,16 @@ public static class NombresDelBus
     public static void ExigirSinConsumidor(Plan plan, string nombre, string? tipo)
     {
         Proyecto proyecto = plan.Proyecto;
-        const string motivo = "en un proceso cada mensaje tiene un solo consumidor (AddIntegrationEventHandler lo registra con TryAddScoped, AddSagaMessage lo entrega a una saga y Wolverine acepta un solo handler por nombre); sumá el efecto nuevo a la slice que ya lo consume";
+        const string motivo = "en un proceso cada mensaje tiene un solo consumidor (AddIntegrationEventHandler y AddSagaMessage rechazan un segundo al arrancar, porque Wolverine acepta un solo handler por mensaje); sumá el efecto nuevo a la slice que ya lo consume";
         string generado = Path.Combine(proyecto.CarpetaDelMonolito, "Internal", "Generated", "WolverineHandlers");
-        if (tipo is not null && Directory.Exists(generado) && Directory.GetFiles(generado, $"{tipo}Handler*.cs").FirstOrDefault() is { } handler)
-            throw new MoldeException($"{tipo} ya tiene consumidor: Wolverine generó {proyecto.Relativa(handler)}; {motivo}");
+        if (tipo is not null && Directory.Exists(generado))
+        {
+            string completo = tipo.Split('.')[^1];
+            string? handler = Directory.GetFiles(generado, $"{completo}Handler*.cs")
+                .FirstOrDefault(h => Regex.IsMatch(File.ReadAllText(h), $@"\b{Regex.Escape(tipo)}\b"));
+            if (handler is not null)
+                throw new MoldeException($"{tipo} ya tiene consumidor: Wolverine generó {proyecto.Relativa(handler)}; {motivo}");
+        }
 
         string features = Path.Combine(proyecto.Backend, "Features");
         foreach (string carpeta in Directory.Exists(features) ? Directory.GetDirectories(features) : [])
@@ -44,8 +50,8 @@ public static class NombresDelBus
                 string clase = Path.GetFileNameWithoutExtension(archivo);
                 foreach (Match constante in Regex.Matches(plan.Leer(archivo), $@"const\s+string\s+(\w+)\s*=\s*""{Regex.Escape(nombre)}"""))
                 {
-                    string registro = $@"(AddIntegrationEventHandler|AddSagaMessage)<[^;]*?>\({Regex.Escape(clase)}\.{constante.Groups[1].Value},";
-                    if (Regex.IsMatch(compacto, registro))
+                    string uso = $@"\b{Regex.Escape(clase)}\.{constante.Groups[1].Value}\b";
+                    if (Registros().Matches(compacto).Any(r => Regex.IsMatch(r.Groups[1].Value, uso)))
                         throw new MoldeException($"{feature} ya consume \"{nombre}\": {motivo}");
                 }
             }
@@ -99,4 +105,7 @@ public static class NombresDelBus
             return ArchivoCSharp.InsertarAntesDe(texto, "public const int Version", $"public const string {evento} = \"{nombre}\";", relativa);
         });
     }
+
+    [GeneratedRegex(@"(?:AddIntegrationEventHandler|AddSagaMessage)<[^;]*?>\(([^;]*)\);")]
+    private static partial Regex Registros();
 }
