@@ -1,0 +1,15 @@
+using {{Raiz}}.Infrastructure.Access;
+
+namespace {{Raiz}}.Features.{{Feature}}.Access;
+
+internal sealed class {{Feature}}Permissions : IFeaturePermissions
+{
+    public const string Create = "Permissions.{{Feature}}.Create";
+    public const string Read = "Permissions.{{Feature}}.Read";
+
+    public IReadOnlyList<PermissionGrant> Grants { get; } =
+    [
+        new(Create, [AppRoles.User, AppRoles.SuperAdmin]),
+        new(Read, [AppRoles.Admin, AppRoles.SuperAdmin]),
+    ];
+}

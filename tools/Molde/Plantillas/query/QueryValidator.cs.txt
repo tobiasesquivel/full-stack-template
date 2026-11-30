@@ -1,0 +1,11 @@
+using FluentValidation;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed class {{Slice}}QueryValidator : AbstractValidator<{{Slice}}Query>
+{
+    public {{Slice}}QueryValidator()
+    {
+        RuleFor(x => x.CallerId).NotEmpty();
+    }
+}

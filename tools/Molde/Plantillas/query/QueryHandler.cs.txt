@@ -1,0 +1,12 @@
+using ErrorOr;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed partial record {{Slice}}Query
+{
+    public sealed class Handler
+    {
+        public Task<ErrorOr<{{Slice}}Response>> Handle({{Slice}}Query query, CancellationToken ct) =>
+            Task.FromResult<ErrorOr<{{Slice}}Response>>(new {{Slice}}Response(query.CallerId));
+    }
+}

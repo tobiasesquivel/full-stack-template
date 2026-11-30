@@ -1,0 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+using {{Raiz}}.Infrastructure.Persistence.Ownership;
+
+namespace {{Raiz}}.Features.{{Feature}}.DeleteOwned{{Feature}};
+
+internal sealed class DeleteOwned{{Feature}} : IAccountClosureParticipant
+{
+    private readonly {{Feature}}DbContext _db;
+
+    public DeleteOwned{{Feature}}({{Feature}}DbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task EraseOwnerDataAsync(string userId, CancellationToken ct)
+    {
+        _db.{{Feature}}.RemoveRange(await _db.{{Feature}}.Where(e => e.OwnerId == userId).ToListAsync(ct));
+        await _db.SaveChangesAsync(ct);
+    }
+}

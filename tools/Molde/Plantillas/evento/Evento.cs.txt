@@ -1,0 +1,5 @@
+using {{Raiz}}.Shared.Domain;
+
+namespace {{Raiz}}.Features.{{Feature}}.Domain.Events;
+
+internal sealed record {{Evento}}(Guid Id, DateTimeOffset OccurredAt) : IDomainEvent;

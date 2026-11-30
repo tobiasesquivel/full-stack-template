@@ -1,0 +1,16 @@
+{{Usings}}
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed class {{Evento}}Consumer : IIntegrationEventHandler<{{Mensaje}}>
+{
+    private readonly {{Slice}} _slice;
+
+    public {{Evento}}Consumer({{Slice}} slice)
+    {
+        _slice = slice;
+    }
+
+    public Task HandleAsync({{Mensaje}} @event, EventContext context, CancellationToken ct) =>
+        _slice.ExecuteAsync(@event, context, ct);
+}

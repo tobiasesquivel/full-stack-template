@@ -1,0 +1,8 @@
+namespace {{Raiz}}.Features.{{Feature}}.MessageNames;
+
+internal static class {{Clase}}
+{
+    public const string Exchange = "{{Exchange}}";
+    public const string {{Evento}} = "{{NombreDelEvento}}";
+    public const int Version = {{Version}};
+}

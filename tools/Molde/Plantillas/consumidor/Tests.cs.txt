@@ -1,0 +1,59 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using {{Raiz}}.Features.{{Origen}}.Domain.Events;
+using {{Raiz}}.Features.{{Origen}}.MessageNames;
+using {{Raiz}}.Features.{{Origen}}.Persistence;
+using {{Raiz}}.Tests.Support;
+using {{Raiz}}.Tests.Support.Hosts;
+using {{Raiz}}.Tests.Support.Rows;
+using Xunit;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+public sealed class {{Slice}}Tests : IDisposable
+{
+    private readonly string _server;
+    private readonly Uri _broker;
+    private readonly List<IsolatedApi> _apis = [];
+
+    public {{Slice}}Tests(PostgresFixture postgres, RabbitMqFixture broker)
+    {
+        _server = postgres.ConnectionString;
+        _broker = broker.Uri;
+    }
+
+    [Fact]
+    public async Task {{Evento}}_SavedInTheOutboxOf{{Origen}}_ReachesTheInboxOf{{Slice}}()
+    {
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker);
+        _apis.Add(api);
+        Guid messageId = Guid.CreateVersion7();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        string payload = JsonSerializer.Serialize(new {{Evento}}(Guid.NewGuid(), now), JsonSerializerOptions.Web);
+
+        using (IServiceScope scope = api.Pair.Monolith.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<{{Origen}}DbContext>().Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO "{{EsquemaOrigen}}"."OutboxMessages" ("MessageId", "Type", "Version", "Payload", "OccurredAt")
+                VALUES ({messageId}, {{{ClaseOrigen}}.{{Evento}}}, {{{ClaseOrigen}}.Version}, CAST({payload} AS jsonb), {now})
+                """,
+                TestContext.Current.CancellationToken);
+        }
+
+        await api.PublishOutboxAsync<{{Origen}}DbContext>();
+        long accepted = await Eventually.Async(
+            () => api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM "{{Esquema}}"."InboxMessages" WHERE "MessageId" = {messageId}"""),
+            count => count == 1,
+            TimeSpan.FromSeconds(30));
+
+        Assert.Equal(1, accepted);
+    }
+
+    public void Dispose()
+    {
+        foreach (IsolatedApi api in _apis)
+            api.Dispose();
+    }
+}

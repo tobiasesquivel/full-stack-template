@@ -1,0 +1,26 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using {{Raiz}}.Features.{{Feature}}.Domain;
+using {{Raiz}}.Infrastructure.Persistence.Ownership;
+
+namespace {{Raiz}}.Features.{{Feature}}.Persistence;
+
+internal sealed class {{Entidad}}Configuration : IEntityTypeConfiguration<{{Entidad}}>
+{
+    public void Configure(EntityTypeBuilder<{{Entidad}}> builder)
+    {
+        builder.HasKey(e => e.Id);
+        builder.ErasedWithOwner(e => e.OwnerId);
+
+        builder.Property(e => e.OwnerId)
+            .IsRequired()
+            .HasMaxLength(450);
+
+        builder.Property(e => e.CreatedAt)
+            .IsRequired();
+
+        builder.HasIndex(e => new { e.OwnerId, e.CreatedAt, e.Id });
+
+        builder.ToTable("{{Feature}}");
+    }
+}

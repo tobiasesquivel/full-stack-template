@@ -34,16 +34,29 @@ Auth y Users son el ejemplo vivo de cada patrón: comando, query, evento, contra
 
 ## Crear el proyecto
 
-`dotnet new fst -n <Nombre> --origen <sha>` copia y renombra. El nombre usa solo letras ASCII, dígitos y puntos, cada segmento empieza con letra y ninguno es una palabra reservada de C# (`Acme.Shop`, no `Acme.event`): con una tilde o una `ñ`, el proyecto compila pero `check-host-items` y `check-codegen` lo rechazan. Después, en la carpeta nueva:
+`dotnet new fst -n <Nombre> --origen <sha>` copia y renombra. El nombre usa solo letras ASCII, dígitos y puntos, cada segmento empieza con letra y ninguno es una palabra reservada de C# (`Acme.Shop`, no `Acme.event`). Después, en la carpeta nueva:
 
 ```sh
-dotnet run --project backend/Hosts/Monolith/TemplateApp.csproj -- codegen write
-git init -b main
-git add -A
-git commit -m "Proyecto creado con dotnet new fst"
+dotnet run --project tools/Molde -- inicializar
 ```
 
-`codegen write` genera el código de Wolverine de las features que trae el proyecto. Sin él, el host no arranca, porque carga ese código en modo estático.
+`inicializar` corre una sola vez. Primero valida el nombre y, si no cumple, sale sin tocar nada. Después rehace las migraciones de Auth, Users y Platform sin la historia del template (conserva las escritas a mano que crean objetos que EF no modela, como el trigger que protege el historial del cierre de cuenta), corre `codegen write` (sin el código de Wolverine el host no arranca, porque lo carga en modo estático) y hace `git init -b main` y el primer commit con el sha de `fst.json`, con la identidad de git de la máquina.
+
+## Agregar piezas
+
+Una feature o una slice nueva nace con `tools/Molde`, no a mano:
+
+```sh
+dotnet run --project tools/Molde -- feature Invoices --con-dueño
+dotnet run --project tools/Molde -- feature Payments
+dotnet run --project tools/Molde -- comando CreateInvoice --feature Invoices
+dotnet run --project tools/Molde -- query GetInvoice --feature Invoices
+dotnet run --project tools/Molde -- evento InvoicePaid --feature Invoices
+dotnet run --project tools/Molde -- contract InvoicePaid --feature Invoices --para Payments
+dotnet run --project tools/Molde -- consumidor ApplyRefundIssued --feature Invoices --de Refunds --evento RefundIssued
+```
+
+Cada pieza sale como las de Auth y Users (un tipo por archivo, handler anidado y validador; `comando` y `query` traen su test; el consumidor de un contrato lo trae si el evento tiene la forma que genera `evento`; el de un evento de otro proceso no, porque en este proceso nadie lo publica; cuando falta, el molde lo avisa), registra sus líneas en `<Feature>Feature.cs`, crea la migración si el modelo cambió y corre `codegen write`. El molde no pisa archivos: si la pieza ya existe, falla antes de escribir. Después escribís el dominio. `feature` nace con la query `List<Feature>` (GET a la raíz de su grupo), así la feature ya tiene una slice con su test. `contract` publica un evento como `<Evento>Info` en `Contracts/` y genera el consumidor en la feature que lo pide, porque un contrato nace cuando otra feature lo pide; si el evento tiene la forma que genera `evento`, también genera un test que lo guarda en el outbox de la feature que publica, corre su relay y espera la fila en el inbox de la que consume. La copia de los nombres del bus en la feature que consume lleva la misma versión que publica el emisor. `--ruta` acepta solo segmentos literales en minúsculas (`/paid-invoices`); un parámetro se agrega a mano después, con su test. Una slice nueva falla antes de escribir si repite el verbo y la ruta pública de otra de su feature, o si el grupo de la feature es anónimo, porque la slice lee el usuario de la sesión. Si después de escribir algo no compila, no migra o `codegen write` falla, el molde deshace lo que escribió y deja el error del compilador a la vista. En un proceso, cada mensaje tiene un solo consumidor: `AddIntegrationEventHandler` y `AddSagaMessage` rechazan al arrancar un segundo consumidor del mismo tipo o del mismo nombre, en cualquier versión, y el molde falla antes de escribir si ya hay uno. Las sagas y los procesos propios no los genera: se escriben a mano siguiendo a Users (`OrchestrateAccountClosure`). `dotnet run --project tools/Molde -- ayuda` lista las opciones.
 
 ## Verificación
 

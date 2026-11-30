@@ -46,8 +46,10 @@ public static class MessagingRegistration
         where TEvent : class
         where THandler : class, IIntegrationEventHandler<TEvent>
     {
+        IntegrationEventType consumed = new(typeof(TEvent), name, version, exchange);
+        RequireSingleConsumer(services, consumed);
         services.TryAddScoped<IIntegrationEventHandler<TEvent>, THandler>();
-        return services.AddSingleton(new IntegrationEventSubscription(new IntegrationEventType(typeof(TEvent), name, version, exchange), queue));
+        return services.AddSingleton(new IntegrationEventSubscription(consumed, queue));
     }
 
     public static IServiceCollection AddIntegrationCommand<TCommand>(this IServiceCollection services, string name, int version, string exchange)
@@ -67,6 +69,27 @@ public static class MessagingRegistration
         services.AddSingleton(new MediatorHandlerType(typeof(THandler), transaction));
 
     public static IServiceCollection AddSagaMessage<TMessage>(this IServiceCollection services, string name, int version, string exchange, string queue)
-        where TMessage : class =>
-        services.AddSingleton(new SagaSubscription(new IntegrationEventType(typeof(TMessage), name, version, exchange), queue));
+        where TMessage : class
+    {
+        IntegrationEventType consumed = new(typeof(TMessage), name, version, exchange);
+        RequireSingleConsumer(services, consumed);
+        return services.AddSingleton(new SagaSubscription(consumed, queue));
+    }
+
+    private static void RequireSingleConsumer(IServiceCollection services, IntegrationEventType consumed)
+    {
+        IntegrationEventType? taken = services
+            .Where(descriptor => !descriptor.IsKeyedService)
+            .Select(descriptor => descriptor.ImplementationInstance switch
+            {
+                IntegrationEventSubscription subscription => subscription.Event,
+                SagaSubscription subscription => subscription.Message,
+                _ => null,
+            })
+            .FirstOrDefault(other => other is not null
+                && (other.ClrType == consumed.ClrType || other.Name == consumed.Name));
+        if (taken is not null)
+            throw new InvalidOperationException(
+                $"{consumed.Name} v{consumed.Version} ({consumed.ClrType.Name}) already has a consumer in this process ({taken.Name} v{taken.Version}, {taken.ClrType.FullName}): Wolverine registers one type and one handler per message name (any version), so add the new effect to the slice that already consumes it.");
+    }
 }

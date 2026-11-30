@@ -1,0 +1,20 @@
+using {{Raiz}}.Features.{{Feature}}.Contracts;
+using {{Raiz}}.Features.{{Feature}}.Domain.Events;
+using {{Raiz}}.Infrastructure.Messaging;
+using {{Raiz}}.Infrastructure.Messaging.Bus;
+using {{Raiz}}.Infrastructure.Messaging.Outbox;
+
+namespace {{Raiz}}.Features.{{Feature}}.Publish{{Evento}};
+
+internal sealed class {{Evento}}Publisher : IEventHandler<{{Evento}}>
+{
+    private readonly IntegrationEventPublisher _broker;
+
+    public {{Evento}}Publisher(IntegrationEventPublisher broker)
+    {
+        _broker = broker;
+    }
+
+    public Task HandleAsync({{Evento}} @event, EventContext context, CancellationToken ct) =>
+        _broker.PublishAsync(new {{Evento}}Info(@event.Id, @event.OccurredAt), context, ct);
+}
