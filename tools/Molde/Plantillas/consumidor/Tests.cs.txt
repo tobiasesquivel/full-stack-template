@@ -36,7 +36,7 @@ public sealed class {{Slice}}Tests : IDisposable
         {
             await scope.ServiceProvider.GetRequiredService<{{Origen}}DbContext>().Database.ExecuteSqlAsync(
                 $"""
-                INSERT INTO {{EsquemaOrigen}}."OutboxMessages" ("MessageId", "Type", "Version", "Payload", "OccurredAt")
+                INSERT INTO "{{EsquemaOrigen}}"."OutboxMessages" ("MessageId", "Type", "Version", "Payload", "OccurredAt")
                 VALUES ({messageId}, {{{ClaseOrigen}}.{{Evento}}}, {{{ClaseOrigen}}.Version}, CAST({payload} AS jsonb), {now})
                 """,
                 TestContext.Current.CancellationToken);
@@ -44,7 +44,7 @@ public sealed class {{Slice}}Tests : IDisposable
 
         await api.PublishOutboxAsync<{{Origen}}DbContext>();
         long accepted = await Eventually.Async(
-            () => api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM {{Esquema}}."InboxMessages" WHERE "MessageId" = {messageId}"""),
+            () => api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM "{{Esquema}}"."InboxMessages" WHERE "MessageId" = {messageId}"""),
             count => count == 1,
             TimeSpan.FromSeconds(30));
 

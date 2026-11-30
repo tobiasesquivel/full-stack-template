@@ -3,54 +3,68 @@ namespace Molde;
 public sealed class Respaldo
 {
     private readonly Proyecto _proyecto;
-    private readonly IReadOnlyList<string> _carpetas;
-    private readonly Dictionary<string, byte[]> _archivos;
-    private readonly HashSet<string> _snapshots;
+    private readonly List<(string Carpeta, string Nombre, string Contexto, byte[]? Snapshot, HashSet<string> Sueltos, HashSet<string> Previas)> _migraciones = [];
+    private Dictionary<string, byte[]>? _generado;
 
-    private Respaldo(Proyecto proyecto, IReadOnlyList<string> carpetas, Dictionary<string, byte[]> archivos, HashSet<string> snapshots)
+    public Respaldo(Proyecto proyecto)
     {
         _proyecto = proyecto;
-        _carpetas = carpetas;
-        _archivos = archivos;
-        _snapshots = snapshots;
     }
 
-    public static Respaldo DeLaSalidaDeHerramientas(Proyecto proyecto, IEnumerable<string> features)
-    {
-        string[] carpetas =
-        [
-            Path.Combine(proyecto.CarpetaDelMonolito, "Internal", "Generated"),
-            .. features.Distinct(StringComparer.Ordinal).Select(f => Path.Combine(proyecto.Feature(f), "Persistence", "Migrations")),
-        ];
-        var archivos = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (string archivo in carpetas.Where(Directory.Exists).SelectMany(c => Directory.EnumerateFiles(c, "*", SearchOption.AllDirectories)))
-            archivos[archivo] = File.ReadAllBytes(archivo);
+    private string Generado => Path.Combine(_proyecto.CarpetaDelMonolito, "Internal", "Generated");
 
-        return new Respaldo(proyecto, carpetas, archivos, [.. SnapshotsSueltos(proyecto)]);
+    public void AntesDeMigrar(string carpeta, string nombre, string contexto)
+    {
+        string snapshot = Path.Combine(carpeta, $"{contexto}ModelSnapshot.cs");
+        _migraciones.Add((carpeta, nombre, contexto, File.Exists(snapshot) ? File.ReadAllBytes(snapshot) : null, [.. Sueltos(contexto)], [.. Migraciones(carpeta, nombre)]));
+    }
+
+    public void AntesDeRegenerarWolverine()
+    {
+        _generado = Directory.Exists(Generado)
+            ? Directory.EnumerateFiles(Generado, "*", SearchOption.AllDirectories).ToDictionary(a => a, File.ReadAllBytes, StringComparer.OrdinalIgnoreCase)
+            : [];
     }
 
     public void Restaurar()
     {
-        foreach (string carpeta in _carpetas.Where(Directory.Exists))
+        foreach ((string carpeta, string nombre, string contexto, byte[]? snapshot, HashSet<string> sueltos, HashSet<string> previas) in Enumerable.Reverse(_migraciones))
         {
-            foreach (string nuevo in Directory.EnumerateFiles(carpeta, "*", SearchOption.AllDirectories).Where(a => !_archivos.ContainsKey(a)).ToList())
-                File.Delete(nuevo);
+            foreach (string creada in Migraciones(carpeta, nombre).Where(m => !previas.Contains(m)).ToList())
+                File.Delete(creada);
+
+            string archivo = Path.Combine(carpeta, $"{contexto}ModelSnapshot.cs");
+            if (snapshot is null)
+                File.Delete(archivo);
+            else
+                File.WriteAllBytes(archivo, snapshot);
+
+            if (snapshot is null && previas.Count == 0 && Directory.Exists(carpeta) && !Directory.EnumerateFileSystemEntries(carpeta).Any())
+                Directory.Delete(carpeta);
+
+            foreach (string suelto in Sueltos(contexto).Where(s => !sueltos.Contains(s)).ToList())
+                File.Delete(suelto);
         }
 
-        foreach ((string archivo, byte[] contenido) in _archivos)
-        {
-            if (File.Exists(archivo) && File.ReadAllBytes(archivo).AsSpan().SequenceEqual(contenido))
-                continue;
+        if (_generado is null)
+            return;
 
+        foreach (string nuevo in Directory.Exists(Generado) ? Directory.EnumerateFiles(Generado, "*", SearchOption.AllDirectories).Where(a => !_generado.ContainsKey(a)).ToList() : [])
+            File.Delete(nuevo);
+
+        foreach ((string archivo, byte[] contenido) in _generado)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(archivo)!);
             File.WriteAllBytes(archivo, contenido);
         }
-
-        foreach (string suelto in SnapshotsSueltos(_proyecto).Where(s => !_snapshots.Contains(s)).ToList())
-            File.Delete(suelto);
     }
 
-    private static IEnumerable<string> SnapshotsSueltos(Proyecto proyecto) =>
-        Directory.EnumerateFiles(proyecto.CarpetaDelMonolito, "*ModelSnapshot.cs", SearchOption.AllDirectories)
-            .Where(a => !proyecto.Relativa(a).Split('/').Any(p => p is "bin" or "obj"));
+    private static IEnumerable<string> Migraciones(string carpeta, string nombre) =>
+        Directory.Exists(carpeta)
+            ? Directory.GetFiles(carpeta, $"*_{nombre}.cs").Concat(Directory.GetFiles(carpeta, $"*_{nombre}.Designer.cs"))
+            : [];
+
+    private IEnumerable<string> Sueltos(string contexto) =>
+        Directory.EnumerateFiles(_proyecto.CarpetaDelMonolito, $"{contexto}ModelSnapshot.cs", SearchOption.AllDirectories)
+            .Where(a => !_proyecto.Relativa(a).Split('/').Any(p => p is "bin" or "obj"));
 }

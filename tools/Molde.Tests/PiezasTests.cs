@@ -108,7 +108,7 @@ public sealed class PiezasTests : IDisposable
             StringComparison.Ordinal);
         Assert.Contains("public const string InvoicePaid = \"invoices.invoice-paid\";", resultado.Plan.Leer(Path.Combine(_proyecto.Feature("Payments"), "MessageNames", "InvoicesEvents.cs")), StringComparison.Ordinal);
         Assert.Contains("modelBuilder.MapInbox();", Leer(resultado, "PaymentsDbContext.cs"), StringComparison.Ordinal);
-        Assert.Contains("FROM payments.\"InboxMessages\"", Leer(resultado, "ApplyInvoicePaidTests.cs"), StringComparison.Ordinal);
+        Assert.Contains("FROM \"payments\".\"InboxMessages\"", Leer(resultado, "ApplyInvoicePaidTests.cs"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public sealed class PiezasTests : IDisposable
 
         string test = Leer(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"), "ApplyInvoicePaidTests.cs");
 
-        Assert.Contains("INSERT INTO invoices.\"OutboxMessages\"", test, StringComparison.Ordinal);
+        Assert.Contains("INSERT INTO \"invoices\".\"OutboxMessages\"", test, StringComparison.Ordinal);
         Assert.Contains("{InvoicesEvents.InvoicePaid}, {InvoicesEvents.Version}", test, StringComparison.Ordinal);
         Assert.Contains("await api.PublishOutboxAsync<InvoicesDbContext>();", test, StringComparison.Ordinal);
     }
@@ -374,6 +374,7 @@ public sealed class PiezasTests : IDisposable
     [InlineData(";\n        invoices.AllowAnonymous();")]
     [InlineData(";\n        invoices . AllowAnonymous ();")]
     [InlineData(".AllowAnonymous ();")]
+    [InlineData(";\n        invoices.WithTags(\"Invoices\").AllowAnonymous();")]
     public void Query_EnUnGrupoQueSeVuelveAnonimo_FallaSinEscribir(string anonimo)
     {
         Escribir(Planear("feature", "Invoices"));

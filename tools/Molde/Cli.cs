@@ -46,20 +46,20 @@ public static class Cli
             }
 
             Resultado resultado = Planear(proyecto, argumentos);
-            Respaldo respaldo = Respaldo.DeLaSalidaDeHerramientas(proyecto, resultado.Migraciones.Select(m => m.Feature));
+            var respaldo = new Respaldo(proyecto);
             try
             {
                 resultado.Plan.Escribir(salida);
-                Terminar(proyecto, resultado, new Dotnet(proyecto, procesos));
+                Terminar(proyecto, resultado, new Dotnet(proyecto, procesos), respaldo);
             }
             catch (Exception error) when (error is MoldeException or IOException or UnauthorizedAccessException)
             {
-                IReadOnlyList<string> tocados = resultado.Plan.Deshacer();
                 respaldo.Restaurar();
+                IReadOnlyList<string> tocados = resultado.Plan.Deshacer();
                 string aviso = tocados.Count == 0
                     ? string.Empty
                     : $"; no toqué {string.Join(", ", tocados.Select(proyecto.Relativa))}, que cambiaron mientras corría el molde";
-                throw new MoldeException($"{error.Message}\nel molde deshizo lo que escribió (sus archivos, las migraciones nuevas y el código generado de Wolverine){aviso}; el error del compilador está arriba");
+                throw new MoldeException($"{error.Message}\nel molde deshizo lo que escribió (sus archivos y, si llegó a correrlas, la migración de la pieza y el código generado de Wolverine){aviso}; el error del compilador está arriba");
             }
             foreach (string aviso in resultado.Avisos)
                 salida.WriteLine(aviso);
@@ -84,7 +84,7 @@ public static class Cli
         _ => throw new MoldeException($"no conozco el comando '{argumentos.Comando}'\n{Uso}"),
     };
 
-    private static void Terminar(Proyecto proyecto, Resultado resultado, Dotnet dotnet)
+    private static void Terminar(Proyecto proyecto, Resultado resultado, Dotnet dotnet, Respaldo respaldo)
     {
         dotnet.RestaurarHerramientas();
         dotnet.Compilar();
@@ -95,9 +95,11 @@ public static class Cli
                 continue;
 
             string carpeta = Path.Combine(proyecto.Feature(migracion.Feature), "Persistence", "Migrations");
+            respaldo.AntesDeMigrar(carpeta, migracion.Nombre, contexto);
             dotnet.AgregarMigracion(migracion.Nombre, contexto, carpeta, $"{proyecto.Nombre}.Features.{migracion.Feature}.Persistence.Migrations");
         }
 
+        respaldo.AntesDeRegenerarWolverine();
         dotnet.RegenerarWolverine();
     }
 }
