@@ -24,7 +24,9 @@ Cada pieza nace de `dotnet run --project tools/Molde -- <comando>`, nunca a mano
 
 El molde no escribe sagas, procesos propios ni parámetros de ruta (`--ruta` acepta solo segmentos literales). Esas piezas se escriben a mano, copiando el caso real de [patrones.md](patrones.md).
 
-Terminado cuando el molde sale con 0.
+El molde compila, migra y corre `codegen write` sobre el monolito. Si la feature vive en su propio host (extraída con [extraer-servicio.md](extraer-servicio.md)), el molde escribe y registra la pieza, pero esos tres pasos hay que correrlos sobre ese host: `dotnet build` de su `.csproj`, la migración con su `--project` y `--startup-project`, y `dotnet run --project backend/Hosts/<Proceso> -- codegen write`.
+
+Terminado cuando el molde sale con 0 y, si la feature vive en otro host, ese host compila y tiene su código generado al día.
 
 ## 2. Escribí lo que pide criterio
 

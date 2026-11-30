@@ -195,16 +195,22 @@ describe('check-doc-paths en el proyecto generado', () => {
     }
   });
 
-  it('acepta entre backticks un nombre de archivo con espacios que existe, y si no existe lo lee como comando', async () => {
-    const ok = await check(project({ 'docs/Guía de uso.md': '# G\n', 'docs/guia.md': 'Ver `docs/Guía de uso.md`.\n' }));
+  it('el código se lee como un shell: espacios y operadores separan, y un nombre con espacios va entre comillas', async () => {
+    const files = { 'docs/Guía de uso.md': '# G\n', 'tools/resumen.sh': '' };
+    const doc = [
+      'Ver `"docs/Guía de uso.md"`, `./tools/resumen.sh docs/conventions.md`,',
+      '`cat docs/conventions.md>/dev/null` y `ls backend/Features/<Feature>/Access/`.',
+      '',
+    ].join('\n');
+    const ok = await check(project({ ...files, 'docs/guia.md': doc }));
     assert.equal(ok.code, 0, ok.output);
-    await assertFails(project({ 'docs/guia.md': 'Ver `docs/Guía de uso.md`.\n' }), '"docs/Guía de uso.md"');
+    await assertFails(project({ 'docs/guia.md': 'Ver `"docs/Guía vieja.md"`.\n' }), '"docs/Guía vieja.md"');
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/guia-que-no-existe.md|head`.\n' }), '"docs/guia-que-no-existe.md"');
   });
 
-  it('un texto con espacios es un comando si empieza con un programa, y si no es una ruta', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Ver `Nuevo README.md`.\n', 'README.md': '# R\n' }), '"Nuevo README.md"');
-    const command = await check(project({ 'docs/guia.md': 'Corré `cat docs/conventions.md`.\n' }));
-    assert.equal(command.code, 0, command.output);
+  it('un link a la raíz del proyecto existe', async () => {
+    const ok = await check(project({ 'docs/guia.md': 'Ver [la raíz](../) y [esta carpeta](./).\n' }));
+    assert.equal(ok.code, 0, ok.output);
   });
 
   it('una redirección de un comando no es una ruta', async () => {

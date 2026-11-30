@@ -104,24 +104,31 @@ function shellWords(text) {
   const words = [];
   let word = '';
   let quote = null;
+  const close = () => {
+    if (word) words.push(word);
+    word = '';
+  };
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
-    if (!quote && char === '\\' && /\s/.test(text[i + 1] ?? '')) {
-      word += text[i + 1];
-      i += 1;
-    } else if (quote) {
+    const placeholder = quote ? null : text.slice(i).match(/^<\p{L}[\p{L}\p{N}_.-]*>/u)?.[0];
+    if (quote) {
       if (char === quote) quote = null;
       else word += char;
+    } else if (char === '\\' && /\s/.test(text[i + 1] ?? '')) {
+      word += text[i + 1];
+      i += 1;
     } else if (char === '"' || char === "'") {
       quote = char;
-    } else if (/\s/.test(char)) {
-      if (word) words.push(word);
-      word = '';
+    } else if (placeholder) {
+      word += placeholder;
+      i += placeholder.length - 1;
+    } else if (/[\s|;&<>]/.test(char)) {
+      close();
     } else {
       word += char;
     }
   }
-  if (word) words.push(word);
+  close();
   return words;
 }
 
@@ -129,7 +136,6 @@ function codePaths(text) {
   return shellWords(text)
     .map(unquoted)
     .map(word => unquoted(word.match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? word))
-    .map(word => word.replace(/^(?:\d?>>?|&>)/, ''))
     .map(word => word.replaceAll('\\', '/'))
     .filter(looksLikePath);
 }
@@ -187,11 +193,7 @@ export function referencesIn(markdown) {
     }
     for (const child of token.type === 'inline' ? token.children : []) {
       if (child.type === 'code_inline') {
-        const whole = child.content.trim().replaceAll('\\', '/');
-        const words = codePaths(child.content);
-        const program = /^[a-z][a-z0-9.-]*$/.test(whole.split(/\s/)[0]) && !looksLikePath(whole.split(/\s/)[0]);
-        if (/\s/.test(whole) && looksLikePath(whole)) references.push({ kind: 'código', target: whole, line: lineOf(`código:${whole}`, token.map, [child.content.trim(), ...words]), words: program ? words : null });
-        else for (const target of words) references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
+        for (const target of codePaths(child.content)) references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
       } else if (child.type === 'link_open' || child.type === 'image') {
         addLink(child.attrGet(child.type === 'image' ? 'src' : 'href'), token.map, 'link');
       }
@@ -233,7 +235,10 @@ function resolveCode(target, doc, { paths, folders, rootEntries }) {
   const candidates = target.endsWith('/') ? folders : paths;
   const clean = path.posix.normalize(target).replace(/\/+$/, '');
   const relative = path.posix.normalize(path.posix.join(path.posix.dirname(doc), clean));
-  if (/^\.{1,2}(\/|$)/.test(target)) return { resolved: relative, exists: matches(relative, candidates, true) };
+  if (/^\.{1,2}(\/|$)/.test(target)) {
+    const fromRoot = !clean.startsWith('..') && matches(clean, candidates, true);
+    return { resolved: relative, exists: matches(relative, candidates, true) || fromRoot };
+  }
   if (rootEntries.has(clean.split('/')[0])) return { resolved: clean, exists: matches(clean, candidates, true) };
   return { resolved: `*/${clean}`, exists: matches(relative, candidates, true) || matches(clean, candidates, false) };
 }
@@ -241,6 +246,7 @@ function resolveCode(target, doc, { paths, folders, rootEntries }) {
 function resolveLink(target, doc, { paths, folders }) {
   const rel = target.startsWith('/') ? target.slice(1) : path.posix.join(path.posix.dirname(doc), target);
   const resolved = path.posix.normalize(rel).replace(/\/+$/, '');
+  if (resolved === '.') return { resolved, exists: true };
   return { resolved, exists: target.endsWith('/') ? folders.has(resolved) : paths.has(resolved) };
 }
 
@@ -275,13 +281,7 @@ function checkDoc(root, doc, context) {
   const { references, exceptions } = referencesIn(readFileSync(path.join(root, doc), 'utf8'));
   const violations = [];
   const used = new Set();
-  const checked = references.flatMap(reference => {
-    if (reference.words === undefined) return [reference];
-    if (resolveCode(reference.target, doc, context).exists) return [];
-    if (reference.words === null) return [{ kind: reference.kind, target: reference.target, line: reference.line }];
-    return reference.words.map(target => ({ kind: 'código', target, line: reference.line }));
-  });
-  for (const reference of checked) {
+  for (const reference of references) {
     if (reference.kind === 'url') {
       const link = templateLink(reference.target, context.repository);
       const problem = link && templateLinkProblem(link, context);
