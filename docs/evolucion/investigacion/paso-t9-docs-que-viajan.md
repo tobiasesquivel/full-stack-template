@@ -143,6 +143,8 @@ Solo en el repo del template, con link fijado (sección 4):
 
 ### 3.3 Regla recomendada (solo Node y `git`)
 
+> Superada durante la revisión: el gate lee los docs con markdown-it y no revisa los bloques de código. El alcance vigente está en "Alcance final del gate", al final de este archivo.
+
 **Qué archivos mira.** Todo `*.md` del proyecto generado (`git ls-files`). [INFERENCIA] En el proyecto generado, todo Markdown viajó, así que la lista se calcula y no se mantiene a mano (concepto de T2). Cubre AGENTS.md, `docs/**` y las dos copias de la skill.
 
 **Qué cuenta como ruta nombrada.**
