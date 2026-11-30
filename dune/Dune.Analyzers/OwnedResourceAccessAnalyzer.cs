@@ -186,49 +186,59 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
         }
 
         return invocation.Arguments
-            .SelectMany(argument => EntityTypes(Unwrap(argument.Value)))
+            .SelectMany(argument => Inserted(argument.Value))
+            .SelectMany(operation => EntityTypes(operation.Type))
             .FirstOrDefault(type => IsOwned(type, owned));
     }
 
-    private static System.Collections.Generic.IEnumerable<ITypeSymbol> EntityTypes(IOperation? value)
-    {
-        if (value is IArrayCreationOperation { Initializer: { } initializer })
-        {
-            foreach (var element in initializer.ElementValues)
-            {
-                if (Unwrap(element)?.Type is { } elementType)
-                {
-                    yield return elementType;
-                }
-            }
-
-            yield break;
-        }
-
-        switch (value?.Type)
-        {
-            case IArrayTypeSymbol array:
-                yield return array.ElementType;
-                break;
-            case INamedTypeSymbol named:
-                yield return named;
-                foreach (var sequence in named.AllInterfaces.Prepend(named).Where(type => type.Arity == 1 && type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
-                {
-                    yield return sequence.TypeArguments[0];
-                }
-
-                break;
-        }
-    }
-
-    private static IOperation? Unwrap(IOperation? value)
+    private static System.Collections.Generic.IEnumerable<IOperation> Inserted(IOperation? value)
     {
         while (value is IConversionOperation conversion)
         {
             value = conversion.Operand;
         }
 
-        return value;
+        if (value is null)
+        {
+            yield break;
+        }
+
+        yield return value;
+        var parts = value switch
+        {
+            IArrayCreationOperation array => array.Initializer?.ElementValues.AsEnumerable() ?? Enumerable.Empty<IOperation>(),
+            ICollectionExpressionOperation collection => collection.Elements.Select(element => element is ISpreadOperation spread ? spread.Operand : element),
+            IObjectCreationOperation { Initializer: { } initializer } => initializer.Initializers.OfType<IInvocationOperation>().SelectMany(add => add.Arguments.Select(argument => argument.Value)),
+            IConditionalOperation conditional => new[] { conditional.WhenTrue, conditional.WhenFalse },
+            ICoalesceOperation coalesce => new[] { coalesce.Value, coalesce.WhenNull },
+            _ => Enumerable.Empty<IOperation>(),
+        };
+
+        foreach (var part in parts)
+        {
+            foreach (var inner in Inserted(part))
+            {
+                yield return inner;
+            }
+        }
+    }
+
+    private static System.Collections.Generic.IEnumerable<ITypeSymbol> EntityTypes(ITypeSymbol? type)
+    {
+        switch (type)
+        {
+            case IArrayTypeSymbol array:
+                yield return array.ElementType;
+                break;
+            case INamedTypeSymbol named:
+                yield return named;
+                foreach (var sequence in named.AllInterfaces.Prepend(named).Where(candidate => candidate.Arity == 1 && candidate.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
+                {
+                    yield return sequence.TypeArguments[0];
+                }
+
+                break;
+        }
     }
 
     private static bool IsOwned(ITypeSymbol type, INamedTypeSymbol owned) =>

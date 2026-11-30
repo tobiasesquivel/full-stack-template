@@ -175,6 +175,17 @@ public sealed class OwnedResourceAccessAnalyzerTests
                         db.Notes.Add(Note.Create(message.CallerId));
                         return 204;
                 """),
+            Handler("Notes", "StampNote", "Command", """
+                        Note? note = await db.Notes.SingleOrDefaultAsync(n => n.Id == message.Id, ct);
+                        if (note is null)
+                            return 404;
+
+                        if (!await auth.CanAccessAsync(message.CallerId, note, NotesPermissions.Read, ct))
+                            return 403;
+
+                        db.Add(new Tuple<string>(note.OwnerId));
+                        return 204;
+                """),
             Handler("Notes", "ListNotes", "Query", """
                         var notes = await db.Notes.Where(n => n.OwnerId == message.CallerId).ToListAsync(ct);
                         return notes.Count;
@@ -274,6 +285,14 @@ public sealed class OwnedResourceAccessAnalyzerTests
                         await db.AddRangeAsync(new System.Collections.Generic.List<Note> { Note.Create(message.CallerId) }, ct);
                         return 204;
                 """),
+            Handler("Notes", "ImportNotes", "Command", """
+                        db.AddRange([Note.Create(message.CallerId), .. new[] { Note.Create(message.CallerId) }]);
+                        return 204;
+                """),
+            Handler("Notes", "CloneNotes", "Command", """
+                        await db.AddRangeAsync([message.Id == Guid.Empty ? Note.Create(message.CallerId) : Note.Create("otro")], ct);
+                        return 204;
+                """),
             Handler("Notes", "DraftNote", "Command", """
                         if (!await auth.HasPermissionAsync(message.CallerId, NotesPermissions.Read, ct))
                             return 403;
@@ -287,10 +306,12 @@ public sealed class OwnedResourceAccessAnalyzerTests
             {
                 ("backend/Features/Notes/ArchiveNote/ArchiveNoteCommandHandler.cs", 20, "carga 'Note'"),
                 ("backend/Features/Notes/BulkNote/BulkNoteCommandHandler.cs", 20, "da de alta 'Note'"),
+                ("backend/Features/Notes/CloneNotes/CloneNotesCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/CopyNote/CopyNoteCommandHandler.cs", 24, "da de alta 'Note'"),
                 ("backend/Features/Notes/DeleteNote/DeleteNoteCommandHandler.cs", 20, "carga 'Note'"),
                 ("backend/Features/Notes/DraftNote/DraftNoteCommandHandler.cs", 23, "da de alta 'Note'"),
                 ("backend/Features/Notes/ImportNote/ImportNoteCommandHandler.cs", 20, "da de alta 'Note'"),
+                ("backend/Features/Notes/ImportNotes/ImportNotesCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/PinNote/PinNoteCommandHandler.cs", 20, "carga 'Note'"),
                 ("backend/Features/Notes/SeedNotes/SeedNotesCommandHandler.cs", 20, "da de alta 'Note'"),
                 ("backend/Features/Notes/TouchNote/TouchNoteCommandHandler.cs", 20, "carga 'Note'"),

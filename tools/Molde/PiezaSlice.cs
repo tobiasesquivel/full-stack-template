@@ -115,10 +115,10 @@ public static class PiezaSlice
             foreach (Match mapeo in Regex.Matches(File.ReadAllText(endpoint), $@"\.Map{verbo}\(\s*""([^""]*)"""))
             {
                 if (Normalizar(mapeo.Groups[1].Value) == buscada)
-                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{mapeo.Groups[1].Value}: ASP.NET compara rutas sin mayúsculas y con dos iguales no sabe cuál correr; elegí otra con --ruta");
+                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{mapeo.Groups[1].Value}: ASP.NET compara rutas sin mayúsculas y con dos iguales no sabe cuál correr, y el molde cuenta como iguales dos parámetros en el mismo segmento aunque cambie su restricción ({{id:guid}} y {{x:bool}}), porque no imita al router; elegí otra con --ruta");
             }
         }
     }
 
-    private static string Normalizar(string ruta) => Regex.Replace(ruta.TrimEnd('/').ToLowerInvariant(), @"\{[^}:]*(:[^}]*)?\}", "{$1}");
+    private static string Normalizar(string ruta) => Regex.Replace(ruta.TrimEnd('/').ToLowerInvariant(), @"\{[^}]*\}", "{}");
 }

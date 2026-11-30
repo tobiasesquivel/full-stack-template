@@ -562,7 +562,7 @@ public sealed class PiezasTests : IDisposable
     }
 
     [Fact]
-    public void PorId_JuntoAUnaRutaConOtraRestriccionEnElMismoSegmento_SeAcepta()
+    public void PorId_JuntoAUnaRutaConOtraRestriccionEnElMismoSegmento_FallaSinEscribir()
     {
         Escribir(Planear("feature", "Invoices", "--con-dueño"));
         Directory.CreateDirectory(Path.Combine(_proyecto.Feature("Invoices"), "ListPaid"));
@@ -570,9 +570,9 @@ public sealed class PiezasTests : IDisposable
         string feature = _proyecto.ArchivoDeFeature("Invoices");
         File.WriteAllText(feature, File.ReadAllText(feature).Replace("ListInvoices.ListInvoicesEndpoint.Map(invoices);", "ListInvoices.ListInvoicesEndpoint.Map(invoices);\n        ListPaid.ListPaidEndpoint.Map(invoices);", StringComparison.Ordinal));
 
-        Resultado resultado = Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id");
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id"));
 
-        Assert.Contains(resultado.Plan.Rutas, r => r.EndsWith("GetInvoiceEndpoint.cs", StringComparison.Ordinal));
+        Assert.Contains("aunque cambie su restricción", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
