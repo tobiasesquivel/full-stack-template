@@ -104,39 +104,53 @@ function codePaths(text) {
     .split(/\s+/)
     .map(unquoted)
     .map(word => unquoted(word.match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? word))
-    .map(word => (word.includes('\\') && !word.includes('/') ? word.replaceAll('\\', '/') : word))
+    .map(word => word.replaceAll('\\', '/'))
     .filter(looksLikePath);
 }
 
-function linkTarget(destination) {
-  const target = destination.trim();
+function decodedPath(local) {
+  return local
+    .split('/')
+    .map(segment => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join('/');
+}
+
+function linkTarget(href) {
+  const target = href.trim();
   if (!target || target.startsWith('#')) return null;
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target) || target.startsWith('//')) return { kind: 'url', target };
-  const local = target.replace(/[#?].*$/, '');
-  try {
-    return { kind: 'link', target: decodeURI(local) };
-  } catch {
-    return { kind: 'link', target: local };
-  }
+  return { kind: 'link', target: decodedPath(target.replace(/[?#].*$/, '')) };
 }
 
 export function referencesIn(markdown) {
   const lines = markdown.split(/\r?\n/);
   const exceptions = lines.flatMap((line, index) => [...line.matchAll(EXCEPTION)].map(match => ({ line: index + 1, target: match[1] })));
   const references = [];
-  const lineOf = (map, needle) => {
+  const lastLine = new Map();
+  const lineOf = (key, map, needles, accept = () => true) => {
     const [from, to] = map ?? [0, lines.length];
-    for (let i = from; i < to; i += 1) if (lines[i]?.includes(needle)) return i + 1;
-    const anywhere = lines.findIndex(line => line.includes(needle));
-    return anywhere === -1 ? from + 1 : anywhere + 1;
+    const start = Math.max(from, (lastLine.get(key) ?? -1) + 1);
+    const search = (a, b) => {
+      for (let i = a; i < b; i += 1) if (accept(lines[i]) && needles.some(needle => lines[i].includes(needle))) return i;
+      return -1;
+    };
+    let found = search(start, to);
+    if (found === -1) found = search(start, lines.length);
+    if (found === -1) return from + 1;
+    lastLine.set(key, found);
+    return found + 1;
   };
-  const addLink = (href, map) => {
+  const addLink = (href, map, accept) => {
     const link = linkTarget(href);
-    if (link) references.push({ ...link, line: lineOf(map, link.target) });
-    return link;
+    if (link) references.push({ ...link, line: lineOf(`${accept ? 'definición' : 'link'}:${href}`, map, [href, link.target], accept) });
   };
   const env = {};
-  const linked = new Set();
   for (const token of markdownParser.parse(markdown, env)) {
     if (token.type === 'fence' || token.type === 'code_block') {
       const first = token.map[0] + (token.type === 'fence' ? 1 : 0);
@@ -147,16 +161,16 @@ export function referencesIn(markdown) {
     }
     for (const child of token.type === 'inline' ? token.children : []) {
       if (child.type === 'code_inline') {
-        for (const target of codePaths(child.content)) references.push({ kind: 'código', target, line: lineOf(token.map, target) });
+        for (const target of codePaths(child.content)) {
+          references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
+        }
       } else if (child.type === 'link_open' || child.type === 'image') {
-        const href = child.attrGet(child.type === 'image' ? 'src' : 'href');
-        linked.add(href);
-        addLink(href, token.map);
+        addLink(child.attrGet(child.type === 'image' ? 'src' : 'href'), token.map);
       }
     }
   }
   for (const { href } of Object.values(env.references ?? {})) {
-    if (!linked.has(href)) addLink(href, null);
+    addLink(href, [0, lines.length], line => /^\s*(?:>\s*)*\[[^\]]+\]:/.test(line));
   }
   return { references, exceptions };
 }
@@ -180,22 +194,25 @@ function globToRegExp(glob) {
   return source;
 }
 
-function existsInProject(target, doc, { paths, rootEntries }) {
-  const clean = target.replace(/\/+$/, '');
-  const relative = path.posix.normalize(path.posix.join(path.posix.dirname(doc), clean));
-  const fromDoc = /^\.{1,2}\//.test(clean);
-  const wanted = fromDoc ? relative : clean;
-  if (!/[<>{}*]/.test(wanted) && (paths.has(path.posix.normalize(wanted)) || (!fromDoc && paths.has(relative)))) return true;
-  const extension = /\.[a-z0-9]+$/.test(wanted) ? '' : '(?:\\.cs)?';
-  const anchored = fromDoc || rootEntries.has(wanted.split('/')[0]);
-  const matcher = new RegExp(`${anchored ? '^' : '(?:^|/)'}${globToRegExp(wanted)}${extension}$`, 'u');
+function matches(pattern, paths, anchored) {
+  const extension = /\.[a-z0-9]+$/.test(pattern) ? '' : '(?:\\.cs)?';
+  const matcher = new RegExp(`${anchored ? '^' : '(?:^|/)'}${globToRegExp(pattern)}${extension}$`, 'u');
   for (const candidate of paths) if (matcher.test(candidate)) return true;
   return false;
 }
 
-function linkExists(target, doc, { paths }) {
+function resolveCode(target, doc, { paths, rootEntries }) {
+  const clean = target.replace(/\/+$/, '');
+  const relative = path.posix.normalize(path.posix.join(path.posix.dirname(doc), clean));
+  if (/^\.{1,2}\//.test(clean)) return { resolved: relative, exists: matches(relative, paths, true) };
+  if (rootEntries.has(clean.split('/')[0])) return { resolved: clean, exists: matches(clean, paths, true) };
+  return { resolved: clean, exists: matches(relative, paths, true) || matches(clean, paths, false) };
+}
+
+function resolveLink(target, doc, { paths }) {
   const rel = target.startsWith('/') ? target.slice(1) : path.posix.join(path.posix.dirname(doc), target);
-  return paths.has(path.posix.normalize(rel).replace(/\/+$/, ''));
+  const resolved = path.posix.normalize(rel).replace(/\/+$/, '');
+  return { resolved, exists: paths.has(resolved) };
 }
 
 function templateLink(url, repository) {
@@ -216,6 +233,12 @@ function templateLinkProblem(link, { isTemplate, paths }) {
   return null;
 }
 
+function covers(exception, line, references) {
+  if (exception.line === line) return true;
+  const aloneOnItsLine = !references.some(reference => reference.line === exception.line && reference.target === exception.target);
+  return aloneOnItsLine && exception.line === line - 1;
+}
+
 function checkDoc(root, doc, context) {
   const { references, exceptions } = referencesIn(readFileSync(path.join(root, doc), 'utf8'));
   const violations = [];
@@ -228,9 +251,9 @@ function checkDoc(root, doc, context) {
       continue;
     }
     if (context.onlyTemplateLinks) continue;
-    const exists = reference.kind === 'link' ? linkExists(reference.target, doc, context) : existsInProject(reference.target, doc, context);
-    if (exists || ignoredByGit(root, reference.target)) continue;
-    const exception = exceptions.find(entry => entry.target === reference.target && (entry.line === reference.line || entry.line === reference.line - 1));
+    const { resolved, exists } = reference.kind === 'link' ? resolveLink(reference.target, doc, context) : resolveCode(reference.target, doc, context);
+    if (exists || ignoredByGit(root, resolved)) continue;
+    const exception = exceptions.find(entry => entry.target === reference.target && covers(entry, reference.line, references));
     if (exception) {
       used.add(exception);
       continue;

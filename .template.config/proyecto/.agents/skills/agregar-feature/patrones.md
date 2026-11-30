@@ -22,7 +22,7 @@ Estos patrones no viajaron al proyecto. Los links apuntan al commit del template
 
 | Patrón | Caso en el template |
 |---|---|
-| Entidad con reglas y un índice único | [Projects/Domain/Project.cs](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Features/Projects/Domain/Project.cs) |
+| Entidad con reglas y un índice único | [Projects/Domain/Project.cs](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Features/Projects/Domain/Project.cs) (las reglas) y [ProjectConfiguration.cs](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Features/Projects/Persistence/ProjectConfiguration.cs) (el índice único) |
 | Participante del cierre en el monolito | [Projects/DeleteOwnedProjects](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Projects/DeleteOwnedProjects) |
 | Participante del cierre en otro proceso | [Tasks/HoldOwnerTasks](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Tasks/HoldOwnerTasks) y [Tasks/DeleteOwnedTasks](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Tasks/DeleteOwnedTasks) |
 | Proyección de eventos de otro proceso | [Projects/TaskCountersProjection.cs](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Features/Projects/TaskCountersProjection.cs), con [ApplyTaskEvent](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Projects/ApplyTaskEvent) y [RebuildTaskCounters](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Projects/RebuildTaskCounters) |

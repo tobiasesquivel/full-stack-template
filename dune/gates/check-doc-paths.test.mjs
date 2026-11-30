@@ -166,6 +166,34 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': `${FENCE}sh\ndocker compose --file=docs/compose-(ausente).yaml config\n${FENCE}\n` }), '"docs/compose-(ausente).yaml"');
   });
 
+  it('ubica cada mención en su línea y una excepción cubre solo la suya', async () => {
+    const doc = 'Ver `docs/ausente.md`.<!-- ruta-no-existe: docs/ausente.md (adrede) -->\nY otra vez `docs/ausente.md`.\n';
+    await assertFails(project({ 'docs/guia.md': doc }), 'docs/guia.md:2: el texto nombra "docs/ausente.md"');
+    await assertFails(project({ 'docs/guia.md': 'Primera línea.\nVer [la vieja](guia%20vieja.md).\n' }), 'docs/guia.md:2: el link nombra "guia vieja.md"');
+    const definition = 'Ver [x](ausente.md).<!-- ruta-no-existe: ausente.md (adrede) -->\n\nVer [g].\n\n[g]: ausente.md\n';
+    await assertFails(project({ 'docs/guia.md': definition }), 'docs/guia.md:5: el link nombra "ausente.md"');
+  });
+
+  it('resuelve desde la raíz una ruta que empieza con una carpeta de la raíz', async () => {
+    await assertFails(project({ 'docs/docs/guia.md': '# G\n', 'docs/README.md': 'Ver `docs/guia.md`.\n' }), 'docs/README.md:1', '"docs/guia.md"');
+  });
+
+  it('consulta .gitignore con la ruta resuelta', async () => {
+    await assertFails(project({ '.gitignore': 'otel-export/\n/guia.md\n', 'docs/README.md': 'Ver [g](./guia.md).\n' }), 'docs/README.md:1', '"./guia.md"');
+    const ok = await check(project({ '.gitignore': 'otel-export/\n/docs/guia.md\n', 'docs/README.md': 'Ver [g](./guia.md).\n' }));
+    assert.equal(ok.code, 0, ok.output);
+  });
+
+  it('decodifica cada segmento del destino, también %23', async () => {
+    const ok = await check(project({ 'docs/guia#vigente.md': '# G\n', 'docs/README.md': 'Ver [g](guia%23vigente.md).\n' }));
+    assert.equal(ok.code, 0, ok.output);
+  });
+
+  it('lee barras de Windows mezcladas y rutas dentro de una tabla', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `docs\\guias/ausente.md`.\n' }), '"docs/guias/ausente.md"');
+    await assertFails(project({ 'docs/guia.md': '| Patrón | Caso |\n|---|---|\n| Comando | `backend/Features/Users/Falta/` |\n' }), 'docs/guia.md:3', '"backend/Features/Users/Falta/"');
+  });
+
   it('lee la ruta de una opción --nombre=valor', async () => {
     await assertFails(project({ 'docs/guia.md': 'Corré `docker compose --file=compose.legacy.yaml config`.\n' }), 'docs/guia.md:1', '"compose.legacy.yaml"');
   });

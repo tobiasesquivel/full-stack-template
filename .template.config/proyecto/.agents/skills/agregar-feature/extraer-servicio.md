@@ -34,6 +34,10 @@ Terminado cuando ninguna feature del monolito importa nada de la feature extraí
 
 ## 4. Desplegar
 
-El proceso nuevo sale primero, y el monolito sin la feature después, en un solo release: así nadie se queda sin quien responda.
+El corte sale en este orden:
+
+1. **El proceso nuevo, sin tráfico.** El gateway todavía manda la ruta al monolito. El proceso arranca y reintenta declarar sus permisos, pero Auth los rechaza con 400 mientras el monolito compile la feature, así que todavía no está listo: su readiness y sus rutas responden 503 ([PermissionsDeclarationGate.cs](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Features/Tasks/Access/PermissionsDeclarationGate.cs)).
+2. **El monolito sin la feature**, con el proceso nuevo en `AccountClosure:RemoteParticipants` si participa del cierre. Desde que arranca, Auth acepta la declaración y el proceso nuevo queda listo.
+3. **El gateway con la ruta nueva.** Entre el paso 2 y este, la ruta llega al monolito, que ya no la tiene, y responde 404. Si esa ventana no se tolera, publicá el gateway junto con el monolito: la ventana pasa a ser el 503 del proceso nuevo hasta que Auth acepta sus permisos.
 
 Terminado cuando la sección "Verificación" de [AGENTS.md](../../../AGENTS.md) da `PASS` y el smoke del gateway llega a la feature por su ruta.
