@@ -118,12 +118,9 @@ public static class PiezaSlice
                     continue;
 
                 string escrita = mapeo.Groups["ruta"].Value.Trim();
-                bool literal = Regex.IsMatch(escrita, @"^""[^""]*""$");
-                if (!literal && metodo == "Map")
-                    continue;
-
+                bool literal = Regex.IsMatch(escrita, @"^""[^""~]*""$");
                 if (!literal)
-                    throw new MoldeException($"{proyecto.Relativa(endpoint)} registra una ruta con {metodo} que no está escrita como texto ({escrita}), así que el molde no puede saber si choca con la de la slice nueva; escribila como texto literal y volvé a correr el molde");
+                    throw new MoldeException($"{proyecto.Relativa(endpoint)} registra una ruta con {metodo} que no está escrita como un solo texto literal relativo al grupo ({escrita}), así que el molde no puede saber si choca con la de la slice nueva; escribila como texto literal, sin `~`, y volvé a correr el molde");
 
                 string existente = escrita[1..^1];
                 if (Rutas.Chocan(existente, ruta))

@@ -449,17 +449,18 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
   - Ronda 5: no aprobó por 2 bloqueantes. `Entry(nota).State = EntityState.Added` daba de alta sin permiso, y una ruta escrita con una constante no la leía Molde. La premisa de fondo era definir el alta por la llamada de EF, que tiene muchas formas. Se cambió por la del dominio: dar de alta es crear la entidad con dueño en el handler (`new` o su `Create`), la guarde como la guarde. La prohibición del alta sin tipo quedó borrada. Molde se niega cuando otra ruta del mismo verbo no está escrita como texto.
   - Ronda 6: no aprobó por 1 bloqueante y 1 menor, los dos en Molde. Una ruta registrada con `MapMethods` no la miraba, y un espacio después de `MapGet(` lo hacía rechazar sin motivo. DUNE0037 quedó sin hallazgos. Molde ahora mira toda registración que atiende el verbo (`Map` y `MapMethods` cuentan para cualquiera) y lee el primer argumento con un solo patrón.
   - Ronda 7: no aprobó por 1 bloqueante en Molde. `MapGet("/" + constante, …)` lo leía como `"/"`. Molde ya se negaba ante una ruta que no puede leer, pero tomaba como literal todo argumento que empezara con comillas. Ahora exige que el argumento entero sea un solo texto literal; si no, se niega.
-  - Ronda 8: REVISION-RONDA-8.
+  - Ronda 8: no aprobó por 2 bloqueantes en Molde y 1 menor. Una ruta con `~/` y un `Map` con una constante pasaban sin aviso. El menor: el cierre decía que el CI estaba verde con jobs todavía en curso. Molde se niega también ante esas dos formas: toda registración que atiende el verbo tiene que ser un solo texto literal relativo al grupo. El estado del CI se escribe al mergear.
+  - Ronda 9: REVISION-RONDA-9.
 - Decisiones: filas P1 en `docs/decisions.tsv` (dueño o permiso exigido por DUNE0037, alta estricta aunque falte `<F>Permissions`, opciones explícitas en Molde, contrato de Auth completado por Molde, permiso de `--por-id` sin `AppRoles.User`, las dos excepciones, 404 antes que 403 como registro, rutas comparadas sin restricción, alta definida por crear la entidad con dueño, Molde que compila los tests y que se niega ante una ruta que no puede leer).
 - Evidencia:
   - Tests de Dune: `PASS`, 473/473, con 3 nuevos (fixture válida, violaciones y el proyecto de tests).
-  - Tests de Molde: `PASS`, 122/122.
+  - Tests de Molde: `PASS`, 124/124.
   - Proyecto generado: `PASS`. Creado con `dotnet new fst` y las piezas de `generar-piezas-fst.sh`, compila con Dune, y los tests de `Customers` dan 13/13. Incluyen 403 a un usuario que no es el dueño, 200 a un Admin y 403 sin el rol `User` en el alta.
   - Molde con un `Create` que pide otro dato: falla, deshace la pieza y muestra el error del test generado (`p1-permisos/molde-create-con-otro-dato.log`).
   - Violación deliberada: `PASS`. En el proyecto generado y en el host de Tasks, sacar el chequeo hace fallar el build con DUNE0037.
   - check-all sin e2e: `FAIL`, solo por fallas falsas de tiempo con la PC cargada. La corrida 3 dio `PASS` en las 32 etapas de build, tests y gates, y `FAIL` en `launch`, por `ReleaseOwnerTasksTests` ("Expected: Conflict"), que pasó 3 de 3 veces corrido solo. Las corridas 1, 2 y 4 fallaron en `dotnet-test` con un test cada una (`AccountClosureGracePeriodRestartTests`, por arranque lento; `AccountClosureGracePeriodTests`, porque Npgsql no se conectó; `MediatorFailureTests`, porque el pedido tardó 3,6 s), y cada uno pasó corrido solo. Ninguno toca código de P1.
   - e2e: `NOT_RUN`. No cambia el frontend ni un contrato HTTP.
-  - CI del PR #140: verde.
+  - CI del PR #140: CI-FINAL.
 
 ### Paso P0 — 2026-11-30
 - Enseñado: modo autónomo: sin explicación previa.

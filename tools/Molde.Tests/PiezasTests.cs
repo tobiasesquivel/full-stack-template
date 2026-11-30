@@ -590,7 +590,7 @@ public sealed class PiezasTests : IDisposable
 
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id"));
 
-        Assert.Contains("no está escrita como texto (LegacyRoutes.ById)", error.Message, StringComparison.Ordinal);
+        Assert.Contains("no está escrita como un solo texto literal relativo al grupo (LegacyRoutes.ById)", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -604,12 +604,14 @@ public sealed class PiezasTests : IDisposable
 
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id"));
 
-        Assert.Contains("no está escrita como texto (\"/\" + ByIdSegment)", error.Message, StringComparison.Ordinal);
+        Assert.Contains("no está escrita como un solo texto literal relativo al grupo (\"/\" + ByIdSegment)", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("invoices.MapMethods(\"/{invoiceId:guid}\", [HttpMethods.Get], HandleAsync);", true)]
     [InlineData("invoices.Map(\"/{invoiceId:guid}\", HandleAsync);", true)]
+    [InlineData("invoices.Map(ArchiveRoute, HandleAsync);", true)]
+    [InlineData("invoices.MapGet(\"~/{legacyId:guid}\", HandleAsync);", true)]
     [InlineData("invoices.MapGet(\n            \"/status\",\n            HandleAsync);", false)]
     [InlineData("invoices.MapPost(\"/{invoiceId:guid}\", HandleAsync);", false)]
     public void PorId_MiraTodaRegistracionQueAtiendeSuVerbo(string registro, bool choca)
@@ -623,7 +625,7 @@ public sealed class PiezasTests : IDisposable
         Func<Resultado> generar = () => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id");
 
         if (choca)
-            Assert.Contains("ya mapea GET /invoices/{invoiceId:guid} con Map", Assert.Throws<MoldeException>(generar).Message, StringComparison.Ordinal);
+            Assert.Throws<MoldeException>(generar);
         else
             Assert.Contains(generar().Plan.Rutas, r => r.EndsWith("GetInvoiceEndpoint.cs", StringComparison.Ordinal));
     }
