@@ -16,7 +16,7 @@ const FILE_EXTENSIONS = new Set([
   'conf', 'toml', 'tsv', 'txt', 'html', 'css', 'md', 'xml', 'ps1', 'example',
 ]);
 const MIME_TYPES = new Set(['application', 'text', 'image', 'audio', 'video', 'multipart', 'font', 'model', 'message']);
-const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.+<>{}*()# -]+(?:\/[\p{L}\p{N}_.+<>{}*()# -]+)*\/?$/u;
+const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.+<>{}*()#&' -]+(?:\/[\p{L}\p{N}_.+<>{}*()#&' -]+)*\/?$/u;
 const MarkdownIt = createRequire(fileURLToPath(new URL('../package.json', import.meta.url)))('markdown-it');
 const markdownParser = new MarkdownIt({ html: true });
 const EXCEPTION = /<!--\s*ruta-no-existe:\s*(?:"([^"]+)"|(\S+))\s+\(\s*([^)\s][^)]*)\)\s*-->/g;

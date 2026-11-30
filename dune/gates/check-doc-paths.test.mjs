@@ -208,6 +208,11 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/guia-que-no-existe.md|head`.\n' }), '"docs/guia-que-no-existe.md"');
   });
 
+  it('una ruta entre comillas puede tener & y apóstrofos', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía de despliegue & operación.md"`.\n' }), '"docs/Guía de despliegue & operación.md"');
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía d\'Artagnan.md"`.\n' }), '"docs/Guía d\'Artagnan.md"');
+  });
+
   it('un link a la raíz del proyecto existe', async () => {
     const ok = await check(project({ 'docs/guia.md': 'Ver [la raíz](../) y [esta carpeta](./).\n' }));
     assert.equal(ok.code, 0, ok.output);
