@@ -24,9 +24,9 @@ Cada pieza nace de `dotnet run --project tools/Molde -- <comando>`, nunca a mano
 
 El molde no escribe sagas, procesos propios ni parámetros de ruta (`--ruta` acepta solo segmentos literales). Esas piezas se escriben a mano, copiando el caso real de [patrones.md](patrones.md).
 
-El molde trabaja sobre las features que compila el monolito. Si la feature vive en su propio host (extraída con [extraer-servicio.md](extraer-servicio.md)), el molde no la encuentra en el monolito, sale con error y deshace lo que escribió. Ahí la pieza se escribe a mano, copiando una del mismo tipo de esa feature o de [patrones.md](patrones.md), se registra en `<Feature>Feature.cs` y se corren sobre ese host la compilación, la migración (con su `--project` y `--startup-project`) y `dotnet run --project backend/Hosts/<Proceso> -- codegen write`.
+El molde está hecho para las features que compila el monolito: compila, migra y regenera solo el monolito. En una feature que vive en su propio host (extraída con [extraer-servicio.md](extraer-servicio.md)), una pieza puede salir con 0 sin tocar ese host (una slice) o fallar y deshacerse (lo que migra su contexto). Si sale con 0, revisá que el handler use la transacción de ese host (ver abajo) y corré `dotnet run --project backend/Hosts/<Proceso> -- codegen write`. Si falla, escribí la pieza a mano copiando una del mismo tipo de esa feature, registrala en `<Feature>Feature.cs` y corré sobre ese host la compilación, la migración (con su `--project` y `--startup-project`) y `codegen write`.
 
-Terminado cuando el molde sale con 0, o, en una feature de otro host, cuando ese host compila y tiene su código generado al día.
+Terminado cuando el molde sale con 0 y, en una feature de otro host, ese host compila y tiene su código generado al día.
 
 ## 2. Escribí lo que pide criterio
 
