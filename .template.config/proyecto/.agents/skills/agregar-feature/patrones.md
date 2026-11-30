@@ -1,0 +1,30 @@
+# Patrón → caso real
+
+Cada patrón tiene un caso que funciona en este proyecto. Abrí el caso y copiá su forma; el registro de cada pieza está en el `<Feature>Feature.cs` de su feature.
+
+| Patrón | Caso real | Qué copiar |
+|---|---|---|
+| Comando | `backend/Features/Users/UpdateProfile/` | Request, comando, validador, handler anidado, endpoint y test. |
+| Query | `backend/Features/Users/GetUser/` | Lectura sin rastreo y respuesta propia. |
+| Evento de dominio | `backend/Features/Users/Domain/Events/UserDeleted.cs` | El hecho en pasado; lo guarda el outbox de `UsersFeature.cs` con el nombre de `backend/Features/Users/MessageNames/UserEvents.cs`. |
+| Publicar a otro proceso | `backend/Features/Users/PublishUserEvents/` | El evento de integración, con los campos que viajan. |
+| Contract | `backend/Features/Auth/Contracts/AccountDeletedInfo.cs` | El `Info` que publica Auth y recibe Users en el mismo proceso. |
+| Consumidor | `backend/Features/Auth/DecideAccountClosure/` | Un consumidor con inbox, registrado con `AddIntegrationEventHandler` en `AuthFeature.cs`. |
+| Saga | `backend/Features/Users/OrchestrateAccountClosure/AccountClosureSaga.cs` | Estado guardado, respuestas viejas ignoradas y compensación. |
+| Plazo durable | `backend/Features/Users/ScheduleAccountClosure/AccountClosureGracePeriod.cs` | Recordatorios y vencimiento que sobreviven a un reinicio. |
+| Permisos | `backend/Features/Users/Access/UsersPermissions.cs` | La declaración de permisos y roles de la feature. |
+| Ruta interna | `backend/Features/Auth/CheckSession/` | Una slice bajo `/internal/v1/` para otro proceso. |
+| Participante del cierre | `backend/Infrastructure/Persistence/Ownership/IAccountClosureParticipant.cs` | `feature --con-dueño` genera el participante; lo llama `backend/Features/Users/CompleteAccountClosure/CompleteAccountClosure.cs`. |
+
+## Solo en el template
+
+Estos patrones no viajaron al proyecto. Los links apuntan al commit del template desde el que se creó (`origen` de `fst.json`).
+
+| Patrón | Caso en el template |
+|---|---|
+| Entidad con reglas y un índice único | [Projects/Domain/Project.cs](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Features/Projects/Domain/Project.cs) |
+| Participante del cierre en el monolito | [Projects/DeleteOwnedProjects](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Projects/DeleteOwnedProjects) |
+| Participante del cierre en otro proceso | [Tasks/HoldOwnerTasks](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Tasks/HoldOwnerTasks) y [Tasks/DeleteOwnedTasks](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Tasks/DeleteOwnedTasks) |
+| Proyección de eventos de otro proceso | [Projects/TaskCountersProjection.cs](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Features/Projects/TaskCountersProjection.cs), con [ApplyTaskEvent](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Projects/ApplyTaskEvent) y [RebuildTaskCounters](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Features/Projects/RebuildTaskCounters) |
+| Cliente HTTP de otro proceso | [Tasks/Access/AuthSessionClient.cs](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Features/Tasks/Access/AuthSessionClient.cs) |
+| Proceso propio | [backend/Hosts/Tasks](https://github.com/tobiasesquivel/full-stack-template/tree/SHA-DEL-TEMPLATE/backend/Hosts/Tasks); el procedimiento está en [extraer-servicio.md](extraer-servicio.md) |

@@ -49,4 +49,6 @@ La app funciona pero se siente trabada: listas que tardan, botones que esperan. 
 ## Cómo probarla
 
 - Unitaria: `promtool test rules deploy/prometheus/rules/slo-api.test.yml`. Los casos "requests lentos disparan la pagina y el ticket de latencia", "una caida total dispara la pagina y el ticket de disponibilidad, no los de latencia" (los 500 rápidos no cuentan como lentos) y "los 503 de readiness no cuentan contra el SLO" cubren esta alerta.
+<!--#if (LABORATORIO) -->
 - En vivo: `node .agents/skills/verify-template/scripts/check-slo-alerts.mjs` con el stack arriba. La fase "base congelada 3 s: requests 200 lentos" congela `db` 3 s por vuelta, manda requests con sesión que terminan en 200 después de la espera, y espera esta alerta en `firing` con `page` y `ticket`, sin que salte la de disponibilidad.
+<!--#endif -->

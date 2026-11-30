@@ -55,6 +55,24 @@
       "valueSource": "name",
       "valueTransform": "safe_namespace",
       "fileRename": "TemplateApp"
+    },
+    "templateFijado": {
+      "type": "derived",
+      "valueSource": "origen",
+      "valueTransform": "aTemplateFijado",
+      "replaces": "full-stack-template/tree/main/"
+    },
+    "historiaDesdeDocs": {
+      "type": "derived",
+      "valueSource": "origen",
+      "valueTransform": "aHistoriaDesdeDocs",
+      "replaces": "](evolucion/"
+    },
+    "historiaDesdeSubcarpeta": {
+      "type": "derived",
+      "valueSource": "origen",
+      "valueTransform": "aHistoriaDesdeSubcarpeta",
+      "replaces": "](../evolucion/"
     }
   },
   "forms": {
@@ -72,6 +90,21 @@
       "identifier": "replace",
       "pattern": "[^a-z0-9]",
       "replacement": ""
+    },
+    "aTemplateFijado": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "full-stack-template/tree/$1/"
+    },
+    "aHistoriaDesdeDocs": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "](https://github.com/tobiasesquivel/full-stack-template/tree/$1/docs/evolucion/"
+    },
+    "aHistoriaDesdeSubcarpeta": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "](https://github.com/tobiasesquivel/full-stack-template/tree/$1/docs/evolucion/"
     }
   },
   "sources": [
@@ -208,6 +241,10 @@
     {
       "source": ".template.config/proyecto/",
       "target": "./"
+    },
+    {
+      "source": ".template.config/proyecto/.agents/skills/",
+      "target": "./.claude/skills/"
     }
   ]
 }

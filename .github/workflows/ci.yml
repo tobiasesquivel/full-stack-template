@@ -252,6 +252,12 @@ jobs:
       - name: Toda alerta tiene su runbook
         if: ${{ !cancelled() }}
         run: node dune/gates/check-runbooks.mjs
+      - name: Tests del gate de rutas en los docs
+        if: ${{ !cancelled() }}
+        run: node --test dune/gates/check-doc-paths.test.mjs
+      - name: Los docs nombran solo rutas que existen en este proyecto
+        if: ${{ !cancelled() }}
+        run: node dune/gates/check-doc-paths.mjs
       - name: Imagen de Prometheus de compose.yaml
         if: ${{ !cancelled() }}
         run: echo "PROMETHEUS_IMAGE=$(grep -oE 'prom/prometheus:[^[:space:]]+' compose.yaml | head -n 1)" >> "$GITHUB_ENV"
@@ -534,6 +540,21 @@ jobs:
             exit 1
           fi
           rm -r backend/Features/Invoices
+      - name: Una ruta inexistente a propósito en un doc que viaja hace fallar a check-doc-paths
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          printf '\nLa guía vieja está en `docs/guia-que-no-existe.md`.\n' >> AGENTS.md
+          if node dune/gates/check-doc-paths.mjs > "$RUNNER_TEMP/doc-paths.log" 2>&1; then
+            echo "::error::check-doc-paths no falló con una ruta inexistente en AGENTS.md"
+            exit 1
+          fi
+          if ! grep -q 'AGENTS.md:.*"docs/guia-que-no-existe.md"' "$RUNNER_TEMP/doc-paths.log"; then
+            cat "$RUNNER_TEMP/doc-paths.log"
+            echo "::error::check-doc-paths falló, pero no por la ruta plantada"
+            exit 1
+          fi
+          git checkout -- AGENTS.md
+          node dune/gates/check-doc-paths.mjs
       - name: El proyecto generado, con su historia, para los jobs de la matriz
         run: git -C "$RUNNER_TEMP/Acme.Shop" bundle create "$RUNNER_TEMP/acme-shop.bundle" --all
       - uses: actions/upload-artifact@v4

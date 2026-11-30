@@ -1,0 +1,172 @@
+import { strict as assert } from 'node:assert';
+import { describe, it } from 'node:test';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
+const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-doc-paths.mjs');
+const REPO = 'https://github.com/tobiasesquivel/full-stack-template';
+const SHA = 'a'.repeat(40);
+const FENCE = '```';
+
+const PROJECT_FILES = {
+  'fst.json': JSON.stringify({ template: 'fst', origen: SHA, repositorio: REPO }),
+  '.gitignore': 'otel-export/\n',
+  'backend/Features/Users/Access/UsersPermissions.cs': '',
+  'backend/Infrastructure/Messaging/Outbox.cs': '',
+  'backend/Infrastructure/Http/ApiSecurityHeaders.cs': '',
+  'dune/gates/check-structure.mjs': '',
+  'docs/conventions.md': '# Convenciones\n',
+};
+
+const VALID_DOC = [
+  '# Guía',
+  '',
+  'Las reglas están en [conventions.md](docs/conventions.md) y en [la carpeta](docs/).',
+  'Mensajería en `Infrastructure/Messaging`; permisos en `Access/<Feature>Permissions.cs`; cabeceras en `Infrastructure/Http/ApiSecurityHeaders`.',
+  'La exportación deja `otel-export/traces.json`. La ruta `/api/v1/users/me` responde `application/json`.',
+  `El caso del template es [Project.cs](${REPO}/blob/${SHA}/backend/Features/Projects/Domain/Project.cs); afuera, [YARP](https://microsoft.github.io/reverse-proxy/).`,
+  'La CLI deja el snapshot en `Hosts/<Host>/Migrations/`.<!-- ruta-no-existe: Hosts/<Host>/Migrations/ (la CLI la crea de paso) -->',
+  'Corré `node dune/gates/check-structure.mjs --root .` antes del PR.',
+  '',
+  `${FENCE}sh`,
+  'node dune/gates/check-structure.mjs',
+  `   ${FENCE}`,
+  '',
+  'Fin.',
+  '',
+].join('\n');
+
+async function makeProject(files) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'dune-doc-paths-'));
+  for (const [rel, content] of Object.entries(files)) {
+    if (content === null) continue;
+    const full = path.join(dir, rel);
+    await mkdir(path.dirname(full), { recursive: true });
+    await writeFile(full, content);
+  }
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  return dir;
+}
+
+async function check(files) {
+  const dir = await makeProject(files);
+  try {
+    const { stdout, stderr } = await run(process.execPath, [script, '--root', dir]);
+    return { code: 0, output: stdout + stderr };
+  } catch (error) {
+    return { code: error.code, output: (error.stdout ?? '') + (error.stderr ?? '') };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const project = (extra = {}) => ({ ...PROJECT_FILES, 'AGENTS.md': VALID_DOC, ...extra });
+
+async function assertFails(files, ...expected) {
+  const result = await check(files);
+  assert.equal(result.code, 1, result.output);
+  for (const text of expected) assert.ok(result.output.includes(text), `falta "${text}" en:\n${result.output}`);
+}
+
+describe('check-doc-paths en el proyecto generado', () => {
+  it('pasa con links, rutas, placeholders, ignorados, rutas HTTP, links fijados y excepciones declaradas', async () => {
+    const result = await check(project());
+    assert.equal(result.code, 0, result.output);
+  });
+
+  it('falla con un link a un archivo que no existe', async () => {
+    await assertFails(project({ 'AGENTS.md': `${VALID_DOC}\nVer [verificación](docs/verificacion.md).\n` }), 'AGENTS.md:16', '"docs/verificacion.md"');
+  });
+
+  it('falla con una ruta en código en línea que no existe', async () => {
+    await assertFails(project({ 'docs/guia.md': 'El proxy reenvía con `frontend/nginx.conf`.\n' }), 'docs/guia.md:1', '"frontend/nginx.conf"');
+  });
+
+  it('falla con una ruta dentro de un comando en línea y dentro de un bloque cercado', async () => {
+    const doc = ['Corré `node scripts/no-existe.mjs --rapido`.', '', `${FENCE}sh`, 'node tools/Falta/run.mjs', FENCE, ''].join('\n');
+    await assertFails(project({ 'docs/guia.md': doc }), 'docs/guia.md:1: el texto nombra "scripts/no-existe.mjs"', 'docs/guia.md:4: el texto nombra "tools/Falta/run.mjs"');
+  });
+
+  it('sigue leyendo después de una cerca de cierre con sangría', async () => {
+    await assertFails(project({ 'AGENTS.md': `${VALID_DOC}\nY \`backend/Features/Tasks/\`.\n` }), 'AGENTS.md:16', '"backend/Features/Tasks/"');
+  });
+
+  it('falla con una carpeta de la raíz seguida de un segmento que no existe', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Los gates viven en `dune/checks`.\n' }), '"dune/checks"');
+  });
+
+  it('falla con un link al template que no está fijado a un sha', async () => {
+    await assertFails(project({ 'docs/guia.md': `Ver [Tasks](${REPO}/tree/main/backend/Features/Tasks).\n` }), 'docs/guia.md:1', 'no un sha de 40 caracteres');
+  });
+
+  it('falla con una excepción que no corresponde a ninguna ruta que falte', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `docs/conventions.md`.<!-- ruta-no-existe: docs/conventions.md (vieja) -->\n' }), 'la excepción de "docs/conventions.md"');
+  });
+
+  it('falla con una excepción sin motivo', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `docs/falta.md`.<!-- ruta-no-existe: docs/falta.md () -->\n' }), '"docs/falta.md"');
+  });
+
+  it('falla si las dos copias de una skill difieren y pasa si son iguales', async () => {
+    const skill = '---\nname: agregar-feature\n---\n';
+    const same = await check(project({ '.agents/skills/agregar-feature/SKILL.md': skill, '.claude/skills/agregar-feature/SKILL.md': skill }));
+    assert.equal(same.code, 0, same.output);
+    await assertFails(
+      project({ '.agents/skills/agregar-feature/SKILL.md': skill, '.claude/skills/agregar-feature/SKILL.md': `${skill}Otra.\n` }),
+      '.claude/skills/agregar-feature/SKILL.md: la skill "agregar-feature" difiere',
+    );
+    await assertFails(
+      project({ '.agents/skills/agregar-feature/SKILL.md': skill, '.agents/skills/agregar-feature/patrones.md': '# P\n', '.claude/skills/agregar-feature/SKILL.md': skill }),
+      '.claude/skills/agregar-feature/patrones.md',
+    );
+  });
+});
+
+const TEMPLATE_FILES = {
+  '.template.config/template.json': JSON.stringify({
+    sources: [{ source: './', modifiers: [{ include: ['docs/conventions.md', 'docs/adr/*.md', '.env.example'] }] }],
+  }),
+  '.template.config/proyecto/fst.json': JSON.stringify({ template: 'fst', origen: 'SHA-DEL-TEMPLATE', repositorio: REPO }),
+  'backend/Features/Tasks/Access/AuthSessionClient.cs': '',
+  'backend/Hosts/Tasks/TemplateApp.Tasks.csproj': '',
+  'docs/evolucion/progreso.md': '',
+  'docs/adr/0001-x.md': 'Pendiente en [progreso.md](../evolucion/progreso.md).\n',
+};
+
+const template = (extra = {}) => ({
+  ...TEMPLATE_FILES,
+  'docs/conventions.md': `Cliente: [AuthSessionClient.cs](${REPO}/tree/main/backend/Features/Tasks/Access/AuthSessionClient.cs).\n`,
+  'docs/laboratorio.md': 'Solo del laboratorio: `frontend/no-existe.ts`.\n',
+  '.template.config/proyecto/AGENTS.md': `Ver [SKILL.md](.agents/skills/x/SKILL.md) y [Tasks](${REPO}/tree/SHA-DEL-TEMPLATE/backend/Hosts/Tasks).\n`,
+  ...extra,
+});
+
+describe('check-doc-paths en el repo del template', () => {
+  it('pasa: revisa solo los docs que el template copia tal cual y los links al template de proyecto/', async () => {
+    const result = await check(template());
+    assert.equal(result.code, 0, result.output);
+    assert.match(result.output, /2 docs/);
+  });
+
+  it('falla con una ruta que no existe en un doc que el template copia tal cual', async () => {
+    await assertFails(template({ 'docs/adr/0002-y.md': 'Ver `backend/Features/Projects/`.\n' }), 'docs/adr/0002-y.md:1', '"backend/Features/Projects/"');
+  });
+
+  it('falla con un link al template que dotnet new no fija', async () => {
+    await assertFails(template({ 'docs/conventions.md': `Ver [x](${REPO}/blob/main/backend/Features/Tasks/Access/AuthSessionClient.cs).\n` }), 'docs/conventions.md:1', '"blob/main"');
+  });
+
+  it('falla con un link al template que nombra una ruta inexistente o un archivo con TemplateApp', async () => {
+    await assertFails(template({ 'docs/conventions.md': `Ver [x](${REPO}/tree/main/backend/Features/Tasks/Falta.cs).\n` }), 'no existe en este commit del template');
+    await assertFails(
+      template({ '.template.config/proyecto/AGENTS.md': `Ver [x](${REPO}/blob/SHA-DEL-TEMPLATE/backend/Hosts/Tasks/TemplateApp.Tasks.csproj).\n` }),
+      '.template.config/proyecto/AGENTS.md:1',
+      'renombra TemplateApp',
+    );
+  });
+});
