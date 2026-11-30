@@ -593,6 +593,27 @@ public sealed class PiezasTests : IDisposable
         Assert.Contains("no está escrita como texto (LegacyRoutes.ById)", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("invoices.MapMethods(\"/{invoiceId:guid}\", [HttpMethods.Get], HandleAsync);", true)]
+    [InlineData("invoices.Map(\"/{invoiceId:guid}\", HandleAsync);", true)]
+    [InlineData("invoices.MapGet(\n            \"/status\",\n            HandleAsync);", false)]
+    [InlineData("invoices.MapPost(\"/{invoiceId:guid}\", HandleAsync);", false)]
+    public void PorId_MiraTodaRegistracionQueAtiendeSuVerbo(string registro, bool choca)
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        Directory.CreateDirectory(Path.Combine(_proyecto.Feature("Invoices"), "GetOldInvoice"));
+        File.WriteAllText(Path.Combine(_proyecto.Feature("Invoices"), "GetOldInvoice", "GetOldInvoiceEndpoint.cs"), registro);
+        string feature = _proyecto.ArchivoDeFeature("Invoices");
+        File.WriteAllText(feature, File.ReadAllText(feature).Replace("ListInvoices.ListInvoicesEndpoint.Map(invoices);", "ListInvoices.ListInvoicesEndpoint.Map(invoices);" + Environment.NewLine + "        GetOldInvoice.GetOldInvoiceEndpoint.Map(invoices);", StringComparison.Ordinal));
+
+        Func<Resultado> generar = () => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id");
+
+        if (choca)
+            Assert.Contains("ya mapea GET /invoices/{invoiceId:guid} con Map", Assert.Throws<MoldeException>(generar).Message, StringComparison.Ordinal);
+        else
+            Assert.Contains(generar().Plan.Rutas, r => r.EndsWith("GetInvoiceEndpoint.cs", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Proyecto_ConSuProyectoDeTests_LoCompilaEnVezDelMonolito()
     {

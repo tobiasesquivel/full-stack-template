@@ -111,15 +111,22 @@ public static class PiezaSlice
             if (!File.Exists(endpoint))
                 continue;
 
-            string texto = File.ReadAllText(endpoint);
-            Match sinTexto = Regex.Match(texto, $@"\.Map{verbo}\(\s*(?!""[^""]*""\s*[,)])([^,)]*)");
-            if (sinTexto.Success)
-                throw new MoldeException($"{proyecto.Relativa(endpoint)} mapea {verbo.ToUpperInvariant()} con una ruta que no está escrita como texto ({sinTexto.Groups[1].Value.Trim()}), así que el molde no puede saber si choca con la de la slice nueva; escribila como texto literal y volvé a correr el molde");
-
-            foreach (Match mapeo in Regex.Matches(texto, $@"\.Map{verbo}\(\s*""([^""]*)"""))
+            foreach (Match mapeo in Regex.Matches(File.ReadAllText(endpoint), @"\.(?<metodo>Map(?:Get|Post|Put|Delete|Patch|Methods)?)\s*\(\s*(?<ruta>""[^""]*""|[^,)]*)"))
             {
-                if (Rutas.Chocan(mapeo.Groups[1].Value, ruta))
-                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{mapeo.Groups[1].Value}: ASP.NET compara rutas sin mayúsculas y con dos iguales no sabe cuál correr, y el molde cuenta como iguales dos segmentos con parámetros aunque cambie su forma o su restricción ({{id:guid}}, {{x:bool}} o {{a}}-{{b}}), y suma los parámetros opcionales y los catch-all, porque no imita al router; elegí otra con --ruta");
+                string metodo = mapeo.Groups["metodo"].Value;
+                if (metodo is not ("Map" or "MapMethods") && metodo != "Map" + verbo)
+                    continue;
+
+                string escrita = mapeo.Groups["ruta"].Value.Trim();
+                if (!escrita.StartsWith('"') && metodo == "Map")
+                    continue;
+
+                if (!escrita.StartsWith('"'))
+                    throw new MoldeException($"{proyecto.Relativa(endpoint)} registra una ruta con {metodo} que no está escrita como texto ({escrita}), así que el molde no puede saber si choca con la de la slice nueva; escribila como texto literal y volvé a correr el molde");
+
+                string existente = escrita[1..^1];
+                if (Rutas.Chocan(existente, ruta))
+                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{existente}{(metodo == "Map" + verbo ? string.Empty : $" con {metodo}")}: ASP.NET compara rutas sin mayúsculas y con dos iguales no sabe cuál correr, y el molde cuenta como iguales dos segmentos con parámetros aunque cambie su forma o su restricción ({{id:guid}}, {{x:bool}} o {{a}}-{{b}}), y suma los parámetros opcionales y los catch-all, porque no imita al router; elegí otra con --ruta");
             }
         }
     }
