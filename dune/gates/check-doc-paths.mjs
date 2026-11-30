@@ -85,8 +85,7 @@ const count = (text, char) => text.split(char).length - 1;
 function isMediaType(token) {
   const [type, subtype, ...rest] = token.split('/');
   if (rest.length || !MIME_TYPES.has(type) || !/^[a-z0-9][a-z0-9.+-]*$/.test(subtype ?? '')) return false;
-  const extension = subtype.match(/\.([a-z0-9]+)$/)?.[1];
-  return extension === undefined || !FILE_EXTENSIONS.has(extension);
+  return !subtype.includes('.') || subtype.includes('+') || /^(?:vnd|prs|x)[.-]/.test(subtype);
 }
 
 function looksLikePath(token) {
