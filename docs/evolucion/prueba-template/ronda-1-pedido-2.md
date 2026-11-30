@@ -1,6 +1,6 @@
 # Ronda 1, pedido 2: Projects de A y B frente a la referencia
 
-**Estado: Listo.** Hay 1 hueco nuevo del template, y es grave. Las reglas "si muestra datos de otra feature" y "si necesita un dato de otra feature para decidir" dicen una cosa en el `AGENTS.md` del laboratorio y otra en los docs que viajan. Por eso A y B, con el mismo pedido, armaron los contadores con dos arquitecturas distintas: A cuenta en cada lectura y B mantiene una proyección. Los huecos 1, 2 y 3 del pedido 1 (permisos, concurrencia, condiciones que no viajan) se repiten tal cual y no cuentan como nuevos. La referencia tiene 4 bugs o fragilidades: 1 de fondo (la lectura no avisa mientras recalcula y muestra 0 donde no sabe) y 3 menores.
+**Estado: Listo.** Hay 1 hueco nuevo del template, y es grave. Las reglas "si muestra datos de otra feature" y "si necesita un dato de otra feature para decidir" dicen una cosa en el `AGENTS.md` del laboratorio y otra en los docs que viajan. Por eso A y B, con el mismo pedido, armaron los contadores con dos arquitecturas distintas: A cuenta en cada lectura y B mantiene una proyección. Los huecos 1, 2 y 3 del pedido 1 (permisos, concurrencia, condiciones que no viajan) se repiten tal cual y no cuentan como nuevos. La referencia tiene 3 bugs o fragilidades (el cuarto punto, restaurar y renombrar en el mismo `PUT`, es una variante): 1 de fondo (la lectura no avisa mientras recalcula y muestra 0 donde no sabe) y 3 menores.
 
 ## Qué se comparó y cómo
 
