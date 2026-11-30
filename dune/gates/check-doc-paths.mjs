@@ -107,7 +107,7 @@ function shellWords(text) {
   let quoted = '';
   let quote = null;
   const close = () => {
-    if (word) words.push({ text: word, quoted: /^(["'])[^"']*\1[,;:.)]*$/.test(raw) ? quoted : null });
+    if (word) words.push({ text: word, quoted: /^(?:-{1,2}[A-Za-z][\w-]*=)?(["'])(?:(?!\1).)*\1[,;:.)]*$/su.test(raw) ? quoted : null });
     word = '';
     raw = '';
     quoted = '';
@@ -147,6 +147,8 @@ function shellWords(text) {
 
 function looksLikeQuotedPath(text) {
   if (!/\p{L}/u.test(text) || /[\r\n]/.test(text) || /^(?:[/-]|[A-Za-z][A-Za-z0-9+.-]*:)/.test(text)) return false;
+  const segments = text.replace(/\/+$/, '').split('/');
+  if (segments.length === 2 && MIME_TYPES.has(segments[0])) return false;
   if (text.includes('/')) return true;
   const extension = text.match(/\.([a-z0-9]+)$/)?.[1];
   return extension !== undefined && FILE_EXTENSIONS.has(extension);
@@ -214,7 +216,10 @@ export function referencesIn(markdown) {
   const env = {};
   for (const token of markdownParser.parse(markdown, env)) {
     if (token.type === 'html_block') {
-      token.content.split('\n').forEach((html, i) => addExceptions(html, token.map[0] + i + 1));
+      for (const match of token.content.matchAll(EXCEPTION)) {
+        const offset = token.content.slice(0, match.index).split('\n').length - 1;
+        exceptions.push({ line: token.map[0] + offset + 1, target: match[1] ?? match[2] });
+      }
       continue;
     }
     if (token.type === 'fence' || token.type === 'code_block') {

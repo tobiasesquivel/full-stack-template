@@ -225,6 +225,22 @@ describe('check-doc-paths en el proyecto generado', () => {
     assert.equal(ok.code, 0, ok.output);
   });
 
+  it('lee un valor entre comillas de una opción y una comilla de otro tipo adentro', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Corré `docker compose --file="docs/Compose local, sin proxy.yaml" config`.\n' }), '"docs/Compose local, sin proxy.yaml"');
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía d\'intégration, v2.md"`.\n' }), '"docs/Guía d\'intégration, v2.md"');
+  });
+
+  it('un tipo MIME entre comillas no es una ruta', async () => {
+    const ok = await check(project({ 'docs/guia.md': 'Corré `Invoke-RestMethod -ContentType "application/json" -Uri $url`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+  });
+
+  it('una excepción partida en varias líneas de su comentario vale', async () => {
+    const doc = 'Ver `docs/retirada.md`.\n\n<!-- ruta-no-existe: docs/retirada.md\n(se borró a propósito) -->\n';
+    const ok = await check(project({ 'docs/guia.md': doc }));
+    assert.equal(ok.code, 0, ok.output);
+  });
+
   it('una excepción mostrada como código no cuenta', async () => {
     const ok = await check(project({ 'docs/guia.md': 'La sintaxis es `<!-- ruta-no-existe: <ruta> (motivo) -->`.\n' }));
     assert.equal(ok.code, 0, ok.output);
