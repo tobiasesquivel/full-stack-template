@@ -6,4 +6,5 @@ public enum DuneCheck
     ReadSliceLoadsEntity,
     MediatorEndpoint,
     TransactionOwner,
+    OwnedResourceAccess,
 }

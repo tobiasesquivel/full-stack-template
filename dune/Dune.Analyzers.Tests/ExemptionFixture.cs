@@ -13,6 +13,7 @@ internal static class ExemptionFixture
                 ReadSliceLoadsEntity,
                 MediatorEndpoint,
                 TransactionOwner,
+                OwnedResourceAccess,
             }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]

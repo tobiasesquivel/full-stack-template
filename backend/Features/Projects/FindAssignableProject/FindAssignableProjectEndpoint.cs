@@ -1,9 +1,11 @@
 using ErrorOr;
+using TemplateApp.Shared.Architecture;
 using TemplateApp.Shared.Http;
 using Wolverine;
 
 namespace TemplateApp.Features.Projects.FindAssignableProject;
 
+[DuneExemption(DuneCheck.OwnedResourceAccess, "Ruta interna para Tasks: no hay usuario que llama, responde si el proyecto es del dueño que recibe en la ruta y da 404 si es de otro.")]
 internal static class FindAssignableProjectEndpoint
 {
     public static void Map(IEndpointRouteBuilder internalApi) =>
