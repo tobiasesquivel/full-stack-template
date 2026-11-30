@@ -13,6 +13,10 @@ public static class PiezaFeature
         if (Directory.Exists(proyecto.Feature(feature)))
             throw new MoldeException($"ya existe {proyecto.Relativa(proyecto.Feature(feature))}");
 
+        string esquema = Nombres.Minusculas(feature);
+        if (esquema is "public" or "platform" or "wolverine" or "information_schema")
+            throw new MoldeException($"la feature '{feature}' tendría el schema '{esquema}', que es de PostgreSQL o compartido por todo el proyecto; cada feature guarda sus tablas en su propio schema, elegí otro nombre");
+
         bool conDueño = argumentos.Bandera("con-dueño", "con-dueno");
         if (!conDueño && argumentos.Opcional("entidad") is not null)
             throw new MoldeException("--entidad va con --con-dueño");
@@ -24,7 +28,7 @@ public static class PiezaFeature
             .Con("Feature", feature)
             .Con("Grupo", Nombres.PalabrasReservadas.Contains(grupo) ? "@" + grupo : grupo)
             .Con("Prefijo", "/" + Nombres.Kebab(feature))
-            .Con("Esquema", Nombres.Minusculas(feature));
+            .Con("Esquema", esquema);
 
         var plan = new Plan(proyecto);
         plan.Crear(proyecto.ArchivoDeFeature(feature), Plantillas.Llenar("feature/Feature.cs", valores));

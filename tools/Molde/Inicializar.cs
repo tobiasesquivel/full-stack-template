@@ -12,6 +12,7 @@ public static partial class Inicializar
         argumentos.SinNombre();
         (string nombre, string origen, string repositorio) = LeerFst(proyecto);
         Nombres.ValidarNombreDeProyecto(nombre);
+        ExigirProyectosUnicos(proyecto, nombre);
         if (Directory.Exists(Path.Combine(proyecto.Raiz, ".git")) || File.Exists(Path.Combine(proyecto.Raiz, ".git")))
             throw new MoldeException($"{proyecto.Raiz} ya tiene git: inicializar corre una sola vez, en el proyecto recién creado con dotnet new fst");
 
@@ -48,6 +49,21 @@ public static partial class Inicializar
         }
 
         salida.WriteLine($"{nombre} quedó inicializado: primer commit desde {origen}.");
+    }
+
+    public static void ExigirProyectosUnicos(Proyecto proyecto, string nombre)
+    {
+        string[] soluciones = Directory.GetFiles(proyecto.Raiz, "*.slnx");
+        if (soluciones.Length != 1)
+            return;
+
+        IEnumerable<string> repetidos = Regex.Matches(File.ReadAllText(soluciones[0]), @"Path=""([^""]+\.csproj)""")
+            .Select(m => Path.GetFileNameWithoutExtension(m.Groups[1].Value))
+            .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key);
+        if (repetidos.FirstOrDefault() is { } repetido)
+            throw new MoldeException($"con el nombre '{nombre}' la solución tiene dos proyectos llamados {repetido} y no compila; creá el proyecto de nuevo con otro nombre");
     }
 
     private static void BorrarGit(Proyecto proyecto)

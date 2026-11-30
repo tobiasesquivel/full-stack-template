@@ -26,37 +26,58 @@ public sealed class Respaldo
             : [];
     }
 
-    public void Restaurar()
+    public IReadOnlyList<string> Restaurar()
     {
+        List<string> sinVolver = [];
+        void Intentar(string archivo, Action accion)
+        {
+            try
+            {
+                accion();
+            }
+            catch (Exception falla) when (falla is IOException or UnauthorizedAccessException)
+            {
+                sinVolver.Add(archivo);
+            }
+        }
+
         foreach ((string carpeta, string nombre, string contexto, byte[]? snapshot, HashSet<string> sueltos, HashSet<string> previas) in Enumerable.Reverse(_migraciones))
         {
             foreach (string creada in Migraciones(carpeta, nombre).Where(m => !previas.Contains(m)).ToList())
-                File.Delete(creada);
+                Intentar(creada, () => File.Delete(creada));
 
             string archivo = Path.Combine(carpeta, $"{contexto}ModelSnapshot.cs");
-            if (snapshot is null)
-                File.Delete(archivo);
-            else
-                File.WriteAllBytes(archivo, snapshot);
+            Intentar(archivo, () =>
+            {
+                if (snapshot is null)
+                    File.Delete(archivo);
+                else
+                    File.WriteAllBytes(archivo, snapshot);
+            });
 
             if (snapshot is null && previas.Count == 0 && Directory.Exists(carpeta) && !Directory.EnumerateFileSystemEntries(carpeta).Any())
-                Directory.Delete(carpeta);
+                Intentar(carpeta, () => Directory.Delete(carpeta));
 
             foreach (string suelto in Sueltos(contexto).Where(s => !sueltos.Contains(s)).ToList())
-                File.Delete(suelto);
+                Intentar(suelto, () => File.Delete(suelto));
         }
 
         if (_generado is null)
-            return;
+            return sinVolver;
 
         foreach (string nuevo in Directory.Exists(Generado) ? Directory.EnumerateFiles(Generado, "*", SearchOption.AllDirectories).Where(a => !_generado.ContainsKey(a)).ToList() : [])
-            File.Delete(nuevo);
+            Intentar(nuevo, () => File.Delete(nuevo));
 
         foreach ((string archivo, byte[] contenido) in _generado)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(archivo)!);
-            File.WriteAllBytes(archivo, contenido);
+            Intentar(archivo, () =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(archivo)!);
+                File.WriteAllBytes(archivo, contenido);
+            });
         }
+
+        return sinVolver;
     }
 
     private static IEnumerable<string> Migraciones(string carpeta, string nombre) =>

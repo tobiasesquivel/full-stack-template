@@ -54,11 +54,13 @@ public static class Cli
             }
             catch (Exception error) when (error is MoldeException or IOException or UnauthorizedAccessException)
             {
-                respaldo.Restaurar();
+                IReadOnlyList<string> sinVolver = respaldo.Restaurar();
                 IReadOnlyList<string> tocados = resultado.Plan.Deshacer();
                 string aviso = tocados.Count == 0
                     ? string.Empty
                     : $"; no toqué {string.Join(", ", tocados.Select(proyecto.Relativa))}, que cambiaron mientras corría el molde";
+                if (sinVolver.Count > 0)
+                    aviso += $"; no pude devolver {string.Join(", ", sinVolver.Select(proyecto.Relativa))} (¿abiertos por otro programa?): revisalos con git";
                 throw new MoldeException($"{error.Message}\nel molde deshizo lo que escribió (sus archivos y, si llegó a correrlas, la migración de la pieza y el código generado de Wolverine){aviso}; el error del compilador está arriba");
             }
             foreach (string aviso in resultado.Avisos)

@@ -444,6 +444,17 @@ public sealed class PiezasTests : IDisposable
         Assert.Contains("es anónimo", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Public")]
+    [InlineData("Platform")]
+    [InlineData("Wolverine")]
+    public void Feature_CuyoSchemaEsCompartido_FallaSinEscribir(string feature)
+    {
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("feature", feature));
+
+        Assert.Contains("propio schema", error.Message, StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         Directory.Delete(_raiz, recursive: true);
