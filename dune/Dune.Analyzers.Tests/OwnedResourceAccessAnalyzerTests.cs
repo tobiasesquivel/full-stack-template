@@ -65,6 +65,8 @@ public sealed class OwnedResourceAccessAnalyzerTests
             public sealed class NotesDbContext : DbContext
             {
                 public DbSet<Note> Notes => Set<Note>();
+
+                public override void AddRange(params object[] entities) => base.AddRange(entities);
             }
         }
         namespace TemplateApp.Features.Tasks.Access

@@ -565,6 +565,7 @@ public sealed class PiezasTests : IDisposable
     [InlineData("/{paid:bool}")]
     [InlineData("/{legacyId:guid:regex(^[a-fA-F0-9-]{{36}}$)}")]
     [InlineData("/{id:guid:minlength(36)}")]
+    [InlineData("/{prefix}-{suffix}")]
     public void PorId_JuntoAUnaRutaConOtraRestriccionEnElMismoSegmento_FallaSinEscribir(string otra)
     {
         Escribir(Planear("feature", "Invoices", "--con-dueño"));
@@ -575,7 +576,7 @@ public sealed class PiezasTests : IDisposable
 
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id"));
 
-        Assert.Contains("aunque cambie su restricción", error.Message, StringComparison.Ordinal);
+        Assert.Contains("aunque cambie su forma o su restricción", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

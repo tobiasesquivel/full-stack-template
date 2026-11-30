@@ -104,7 +104,6 @@ public static class PiezaSlice
 
     private static void ExigirRutaLibre(Proyecto proyecto, string feature, string textoDeFeature, string verbo, string prefijo, string ruta)
     {
-        string buscada = Normalizar(ruta);
         string rutas = ArchivoCSharp.CuerpoDe(textoDeFeature, ArchivoCSharp.MapEndpoints, proyecto.Relativa(proyecto.ArchivoDeFeature(feature)));
         foreach (Match publica in Regex.Matches(rutas, @"\b(\w+)\.\1Endpoint\.Map\("))
         {
@@ -114,46 +113,9 @@ public static class PiezaSlice
 
             foreach (Match mapeo in Regex.Matches(File.ReadAllText(endpoint), $@"\.Map{verbo}\(\s*""([^""]*)"""))
             {
-                if (Normalizar(mapeo.Groups[1].Value) == buscada)
-                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{mapeo.Groups[1].Value}: ASP.NET compara rutas sin mayúsculas y con dos iguales no sabe cuál correr, y el molde cuenta como iguales dos parámetros en el mismo segmento aunque cambie su restricción ({{id:guid}} y {{x:bool}}), porque no imita al router; elegí otra con --ruta");
+                if (Rutas.Chocan(mapeo.Groups[1].Value, ruta))
+                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{mapeo.Groups[1].Value}: ASP.NET compara rutas sin mayúsculas y con dos iguales no sabe cuál correr, y el molde cuenta como iguales dos segmentos con parámetros aunque cambie su forma o su restricción ({{id:guid}}, {{x:bool}} o {{a}}-{{b}}), y suma los parámetros opcionales y los catch-all, porque no imita al router; elegí otra con --ruta");
             }
         }
-    }
-
-    private static string Normalizar(string ruta)
-    {
-        const char Parametro = '\0';
-        var normal = new System.Text.StringBuilder();
-        string plantilla = ruta.TrimEnd('/');
-        for (int i = 0; i < plantilla.Length; i++)
-        {
-            char c = plantilla[i];
-            bool doble = i + 1 < plantilla.Length && plantilla[i + 1] == c;
-            if (c == '{' && !doble)
-            {
-                for (i++; i < plantilla.Length; i++)
-                {
-                    if (plantilla[i] != '}')
-                        continue;
-                    if (i + 1 < plantilla.Length && plantilla[i + 1] == '}')
-                    {
-                        i++;
-                        continue;
-                    }
-
-                    break;
-                }
-
-                normal.Append(Parametro);
-                continue;
-            }
-
-            if (c is '{' or '}' && doble)
-                i++;
-
-            normal.Append(char.ToLowerInvariant(c));
-        }
-
-        return normal.ToString();
     }
 }

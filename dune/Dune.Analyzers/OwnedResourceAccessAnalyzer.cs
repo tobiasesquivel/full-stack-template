@@ -85,11 +85,11 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
                 {
                     loads.Enqueue((invocation.Syntax.GetLocation(), loaded));
                 }
-                else if (InsertedType(invocation, owned) is { } inserted)
+                else if (InsertedType(invocation, owned, operation.Compilation) is { } inserted)
                 {
                     inserts.Enqueue((invocation.Syntax.GetLocation(), inserted));
                 }
-                else if (IsUntypedInsert(method))
+                else if (IsUntypedInsert(method, operation.Compilation))
                 {
                     untyped.Enqueue(invocation.Syntax.GetLocation());
                 }
@@ -176,28 +176,31 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
         return type;
     }
 
-    private static ITypeSymbol? InsertedType(IInvocationOperation invocation, INamedTypeSymbol owned)
+    private static ITypeSymbol? InsertedType(IInvocationOperation invocation, INamedTypeSymbol owned, Compilation compilation)
     {
         var method = invocation.TargetMethod;
-        if (!Inserts.Contains(method.Name))
+        if (!Inserts.Contains(method.Name) || method.ContainingType is not { } type)
         {
             return null;
         }
 
-        ITypeSymbol? entity = method.ContainingType is { } set && DuneSymbols.IsDbSet(set)
-            ? set.TypeArguments[0]
-            : DuneSymbols.InNamespace(method.ContainingType, "Microsoft.EntityFrameworkCore") && method.IsGenericMethod && method.TypeArguments.Length == 1
+        ITypeSymbol? entity = DuneSymbols.IsDbSet(type)
+            ? type.TypeArguments[0]
+            : IsDbContext(type, compilation) && method.IsGenericMethod && method.TypeArguments.Length == 1
                 ? method.TypeArguments[0]
                 : null;
         return entity is not null && IsOwned(entity, owned) ? entity : null;
     }
 
-    private static bool IsUntypedInsert(IMethodSymbol method) =>
+    private static bool IsUntypedInsert(IMethodSymbol method, Compilation compilation) =>
         Inserts.Contains(method.Name)
         && !method.IsGenericMethod
         && method.ContainingType is { } type
-        && !DuneSymbols.IsDbSet(type)
-        && DuneSymbols.InNamespace(type, "Microsoft.EntityFrameworkCore");
+        && IsDbContext(type, compilation);
+
+    private static bool IsDbContext(INamedTypeSymbol type, Compilation compilation) =>
+        (type.Name.Equals("DbContext", StringComparison.Ordinal) && DuneSymbols.NamespaceOf(type).Equals("Microsoft.EntityFrameworkCore", StringComparison.Ordinal))
+        || DuneSymbols.DerivesFromDbContext(type, compilation);
 
     private static bool IsOwned(ITypeSymbol type, INamedTypeSymbol owned) =>
         SymbolEqualityComparer.Default.Equals(type, owned)
