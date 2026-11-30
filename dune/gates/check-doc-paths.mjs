@@ -85,6 +85,7 @@ const count = (text, char) => text.split(char).length - 1;
 function looksLikePath(token) {
   if (!PATH_TOKEN.test(token) || !/\p{L}/u.test(token) || token.includes('</')) return false;
   if (count(token, '(') !== count(token, ')')) return false;
+  if (token.split('/').some(segment => segment !== segment.trim())) return false;
   const segments = token.replace(/\/+$/, '').split('/');
   if (segments.length === 2 && MIME_TYPES.has(segments[0])) return false;
   if (token.includes('/')) return true;
@@ -128,6 +129,7 @@ function codePaths(text) {
   return shellWords(text)
     .map(unquoted)
     .map(word => unquoted(word.match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? word))
+    .map(word => word.replace(/^(?:\d?>>?|&>)/, ''))
     .map(word => word.replaceAll('\\', '/'))
     .filter(looksLikePath);
 }
@@ -187,7 +189,8 @@ export function referencesIn(markdown) {
       if (child.type === 'code_inline') {
         const whole = child.content.trim().replaceAll('\\', '/');
         const words = codePaths(child.content);
-        if (/\s/.test(whole) && looksLikePath(whole)) references.push({ kind: 'código', target: whole, line: lineOf(`código:${whole}`, token.map, [child.content.trim(), ...words]), words });
+        const program = /^[a-z][a-z0-9.-]*$/.test(whole.split(/\s/)[0]) && !looksLikePath(whole.split(/\s/)[0]);
+        if (/\s/.test(whole) && looksLikePath(whole)) references.push({ kind: 'código', target: whole, line: lineOf(`código:${whole}`, token.map, [child.content.trim(), ...words]), words: program ? words : null });
         else for (const target of words) references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
       } else if (child.type === 'link_open' || child.type === 'image') {
         addLink(child.attrGet(child.type === 'image' ? 'src' : 'href'), token.map, 'link');
@@ -273,8 +276,9 @@ function checkDoc(root, doc, context) {
   const violations = [];
   const used = new Set();
   const checked = references.flatMap(reference => {
-    if (!reference.words) return [reference];
+    if (reference.words === undefined) return [reference];
     if (resolveCode(reference.target, doc, context).exists) return [];
+    if (reference.words === null) return [{ kind: reference.kind, target: reference.target, line: reference.line }];
     return reference.words.map(target => ({ kind: 'código', target, line: reference.line }));
   });
   for (const reference of checked) {

@@ -198,7 +198,19 @@ describe('check-doc-paths en el proyecto generado', () => {
   it('acepta entre backticks un nombre de archivo con espacios que existe, y si no existe lo lee como comando', async () => {
     const ok = await check(project({ 'docs/Guía de uso.md': '# G\n', 'docs/guia.md': 'Ver `docs/Guía de uso.md`.\n' }));
     assert.equal(ok.code, 0, ok.output);
-    await assertFails(project({ 'docs/guia.md': 'Ver `docs/Guía de uso.md`.\n' }), '"docs/Guía"');
+    await assertFails(project({ 'docs/guia.md': 'Ver `docs/Guía de uso.md`.\n' }), '"docs/Guía de uso.md"');
+  });
+
+  it('un texto con espacios es un comando si empieza con un programa, y si no es una ruta', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `Nuevo README.md`.\n', 'README.md': '# R\n' }), '"Nuevo README.md"');
+    const command = await check(project({ 'docs/guia.md': 'Corré `cat docs/conventions.md`.\n' }));
+    assert.equal(command.code, 0, command.output);
+  });
+
+  it('una redirección de un comando no es una ruta', async () => {
+    const ok = await check(project({ 'docs/guia.md': 'Corré `docker compose config >/dev/null` y `node dune/gates/check-structure.mjs 2>/dev/null`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/conventions.md >docs/salida-que-no-existe.txt`.\n' }), '"docs/salida-que-no-existe.txt"');
   });
 
   it('una carpeta nombrada con / final tiene que ser una carpeta', async () => {
