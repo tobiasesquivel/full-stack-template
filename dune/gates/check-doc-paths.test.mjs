@@ -235,6 +235,12 @@ describe('check-doc-paths en el proyecto generado', () => {
     assert.equal(ok.code, 0, ok.output);
   });
 
+  it('una carpeta que se llama como un tipo MIME no esconde una ruta de archivo', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `"image/Logo de portada.png"` y `image/logo.png`.\n' }), '"image/Logo de portada.png"', '"image/logo.png"');
+    const ok = await check(project({ 'docs/guia.md': 'Responde `application/vnd.api+json` o `"text/plain"`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+  });
+
   it('una excepción partida en varias líneas de su comentario vale', async () => {
     const doc = 'Ver `docs/retirada.md`.\n\n<!-- ruta-no-existe: docs/retirada.md\n(se borró a propósito) -->\n';
     const ok = await check(project({ 'docs/guia.md': doc }));

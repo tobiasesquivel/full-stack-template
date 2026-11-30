@@ -82,12 +82,18 @@ function sharedDocs(root, files) {
 
 const count = (text, char) => text.split(char).length - 1;
 
+function isMediaType(token) {
+  const [type, subtype, ...rest] = token.split('/');
+  if (rest.length || !MIME_TYPES.has(type) || !/^[a-z0-9][a-z0-9.+-]*$/.test(subtype ?? '')) return false;
+  const extension = subtype.match(/\.([a-z0-9]+)$/)?.[1];
+  return extension === undefined || !FILE_EXTENSIONS.has(extension);
+}
+
 function looksLikePath(token) {
   if (!PATH_TOKEN.test(token) || !/\p{L}/u.test(token) || token.includes('</')) return false;
   if (count(token, '(') !== count(token, ')')) return false;
   if (token.split('/').some(segment => segment !== segment.trim())) return false;
-  const segments = token.replace(/\/+$/, '').split('/');
-  if (segments.length === 2 && MIME_TYPES.has(segments[0])) return false;
+  if (isMediaType(token)) return false;
   if (token.includes('/')) return true;
   const [, stem, extension] = token.match(/^(.*)\.([a-z0-9]+)$/) ?? [];
   return extension !== undefined && FILE_EXTENSIONS.has(extension) && /\p{L}/u.test(stem);
@@ -147,8 +153,7 @@ function shellWords(text) {
 
 function looksLikeQuotedPath(text) {
   if (!/\p{L}/u.test(text) || /[\r\n]/.test(text) || /^(?:[/-]|[A-Za-z][A-Za-z0-9+.-]*:)/.test(text)) return false;
-  const segments = text.replace(/\/+$/, '').split('/');
-  if (segments.length === 2 && MIME_TYPES.has(segments[0])) return false;
+  if (isMediaType(text)) return false;
   if (text.includes('/')) return true;
   const extension = text.match(/\.([a-z0-9]+)$/)?.[1];
   return extension !== undefined && FILE_EXTENSIONS.has(extension);
