@@ -19,7 +19,7 @@ const MIME_TYPES = new Set(['application', 'text', 'image', 'audio', 'video', 'm
 const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.+<>{}*()# -]+(?:\/[\p{L}\p{N}_.+<>{}*()# -]+)*\/?$/u;
 const MarkdownIt = createRequire(fileURLToPath(new URL('../package.json', import.meta.url)))('markdown-it');
 const markdownParser = new MarkdownIt({ html: true });
-const EXCEPTION = /<!--\s*ruta-no-existe:\s*(\S+)\s+\(\s*([^)\s][^)]*)\)\s*-->/g;
+const EXCEPTION = /<!--\s*ruta-no-existe:\s*(?:"([^"]+)"|(\S+))\s+\(\s*([^)\s][^)]*)\)\s*-->/g;
 
 function parseArgs(argv) {
   const flags = { root: process.cwd() };
@@ -54,12 +54,12 @@ function projectFiles(root) {
   return files;
 }
 
-function withFolders(files) {
-  const paths = new Set(files);
+function folderSet(files) {
+  const folders = new Set();
   for (const file of files) {
-    for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) paths.add(dir);
+    for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) folders.add(dir);
   }
-  return paths;
+  return folders;
 }
 
 function ignoredByGit(root, target) {
@@ -103,8 +103,12 @@ function shellWords(text) {
   const words = [];
   let word = '';
   let quote = null;
-  for (const char of text) {
-    if (quote) {
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (!quote && char === '\\' && /\s/.test(text[i + 1] ?? '')) {
+      word += text[i + 1];
+      i += 1;
+    } else if (quote) {
       if (char === quote) quote = null;
       else word += char;
     } else if (char === '"' || char === "'") {
@@ -150,7 +154,7 @@ function linkTarget(href) {
 
 export function referencesIn(markdown) {
   const lines = markdown.split(/\r?\n/);
-  const exceptions = lines.flatMap((line, index) => [...line.matchAll(EXCEPTION)].map(match => ({ line: index + 1, target: match[1] })));
+  const exceptions = lines.flatMap((line, index) => [...line.matchAll(EXCEPTION)].map(match => ({ line: index + 1, target: match[1] ?? match[2] })));
   const references = [];
   const lastLine = new Map();
   const lineOf = (key, map, needles) => {
@@ -221,23 +225,24 @@ function matches(pattern, paths, anchored) {
   return false;
 }
 
-function resolveCode(target, doc, { paths, rootEntries }) {
-  const clean = target.replace(/\/+$/, '');
+function resolveCode(target, doc, { paths, folders, rootEntries }) {
+  const candidates = target.endsWith('/') ? folders : paths;
+  const clean = path.posix.normalize(target).replace(/\/+$/, '');
   const relative = path.posix.normalize(path.posix.join(path.posix.dirname(doc), clean));
-  if (/^\.{1,2}\//.test(clean)) return { resolved: relative, exists: matches(relative, paths, true) };
-  if (rootEntries.has(clean.split('/')[0])) return { resolved: clean, exists: matches(clean, paths, true) };
-  return { resolved: clean, exists: matches(relative, paths, true) || matches(clean, paths, false) };
+  if (/^\.{1,2}(\/|$)/.test(target)) return { resolved: relative, exists: matches(relative, candidates, true) };
+  if (rootEntries.has(clean.split('/')[0])) return { resolved: clean, exists: matches(clean, candidates, true) };
+  return { resolved: `*/${clean}`, exists: matches(relative, candidates, true) || matches(clean, candidates, false) };
 }
 
-function resolveLink(target, doc, { paths }) {
+function resolveLink(target, doc, { paths, folders }) {
   const rel = target.startsWith('/') ? target.slice(1) : path.posix.join(path.posix.dirname(doc), target);
   const resolved = path.posix.normalize(rel).replace(/\/+$/, '');
-  return { resolved, exists: paths.has(resolved) };
+  return { resolved, exists: target.endsWith('/') ? folders.has(resolved) : paths.has(resolved) };
 }
 
 function templateLink(url, repository) {
   if (!repository) return null;
-  const match = url.match(/^https?:\/\/([^?#]+)/i)?.[1]?.match(/^(.+?)\/(blob|tree)\/([^/]+)(?:\/(.*))?$/i);
+  const match = url.match(/^(?:https?:)?\/\/([^?#]+)/i)?.[1]?.match(/^(.+?)\/(blob|tree)\/([^/]+)(?:\/(.*))?$/i);
   if (!match || match[1].toLowerCase() !== repository) return null;
   return { kind: match[2], ref: match[3], path: match[4]?.replace(/\/+$/, '') ?? '' };
 }
@@ -267,14 +272,14 @@ function checkDoc(root, doc, context) {
     if (context.onlyTemplateLinks) continue;
     const { resolved, exists } = reference.kind === 'link' ? resolveLink(reference.target, doc, context) : resolveCode(reference.target, doc, context);
     if (exists || ignoredByGit(root, resolved)) continue;
-    const excused = exceptions.filter(entry => entry.target === reference.target || resolveCode(entry.target.replaceAll('\\', '/'), doc, context).resolved === resolved);
+    const excused = exceptions.filter(entry => resolveCode(entry.target.replaceAll('\\', '/'), doc, context).resolved === resolved);
     if (excused.length) {
       for (const exception of excused) used.add(exception);
       continue;
     }
-    violations.push(`${doc}:${reference.line}: ${reference.kind === 'link' ? 'el link' : 'el texto'} nombra "${reference.target}", que no existe en este proyecto. Corregí la ruta, sacá la mención o, si falta a propósito, declarala una vez en este doc, junto a su primera mención: <!-- ruta-no-existe: ${reference.target} (motivo) -->`);
+    violations.push(`${doc}:${reference.line}: ${reference.kind === 'link' ? 'el link' : 'el texto'} nombra "${reference.target}", que no existe en este proyecto. Corregí la ruta, sacá la mención o, si falta a propósito, declarala una vez en este doc, junto a su primera mención: <!-- ruta-no-existe: ${/\s/.test(reference.target) ? `"${reference.target}"` : reference.target} (motivo) -->`);
   }
-  for (const exception of exceptions.filter(entry => !used.has(entry))) {
+  for (const exception of context.onlyTemplateLinks ? [] : exceptions.filter(entry => !used.has(entry))) {
     violations.push(`${doc}:${exception.line}: la excepción de "${exception.target}" no corresponde a ninguna ruta que falte en este doc: borrala`);
   }
   return violations;
@@ -303,10 +308,12 @@ function main() {
   const { root } = parseArgs(process.argv.slice(2));
   const isTemplate = existsSync(path.join(root, TEMPLATE_CONFIG));
   const files = projectFiles(root);
-  const paths = withFolders(files);
+  const folders = folderSet(files);
+  const paths = new Set([...files, ...folders]);
   const context = {
     isTemplate,
     paths,
+    folders,
     rootEntries: new Set([...paths].map(entry => entry.split('/')[0])),
     repository: templateRepository(root, isTemplate),
   };

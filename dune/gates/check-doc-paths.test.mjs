@@ -174,6 +174,27 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': other }), 'docs/guia.md:2: el texto nombra "docs/otra-ausente.md"');
   });
 
+  it('una excepción se compara con la ruta resuelta de cada mención', async () => {
+    const twoPaths = 'Ver `backend/Features/Users/Retirada.cs`.<!-- ruta-no-existe: backend/Features/Users/Retirada.cs (adrede) -->\nY [el link](backend/Features/Users/Retirada.cs).\n';
+    await assertFails(project({ 'docs/guia.md': twoPaths }), 'el link nombra "backend/Features/Users/Retirada.cs"', 'FAIL (1)');
+    const samePath = 'Ver `docs/Retirada.md`.<!-- ruta-no-existe: docs/Retirada.md (adrede) -->\nY `docs/./Retirada.md`.\n';
+    const ok = await check(project({ 'docs/guia.md': samePath }));
+    assert.equal(ok.code, 0, ok.output);
+    const spaced = 'Corré `cat "docs/Guía retirada.md"`.<!-- ruta-no-existe: "docs/Guía retirada.md" (adrede) -->\n';
+    const quoted = await check(project({ 'docs/guia.md': spaced }));
+    assert.equal(quoted.code, 0, quoted.output);
+  });
+
+  it('una carpeta nombrada con / final tiene que ser una carpeta', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `backend/Features/Users/Access/UsersPermissions/`.\n' }), '"backend/Features/Users/Access/UsersPermissions/"');
+    await assertFails(project({ 'docs/guia.md': 'Ver [c](conventions.md/).\n' }), '"conventions.md/"');
+  });
+
+  it('lee un espacio escapado y un link al template sin esquema', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/operacion\\ slos.md`.\n' }), '"docs/operacion slos.md"');
+    await assertFails(project({ 'docs/guia.md': 'Ver [x](//github.com/tobiasesquivel/full-stack-template/blob/main/x.md).\n' }), 'no un sha de 40 caracteres');
+  });
+
   it('ubica cada mención en su línea para el mensaje', async () => {
     await assertFails(project({ 'docs/guia.md': 'Primera línea.\nVer [la vieja](guia%20vieja.md).\n' }), 'docs/guia.md:2: el link nombra "guia vieja.md"');
     await assertFails(project({ 'docs/guia.md': '# Título\n\n[g]:\n  ausente.md\n' }), 'docs/guia.md:4: el link nombra "ausente.md"');
@@ -244,6 +265,11 @@ describe('check-doc-paths en el repo del template', () => {
     const result = await check(template());
     assert.equal(result.code, 0, result.output);
     assert.match(result.output, /2 docs/);
+  });
+
+  it('no exige usar en el repo las excepciones de proyecto/, que se revisan en el proyecto generado', async () => {
+    const result = await check(template({ '.template.config/proyecto/AGENTS.md': 'Ver `docs/retirada.md`.<!-- ruta-no-existe: docs/retirada.md (adrede) -->\n' }));
+    assert.equal(result.code, 0, result.output);
   });
 
   it('falla con una ruta que no existe en un doc que el template copia tal cual', async () => {
