@@ -14,7 +14,7 @@ También es donde Tobi construye ese estándar: lleva el backend hasta una arqui
 
 El dominio (tareas) es simple a propósito: importa el rigor técnico. **Todo el repo puede cambiar.** El código actual es el punto de partida, no un límite.
 
-**Un patrón del plan se aplica aunque `Tasks` no lo necesite.** Si un informe dice que un patrón no conviene para un CRUD simple, el paso lo hace igual y anota el choque en `docs/decisions.tsv`; no frena a preguntar. Un dominio chico no es motivo para sacar un patrón, ni acá ni en un proyecto creado desde el template. Tobi, 2026-11-17: "usemos cqrs porque recorda que el repositorio es para aprender arquitectura empresarial, no importa que no tenga sentido".
+**Un patrón del plan se aplica aunque `Tasks` no lo necesite.** Si un informe dice que un patrón no conviene para un CRUD simple, el paso lo hace igual y anota el choque en `docs/decisions.tsv`; no frena a preguntar. Tobi, 2026-11-17: "usemos cqrs porque recorda que el repositorio es para aprender arquitectura empresarial, no importa que no tenga sentido". El motivo vigente es el de 2026-11-30, arriba: el patrón es el estándar de todo proyecto.
 
 ## Qué leer
 
@@ -50,14 +50,28 @@ El dominio (tareas) es simple a propósito: importa el rigor técnico. **Todo el
 11. **Un paso cierra cuando Tobi entendió su concepto, no cuando los gates dan verde.** Cada paso para dos veces y espera la respuesta de Tobi: después de la explicación, antes del código, y después de la evidencia, con el concepto explicado sobre el código que cambió. Hasta que Tobi responde, el paso queda `en curso`.
 12. **Antes de explicar un paso que cambia código, investigá cómo se implementa de forma profesional.** El plan dice qué pieza entra; la investigación dice cómo queda bien en este código. Delegala a un subagente con la skill `research`: fuentes primarias (documentación oficial, repos y guías de los mantenedores), con un link por afirmación, y dentro de la arquitectura del repo (ADR-0004, `architecture.md`, `conventions.md`). El resultado va en `docs/evolucion/investigacion/paso-<N>-<tema>.md`. Contrastá cada afirmación con el código antes de usarla, y apoyá la explicación previa en ese archivo. Si la investigación choca con los docs del repo, frená y preguntale a Tobi.
 
-## Modo autónomo (pasos 23.1 a 29.2, la reorganización del repo, la fase Template y la prueba del template)
+## Modo autónomo
 
-Tobi lo pidió el 2026-11-16: "yo ahora voy a saltearme la parte de aprender, lo único que quiero es que por cada hilo se realice un paso". Un hilo orquestador abre un hilo por paso, del 23.1 al 29, y para después del 29. El 2026-11-20 Tobi sumó el paso 29: "crea otro hilo diciendo que siga con el siguiente paso y así hasta que en algún momento se termine el paso 29 o que tenga alguna pregunta". Si un hilo pregunta algo, el orquestador espera la respuesta de Tobi antes de abrir el siguiente. El 2026-11-24 Tobi lo extendió al resto de los pasos de Wolverine como mediator (29.2) y a la reorganización de carpetas que sigue: "Y cuando esos pasos ya estén completados todos, mergealo. Mergealo, no hace falta que me expliques nada, actuar en modo autónomo". El 2026-11-27 Tobi eligió "sin paradas" para la fase Template (template genérico del backend). **La fase Template terminó el 2026-11-30 con T9, y con ella terminó el modo autónomo:** desde el paso 30 vuelven las reglas de arriba, con la regla 11 incluida. El 2026-11-30 Tobi abrió otro tramo autónomo para la prueba del template: un orquestador crea proyectos descartables con `dotnet new fst`, fuera de este repo, les pide a agentes que no saben que es una prueba que construyan una app de tareas, compara lo que hicieron con `Tasks` y `Projects`, y arregla cada hueco del template en su propio PR, lo más arriba posible en la pirámide invertida. Tobi: "hace lo que te parezca". Mientras duran estos tramos, estas reglas cambian a las de arriba:
+Tobi abrió el modo autónomo por tramos. Mientras dura un tramo, estas reglas reemplazan a las de arriba en el trabajo de ese tramo; fuera de él, rigen las de arriba.
+
+**Tramos terminados:**
+- **Pasos 23.1 a 29.2 y la reorganización del repo.** Tobi, 2026-11-16: "yo ahora voy a saltearme la parte de aprender, lo único que quiero es que por cada hilo se realice un paso". El 2026-11-20 sumó el paso 29 ("crea otro hilo diciendo que siga con el siguiente paso y así hasta que en algún momento se termine el paso 29 o que tenga alguna pregunta") y el 2026-11-24 el 29.2 y la reorganización de carpetas ("Mergealo, no hace falta que me expliques nada, actuar en modo autónomo").
+- **La fase Template**, del 2026-11-27 ("sin paradas") al 2026-11-30, cuando cerró T9.
+
+**Tramo en curso: la prueba del template** (desde el 2026-11-30, Tobi: "hace lo que te parezca").
+- **Qué cubre.** Un orquestador crea proyectos descartables con `dotnet new fst`, fuera de este repo. Les pide a agentes que no saben que es una prueba que construyan una app de tareas, compara lo que hicieron con `Tasks` y `Projects`, y arregla cada hueco del template lo más arriba posible en la pirámide invertida.
+- **Cada arreglo es un paso:** su rama, su PR, su fila en la sección "Prueba del template" de `progreso.md` y su entrada en "Cierres".
+- **Aprobación previa.** Con "hace lo que te parezca", Tobi aprobó de antemano los arreglos de este tramo. La aprobación que piden `docs/piramide-invertida.md` para cada mecanismo preventivo nuevo y la regla 10 ante un choque entre docs no frenan este tramo; las herramientas y tecnologías sí (abajo).
+- **Cuándo termina.** Cuando dos proyectos de prueba seguidos, con los mismos pedidos, salen sin huecos de arquitectura frente a `Tasks` y `Projects`, o cuando Tobi lo corta.
+- **Qué no cubre.** El paso 30 y los siguientes siguen con la regla 11.
+
+**Reglas que cambian durante un tramo:**
 
 - **Regla 11 en pausa.** El paso no para a explicar ni a esperar a Tobi. En "Cierres", `Enseñado` dice "modo autónomo: sin explicación previa" y `Preguntas` dice "ninguna (modo autónomo)".
 - **Cada elección la toma el agente con su recomendación** ("Las opciones que él naturalmente me preguntaría van a ser siempre las que él recomiende"). La anota como decisión. Si es de diseño, va en `docs/decisions.tsv`.
 - **Excepción: herramientas y tecnologías.** Si el paso tiene que elegir una herramienta, una librería o una tecnología, el hilo frena y le pregunta a Tobi en ese hilo ("siempre que pregunten por elegir una herramienta, yo quiero responder"). La regla 5 sigue igual.
-- **Regla 6, el merge:** el hilo del paso mergea su PR como dice la regla 6 (CI en verde y revisión de Codex pasada). El orquestador espera ese merge antes de abrir el paso siguiente, que sale de `main`.
+- **Si un hilo pregunta algo,** el orquestador espera la respuesta de Tobi antes de abrir el siguiente.
+- **Regla 6, el merge:** el hilo del paso mergea su PR como dice la regla 6 (CI en verde y revisión de Codex pasada). El orquestador espera ese merge antes de abrir el paso siguiente, que sale de `main`. En la prueba del template, cada proyecto de prueba nuevo sale de un `main` con todos los arreglos anteriores mergeados.
 
 ## Cómo enseñar
 
