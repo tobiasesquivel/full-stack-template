@@ -23,7 +23,7 @@ public static class PiezaEvento
         Registro.EnServicios(
             plan,
             feature,
-            $"services.AddOutboxEvent<Domain.Events.{evento}>({clase}.{evento}, {clase}.Version);",
+            $"services.AddOutboxEvent<global::{raiz}.Features.{feature}.Domain.Events.{evento}>({clase}.{evento}, {clase}.Version);",
             $"{raiz}.Features.{feature}.MessageNames",
             $"{raiz}.Infrastructure.Messaging.Outbox");
 

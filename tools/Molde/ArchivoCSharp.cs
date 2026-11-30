@@ -101,12 +101,17 @@ public static partial class ArchivoCSharp
 
     public static (string Variable, string Prefijo, bool Autenticado, bool Anonimo) GrupoDeRutas(string texto, string archivo)
     {
-        Match grupo = Grupo().Match(CuerpoDe(texto, MapEndpoints, archivo));
+        string cuerpo = CuerpoDe(texto, MapEndpoints, archivo);
+        Match grupo = Grupo().Match(cuerpo);
         if (!grupo.Success)
             throw new MoldeException($"`MapEndpoints` de {archivo} no declara un grupo (`RouteGroupBuilder <grupo> = api.MapGroup(\"/<ruta>\")`); el molde registra la ruta de la slice en ese grupo");
 
+        string variable = grupo.Groups[1].Value;
         string cadena = grupo.Groups[3].Value;
-        return (grupo.Groups[1].Value, grupo.Groups[2].Value, cadena.Contains(".RequireAuthorization()", StringComparison.Ordinal), cadena.Contains(".AllowAnonymous()", StringComparison.Ordinal));
+        bool Llama(string metodo) =>
+            cadena.Contains($".{metodo}(", StringComparison.Ordinal)
+            || Regex.IsMatch(cuerpo, $@"(?<![\w@]){Regex.Escape(variable)}\s*\.\s*{metodo}\(");
+        return (variable, grupo.Groups[2].Value, Llama("RequireAuthorization"), Llama("AllowAnonymous"));
     }
 
     public static string? Constante(string texto, string nombre)

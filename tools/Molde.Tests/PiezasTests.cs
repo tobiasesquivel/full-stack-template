@@ -103,7 +103,7 @@ public sealed class PiezasTests : IDisposable
 
         Assert.Contains("public sealed record InvoicePaidInfo", Leer(resultado, "InvoicePaidInfo.cs"), StringComparison.Ordinal);
         Assert.Contains(
-            "services.AddIntegrationEventHandler<Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, InvoicesEvents.Version, InvoicesEvents.Exchange, ApplyInvoicePaid.ApplyInvoicePaid.Consumer);",
+            "services.AddIntegrationEventHandler<global::Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, InvoicesEvents.Version, InvoicesEvents.Exchange, ApplyInvoicePaid.ApplyInvoicePaid.Consumer);",
             Leer(resultado, "PaymentsFeature.cs"),
             StringComparison.Ordinal);
         Assert.Contains("public const string InvoicePaid = \"invoices.invoice-paid\";", resultado.Plan.Leer(Path.Combine(_proyecto.Feature("Payments"), "MessageNames", "InvoicesEvents.cs")), StringComparison.Ordinal);
@@ -183,7 +183,7 @@ public sealed class PiezasTests : IDisposable
         Escribir(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"));
         Escribir(Planear("feature", "Audits"));
         string payments = _proyecto.ArchivoDeFeature("Payments");
-        File.WriteAllText(payments, File.ReadAllText(payments).Replace("services.AddIntegrationEventHandler<Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(", "services.AddSagaMessage<InvoicePaidInfo>(", StringComparison.Ordinal));
+        File.WriteAllText(payments, File.ReadAllText(payments).Replace("services.AddIntegrationEventHandler<global::Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(", "services.AddSagaMessage<InvoicePaidInfo>(", StringComparison.Ordinal));
 
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "RecordInvoicePaid", "--feature", "Audits", "--contract", "Invoices.InvoicePaid"));
 
@@ -223,7 +223,7 @@ public sealed class PiezasTests : IDisposable
         Escribir(Planear("feature", "Audits"));
         string payments = _proyecto.ArchivoDeFeature("Payments");
         File.WriteAllText(payments, File.ReadAllText(payments).Replace(
-            "services.AddIntegrationEventHandler<Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, ",
+            "services.AddIntegrationEventHandler<global::Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, ",
             "services.AddSagaMessage<InvoicePaidInfo>(\n            InvoicesEvents.InvoicePaid,\n            ",
             StringComparison.Ordinal));
 
@@ -270,8 +270,8 @@ public sealed class PiezasTests : IDisposable
         Escribir(Planear("feature", "Audits"));
         string payments = _proyecto.ArchivoDeFeature("Payments");
         File.WriteAllText(payments, File.ReadAllText(payments).Replace(
-            "services.AddIntegrationEventHandler<Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, ",
-            "services.AddIntegrationEventHandler<Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(name: InvoicesEvents.InvoicePaid, ",
+            "services.AddIntegrationEventHandler<global::Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, ",
+            "services.AddIntegrationEventHandler<global::Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(name: InvoicesEvents.InvoicePaid, ",
             StringComparison.Ordinal));
 
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "RecordInvoicePaid", "--feature", "Audits", "--contract", "Invoices.InvoicePaid"));
@@ -328,32 +328,82 @@ public sealed class PiezasTests : IDisposable
 
         string feature = Leer(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"), "InvoicesFeature.cs");
 
-        Assert.Contains("services.AddIntegrationEventPublication<Contracts.InvoicePaidInfo>(", feature, StringComparison.Ordinal);
-        Assert.Contains("services.AddEventHandler<Domain.Events.InvoicePaid, PublishInvoicePaid.InvoicePaidPublisher>();", feature, StringComparison.Ordinal);
+        Assert.Contains("services.AddIntegrationEventPublication<global::Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo>(", feature, StringComparison.Ordinal);
+        Assert.Contains("services.AddEventHandler<global::Acme.Shop.Features.Invoices.Domain.Events.InvoicePaid, PublishInvoicePaid.InvoicePaidPublisher>();", feature, StringComparison.Ordinal);
         Assert.DoesNotContain("using Acme.Shop.Features.Invoices.Contracts;", feature, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Comando_ConUnaRutaQueSoloCambiaMayusculas_FallaSinEscribir()
+    public void Comando_ConUnaRutaQueSoloCambiaMayusculasDeOtraEscritaAMano_FallaSinEscribir()
     {
         Escribir(Planear("feature", "Invoices"));
         Escribir(Planear("comando", "CreateInvoice", "--feature", "Invoices"));
+        string endpoint = Path.Combine(_proyecto.Feature("Invoices"), "CreateInvoice", "CreateInvoiceEndpoint.cs");
+        File.WriteAllText(endpoint, File.ReadAllText(endpoint).Replace("MapPost(\"/create-invoice\"", "MapPost(\"/Create-Invoice\"", StringComparison.Ordinal));
 
-        MoldeException error = Assert.Throws<MoldeException>(() => Planear("comando", "RegisterInvoice", "--feature", "Invoices", "--ruta", "/CREATE-INVOICE"));
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("comando", "RegisterInvoice", "--feature", "Invoices", "--ruta", "/create-invoice"));
 
-        Assert.Contains("ya mapea POST /invoices/create-invoice", error.Message, StringComparison.Ordinal);
+        Assert.Contains("ya mapea POST /invoices/Create-Invoice", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Query_ConOtraRestriccionDeParametro_SeAceptaYSuTestCompletaLaRuta()
+    public void Query_ConUnaRutaLiteral_LaUsaEnSuTest()
     {
         Escribir(Planear("feature", "Invoices"));
-        Escribir(Planear("query", "GetInvoice", "--feature", "Invoices", "--ruta", "/{id:guid}"));
 
-        Resultado resultado = Planear("query", "GetLegacyInvoice", "--feature", "Invoices", "--ruta", "/{legacyId:int}");
+        Resultado resultado = Planear("query", "GetPaidInvoices", "--feature", "Invoices", "--ruta", "/paid-2026");
 
-        Assert.Contains("\"api/v1/invoices/1\"", Leer(resultado, "GetLegacyInvoiceTests.cs"), StringComparison.Ordinal);
-        Assert.Contains("\"api/v1/invoices/00000000-0000-0000-0000-000000000001\"", File.ReadAllText(Path.Combine(_proyecto.Feature("Invoices"), "GetInvoice", "GetInvoiceTests.cs")), StringComparison.Ordinal);
+        Assert.Contains("\"api/v1/invoices/paid-2026\"", Leer(resultado, "GetPaidInvoicesTests.cs"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/{id:guid}")]
+    [InlineData("/by-id/{id:int}")]
+    [InlineData("/paid/{paid:bool}")]
+    [InlineData("/Paid")]
+    public void Query_ConParametrosOMayusculasEnLaRuta_FallaSinEscribir(string ruta)
+    {
+        Escribir(Planear("feature", "Invoices"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--ruta", ruta));
+
+        Assert.Contains("segmentos literales", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Query_EnUnGrupoQueSeVuelveAnonimoEnOtraLinea_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        string feature = _proyecto.ArchivoDeFeature("Invoices");
+        File.WriteAllText(feature, File.ReadAllText(feature).Replace(".RequireAuthorization();", ";\n        invoices.AllowAnonymous();", StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoiceStatus", "--feature", "Invoices"));
+
+        Assert.Contains("es anónimo", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Tasks", "System.Threading.Tasks.Task")]
+    [InlineData("Files", "System.IO.File")]
+    public void Feature_ConDueñoCuyaEntidadChocaConUnTipoDeNet_PideOtroNombre(string feature, string tipo)
+    {
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("feature", feature, "--con-dueño"));
+
+        Assert.Contains(tipo, error.Message, StringComparison.Ordinal);
+        Assert.Contains("--entidad", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Contract_HaciaUnaFeatureConUnaSliceQueSeLlamaComoElOrigen_NombraElTipoDesdeLaRaiz()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("query", "Payments", "--feature", "Invoices"));
+        Escribir(Planear("evento", "PaymentRefunded", "--feature", "Payments"));
+
+        string feature = Leer(Planear("contract", "PaymentRefunded", "--feature", "Payments", "--para", "Invoices"), "InvoicesFeature.cs");
+
+        Assert.Contains("AddIntegrationEventHandler<global::Acme.Shop.Features.Payments.Contracts.PaymentRefundedInfo,", feature, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -46,8 +46,17 @@ public static class Cli
             }
 
             Resultado resultado = Planear(proyecto, argumentos);
-            resultado.Plan.Escribir(salida);
-            Terminar(proyecto, resultado, new Dotnet(proyecto, procesos));
+            Respaldo respaldo = Respaldo.Tomar(proyecto);
+            try
+            {
+                resultado.Plan.Escribir(salida);
+                Terminar(proyecto, resultado, new Dotnet(proyecto, procesos));
+            }
+            catch (Exception error) when (error is MoldeException or IOException or UnauthorizedAccessException)
+            {
+                respaldo.Restaurar();
+                throw new MoldeException($"{error.Message}\nel molde deshizo lo que escribió (backend/Features y el host del monolito quedaron como antes); el error del compilador está arriba");
+            }
             foreach (string aviso in resultado.Avisos)
                 salida.WriteLine(aviso);
 

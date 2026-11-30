@@ -23,6 +23,9 @@ public static class PiezaSlice
         if (ruta.Length > 0 && !ruta.StartsWith('/'))
             throw new MoldeException($"--ruta empieza con '/' o es vacía: '{ruta}'");
 
+        if (!Regex.IsMatch(ruta, "^(/[a-z0-9-]+)*$"))
+            throw new MoldeException($"--ruta '{ruta}': el molde genera rutas de segmentos literales en minúsculas, dígitos y guiones, sin parámetros; agregá el parámetro (y su test) después, cuando escribas el dominio");
+
         string archivoDeFeature = proyecto.ArchivoDeFeature(feature);
         string textoDeFeature = plan.Leer(archivoDeFeature);
         (string grupo, string prefijo, bool autenticado, bool anonimo) = ArchivoCSharp.GrupoDeRutas(textoDeFeature, proyecto.Relativa(archivoDeFeature));
@@ -36,7 +39,7 @@ public static class PiezaSlice
             .Con("Grupo", grupo)
             .Con("Ruta", ruta)
             .Con("Autorizacion", autenticado ? string.Empty : ".RequireAuthorization()")
-            .Con("RutaDePrueba", "api/v1" + prefijo + ConValores(ruta));
+            .Con("RutaDePrueba", "api/v1" + prefijo + ruta);
 
         string tipo = esQuery ? "query" : "comando";
         string mensaje = slice + (esQuery ? "Query" : "Command");
@@ -75,14 +78,5 @@ public static class PiezaSlice
         }
     }
 
-    private static string Normalizar(string ruta) =>
-        Regex.Replace(ruta.TrimEnd('/'), @"\{[^}:]*(:[^}]*)?\}|[^{}]+", m => m.Value.StartsWith('{') ? "{" + m.Groups[1].Value + "}" : m.Value.ToLowerInvariant());
-
-    private static string ConValores(string ruta) =>
-        Regex.Replace(ruta, @"\{[^}:]*(?::([^}]*))?\}", m => m.Groups[1].Value switch
-        {
-            var r when r.StartsWith("guid", StringComparison.OrdinalIgnoreCase) => "00000000-0000-0000-0000-000000000001",
-            var r when r.StartsWith("int", StringComparison.OrdinalIgnoreCase) || r.StartsWith("long", StringComparison.OrdinalIgnoreCase) => "1",
-            _ => "valor",
-        });
+    private static string Normalizar(string ruta) => ruta.TrimEnd('/').ToLowerInvariant();
 }

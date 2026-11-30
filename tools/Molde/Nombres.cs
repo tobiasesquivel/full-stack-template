@@ -47,6 +47,23 @@ public static class Nombres
             throw new MoldeException($"{qué} '{nombre}' tiene que estar en PascalCase: letras ASCII y dígitos, y empezar con mayúscula");
     }
 
+    public static string? TipoImplicito(string nombre)
+    {
+        string[] espacios = ["System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks"];
+        System.Reflection.Assembly[] ensamblados =
+            [typeof(object).Assembly, typeof(Enumerable).Assembly, typeof(List<>).Assembly, typeof(File).Assembly, typeof(HttpClient).Assembly, typeof(Timer).Assembly];
+        foreach (string espacio in espacios)
+        {
+            foreach (System.Reflection.Assembly ensamblado in ensamblados)
+            {
+                if (ensamblado.GetType($"{espacio}.{nombre}") is { IsPublic: true } tipo)
+                    return tipo.FullName;
+            }
+        }
+
+        return null;
+    }
+
     public static string Kebab(string nombre) => JsonNamingPolicy.KebabCaseLower.ConvertName(nombre);
 
     public static string Camel(string nombre) => JsonNamingPolicy.CamelCase.ConvertName(nombre);

@@ -104,7 +104,7 @@ public static class PiezaConsumidor
 
         Registro.EnModelo(plan, feature, "modelBuilder.MapInbox();", $"{raiz}.Infrastructure.Messaging");
         string clase = NombresDelBus.Clase(origen);
-        string tipo = contrato ? $"{origen}.Contracts.{mensaje}" : $"{slice}.{mensaje}";
+        string tipo = contrato ? $"global::{raiz}.Features.{origen}.Contracts.{mensaje}" : $"{slice}.{mensaje}";
         Registro.EnServicios(plan, feature, $"services.AddScoped<{slice}.{slice}>();");
         Registro.EnServicios(
             plan,

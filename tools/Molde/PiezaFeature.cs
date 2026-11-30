@@ -36,6 +36,8 @@ public static class PiezaFeature
         {
             string entidad = argumentos.Opcional("entidad") ?? Nombres.Singular(feature);
             Nombres.ValidarPascal(entidad, "La entidad");
+            if (Nombres.TipoImplicito(entidad) is { } choca)
+                throw new MoldeException($"la entidad '{entidad}' choca con {choca}, que entra por los using implícitos de .NET; pasá otro nombre con --entidad (por ejemplo {feature}Item)");
             if (entidad == feature)
                 throw new MoldeException($"la entidad y la feature no pueden llamarse igual ('{entidad}'): pasá otro nombre con --entidad");
 
