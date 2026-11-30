@@ -166,12 +166,26 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': `${FENCE}sh\ndocker compose --file=docs/compose-(ausente).yaml config\n${FENCE}\n` }), '"docs/compose-(ausente).yaml"');
   });
 
-  it('ubica cada mención en su línea y una excepción cubre solo la suya', async () => {
-    const doc = 'Ver `docs/ausente.md`.<!-- ruta-no-existe: docs/ausente.md (adrede) -->\nY otra vez `docs/ausente.md`.\n';
-    await assertFails(project({ 'docs/guia.md': doc }), 'docs/guia.md:2: el texto nombra "docs/ausente.md"');
+  it('una excepción vale para su ruta en todo el doc y para ninguna otra', async () => {
+    const same = 'Ver `docs/ausente.md`.<!-- ruta-no-existe: docs/ausente.md (adrede) -->\n\nY otra vez `docs\\ausente.md` y [el link](ausente.md).\n';
+    const excused = await check(project({ 'docs/guia.md': same.replace('[el link](ausente.md)', '[el link](../docs/ausente.md)') }));
+    assert.equal(excused.code, 0, excused.output);
+    const other = 'Ver `docs/ausente.md`.<!-- ruta-no-existe: docs/ausente.md (adrede) -->\nY `docs/otra-ausente.md`.\n';
+    await assertFails(project({ 'docs/guia.md': other }), 'docs/guia.md:2: el texto nombra "docs/otra-ausente.md"');
+  });
+
+  it('ubica cada mención en su línea para el mensaje', async () => {
     await assertFails(project({ 'docs/guia.md': 'Primera línea.\nVer [la vieja](guia%20vieja.md).\n' }), 'docs/guia.md:2: el link nombra "guia vieja.md"');
-    const definition = 'Ver [x](ausente.md).<!-- ruta-no-existe: ausente.md (adrede) -->\n\nVer [g].\n\n[g]: ausente.md\n';
-    await assertFails(project({ 'docs/guia.md': definition }), 'docs/guia.md:5: el link nombra "ausente.md"');
+    await assertFails(project({ 'docs/guia.md': '# Título\n\n[g]:\n  ausente.md\n' }), 'docs/guia.md:4: el link nombra "ausente.md"');
+  });
+
+  it('lee # y comillas en un comando, el dominio en mayúsculas y una carpeta ignorada', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat docs/guia#retirada.md`.\n' }), '"docs/guia#retirada.md"');
+    const quoted = await check(project({ 'docs/Guía de uso.md': '# G\n', 'docs/guia.md': "Corré `cat \"docs/Guía de uso.md\"` y `cat 'docs/Guía de uso.md'`.\n" }));
+    assert.equal(quoted.code, 0, quoted.output);
+    await assertFails(project({ 'docs/guia.md': 'Ver [x](https://GitHub.com/TobiasEsquivel/Full-Stack-Template/blob/main/x.md).\n' }), 'no un sha de 40 caracteres');
+    const ignored = await check(project({ '.gitignore': 'otel-export/\nartifacts/\n', 'docs/guia.md': 'La evidencia va en `artifacts/`.\n' }));
+    assert.equal(ignored.code, 0, ignored.output);
   });
 
   it('resuelve desde la raíz una ruta que empieza con una carpeta de la raíz', async () => {

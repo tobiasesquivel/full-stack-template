@@ -16,7 +16,7 @@ const FILE_EXTENSIONS = new Set([
   'conf', 'toml', 'tsv', 'txt', 'html', 'css', 'md', 'xml', 'ps1', 'example',
 ]);
 const MIME_TYPES = new Set(['application', 'text', 'image', 'audio', 'video', 'multipart', 'font', 'model', 'message']);
-const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.+<>{}*()-]+(?:\/[\p{L}\p{N}_.+<>{}*()-]+)*\/?$/u;
+const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.+<>{}*()# -]+(?:\/[\p{L}\p{N}_.+<>{}*()# -]+)*\/?$/u;
 const MarkdownIt = createRequire(fileURLToPath(new URL('../package.json', import.meta.url)))('markdown-it');
 const markdownParser = new MarkdownIt({ html: true });
 const EXCEPTION = /<!--\s*ruta-no-existe:\s*(\S+)\s+\(\s*([^)\s][^)]*)\)\s*-->/g;
@@ -63,13 +63,13 @@ function withFolders(files) {
 }
 
 function ignoredByGit(root, target) {
-  return git(root, ['check-ignore', '--quiet', '--no-index', target]).status === 0;
+  return [target, `${target}/`].some(candidate => git(root, ['check-ignore', '--quiet', '--no-index', candidate]).status === 0);
 }
 
 function templateRepository(root, isTemplate) {
   const config = path.join(root, isTemplate ? TEMPLATE_PROJECT : '', 'fst.json');
   if (!existsSync(config)) return null;
-  return JSON.parse(readFileSync(config, 'utf8')).repositorio?.replace(/^https?:\/\//, '').replace(/\/+$/, '') ?? null;
+  return JSON.parse(readFileSync(config, 'utf8')).repositorio?.replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase() ?? null;
 }
 
 function sharedDocs(root, files) {
@@ -99,9 +99,29 @@ function unquoted(word) {
   return clean;
 }
 
+function shellWords(text) {
+  const words = [];
+  let word = '';
+  let quote = null;
+  for (const char of text) {
+    if (quote) {
+      if (char === quote) quote = null;
+      else word += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (/\s/.test(char)) {
+      if (word) words.push(word);
+      word = '';
+    } else {
+      word += char;
+    }
+  }
+  if (word) words.push(word);
+  return words;
+}
+
 function codePaths(text) {
-  return text
-    .split(/\s+/)
+  return shellWords(text)
     .map(unquoted)
     .map(word => unquoted(word.match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? word))
     .map(word => word.replaceAll('\\', '/'))
@@ -133,11 +153,11 @@ export function referencesIn(markdown) {
   const exceptions = lines.flatMap((line, index) => [...line.matchAll(EXCEPTION)].map(match => ({ line: index + 1, target: match[1] })));
   const references = [];
   const lastLine = new Map();
-  const lineOf = (key, map, needles, accept = () => true) => {
+  const lineOf = (key, map, needles) => {
     const [from, to] = map ?? [0, lines.length];
     const start = Math.max(from, (lastLine.get(key) ?? -1) + 1);
     const search = (a, b) => {
-      for (let i = a; i < b; i += 1) if (accept(lines[i]) && needles.some(needle => lines[i].includes(needle))) return i;
+      for (let i = a; i < b; i += 1) if (needles.some(needle => lines[i].includes(needle))) return i;
       return -1;
     };
     let found = search(start, to);
@@ -146,9 +166,9 @@ export function referencesIn(markdown) {
     lastLine.set(key, found);
     return found + 1;
   };
-  const addLink = (href, map, accept) => {
+  const addLink = (href, map, origin) => {
     const link = linkTarget(href);
-    if (link) references.push({ ...link, line: lineOf(`${accept ? 'definición' : 'link'}:${href}`, map, [href, link.target], accept) });
+    if (link) references.push({ ...link, line: lineOf(`${origin}:${href}`, map, [href, link.target]) });
   };
   const env = {};
   for (const token of markdownParser.parse(markdown, env)) {
@@ -165,12 +185,12 @@ export function referencesIn(markdown) {
           references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
         }
       } else if (child.type === 'link_open' || child.type === 'image') {
-        addLink(child.attrGet(child.type === 'image' ? 'src' : 'href'), token.map);
+        addLink(child.attrGet(child.type === 'image' ? 'src' : 'href'), token.map, 'link');
       }
     }
   }
   for (const { href } of Object.values(env.references ?? {})) {
-    addLink(href, [0, lines.length], line => /^\s*(?:>\s*)*\[[^\]]+\]:/.test(line));
+    addLink(href, null, 'definición');
   }
   return { references, exceptions };
 }
@@ -217,8 +237,8 @@ function resolveLink(target, doc, { paths }) {
 
 function templateLink(url, repository) {
   if (!repository) return null;
-  const match = url.match(/^https?:\/\/([^?#]+)/)?.[1]?.match(/^(.+?)\/(blob|tree)\/([^/]+)(?:\/(.*))?$/);
-  if (!match || match[1] !== repository) return null;
+  const match = url.match(/^https?:\/\/([^?#]+)/i)?.[1]?.match(/^(.+?)\/(blob|tree)\/([^/]+)(?:\/(.*))?$/i);
+  if (!match || match[1].toLowerCase() !== repository) return null;
   return { kind: match[2], ref: match[3], path: match[4]?.replace(/\/+$/, '') ?? '' };
 }
 
@@ -231,12 +251,6 @@ function templateLinkProblem(link, { isTemplate, paths }) {
   if (RENAMED_ON_CREATE.test(link.path)) return `el link al template nombra "${link.path}", y dotnet new reescribe ese nombre (sourceName) al crear el proyecto: enlazá la carpeta que lo contiene`;
   if (link.path && !paths.has(link.path)) return `el link al template nombra "${link.path}", que no existe en este commit del template`;
   return null;
-}
-
-function covers(exception, line, references) {
-  if (exception.line === line) return true;
-  const aloneOnItsLine = !references.some(reference => reference.line === exception.line && reference.target === exception.target);
-  return aloneOnItsLine && exception.line === line - 1;
 }
 
 function checkDoc(root, doc, context) {
@@ -253,15 +267,15 @@ function checkDoc(root, doc, context) {
     if (context.onlyTemplateLinks) continue;
     const { resolved, exists } = reference.kind === 'link' ? resolveLink(reference.target, doc, context) : resolveCode(reference.target, doc, context);
     if (exists || ignoredByGit(root, resolved)) continue;
-    const exception = exceptions.find(entry => entry.target === reference.target && covers(entry, reference.line, references));
-    if (exception) {
-      used.add(exception);
+    const excused = exceptions.filter(entry => entry.target === reference.target || resolveCode(entry.target.replaceAll('\\', '/'), doc, context).resolved === resolved);
+    if (excused.length) {
+      for (const exception of excused) used.add(exception);
       continue;
     }
-    violations.push(`${doc}:${reference.line}: ${reference.kind === 'link' ? 'el link' : 'el texto'} nombra "${reference.target}", que no existe en este proyecto. Corregí la ruta, sacá la mención o, si falta a propósito, declarala en la línea: <!-- ruta-no-existe: ${reference.target} (motivo) -->`);
+    violations.push(`${doc}:${reference.line}: ${reference.kind === 'link' ? 'el link' : 'el texto'} nombra "${reference.target}", que no existe en este proyecto. Corregí la ruta, sacá la mención o, si falta a propósito, declarala una vez en este doc, junto a su primera mención: <!-- ruta-no-existe: ${reference.target} (motivo) -->`);
   }
   for (const exception of exceptions.filter(entry => !used.has(entry))) {
-    violations.push(`${doc}:${exception.line}: la excepción de "${exception.target}" no corresponde a ninguna ruta que falte en esa línea o en la siguiente: borrala`);
+    violations.push(`${doc}:${exception.line}: la excepción de "${exception.target}" no corresponde a ninguna ruta que falte en este doc: borrala`);
   }
   return violations;
 }
