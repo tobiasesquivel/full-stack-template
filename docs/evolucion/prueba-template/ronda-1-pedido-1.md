@@ -1,6 +1,6 @@
 # Ronda 1, pedido 1: Tasks de A y B frente a la referencia
 
-**Estado: Listo.** Hay 4 huecos del template: 2 graves (permisos, concurrencia), 1 que es su causa común (las condiciones objetivas no viajan) y 1 de prosa. Además hay 5 bugs o fragilidades de la referencia, todos menores.
+**Estado: Listo.** Hay 4 huecos del template: 2 graves (permisos, concurrencia), 1 que es su causa común (las condiciones objetivas no viajan) y 1 de prosa. Además hay 6 bugs o fragilidades de la referencia, todos menores.
 
 ## Qué se comparó y cómo
 
@@ -76,6 +76,8 @@ Cada hueco tiene el nivel más alto de la pirámide invertida donde se puede arr
 - **`UpdateTaskRequest.IsCompleted`.** Es `bool`: si el cliente omite el campo, el PUT reabre la tarea (`UpdateTaskRequest.cs:3`).
 - **`TaskItem.Update` devuelve `void`.** `conventions.md:23` pide un enum por transición. El título tampoco se valida en la entidad, como sí hace `Project.cs:83-89`.
 - **Alta después de la purga, en el monolito.** `Projects` no tiene lápida. Comparte la ventana que B documentó (`decisions.tsv:10`). **No verificado en ejecución.**
+
+- **Permiso de crear desparejo** (lo vio la revisión del informe). `TasksPermissions` da Create a User, Admin y SuperAdmin; `ProjectsPermissions`, solo a User y SuperAdmin. Los pedidos dicen "cada usuario logueado puede crear": el lado correcto es sumar Admin a `Projects`.
 
 ## Qué quedó sin comprobar
 

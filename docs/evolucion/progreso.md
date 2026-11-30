@@ -129,14 +129,14 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 |---|---|---|---|
 | P0 | `AGENTS.md`: todo el template es el estándar de cada proyecto, y el tramo autónomo de la prueba | cerrado | PR #136 |
 | P1 | Los permisos se chequean: Molde genera handlers que chequean dueño o permiso, y Dune lo exige | pendiente | |
-| P2 | Concurrencia optimista desde Molde: la entidad trae su versión y la edición responde 409; `Tasks` y `Projects` dejan `xmin` y usan el mismo mecanismo, con un test que encadena la versión del alta | pendiente | |
+| P2 | Concurrencia optimista desde Molde: la entidad trae su versión y la edición responde 409; `Tasks` y `Projects` dejan `xmin` y usan el mismo mecanismo, con un test que encadena la versión del alta. Si cambia el tipo de `version` en una respuesta, corren las e2e (regla 3) | pendiente | |
 | P3 | Las condiciones de cada patrón viajan al `AGENTS.md` y a la skill del proyecto | pendiente | |
 | P4 | Los docs que viajan no nombran código que no viaja | pendiente | |
 | P5 | Referencia: el alta devuelve `CreatedAt` con la misma precisión que guarda PostgreSQL | pendiente | |
 | P6 | Referencia: editar una tarea sin `isCompleted` responde 400 en vez de reabrirla (contrato HTTP: backend, frontend y tests, regla 3) | pendiente | |
 | P7 | Referencia: `TaskItem.Update` devuelve un enum por transición y la entidad valida el título, como `Project` | pendiente | |
 | P8 | Referencia: `Projects` en el monolito no acepta un alta de un dueño ya purgado (lápida) | pendiente | |
-| P9 | Referencia: `Tasks` y `Projects` dan el permiso de crear a los mismos roles | pendiente | |
+| P9 | Referencia: `ProjectsPermissions` suma Admin al permiso de crear, como `TasksPermissions` (hoy un Admin sin el rol User no puede crear proyectos) | pendiente | |
 
 ## Pendientes fuera de alcance
 
