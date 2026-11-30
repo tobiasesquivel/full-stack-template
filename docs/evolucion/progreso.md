@@ -125,23 +125,29 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 
 **Ronda 1, pedido 1 (tareas):** comparación en [prueba-template/ronda-1-pedido-1.md](prueba-template/ronda-1-pedido-1.md), con el inventario previo en [prueba-template/inventario.md](prueba-template/inventario.md). Los dos agentes usaron Molde y acertaron en estructura, CQRS, keyset, lectura proyectada, idempotencia y cierre de cuenta. Huecos en los dos: permisos sin chequear (P1), concurrencia sin guía (P2), las condiciones de cada patrón no viajan (P3) y prosa que nombra código ausente (P4). Bugs de la referencia: P5 a P9, uno por paso (el de `xmin` va en P2). Errores aislados: ninguno. El pedido nombraba mal el acceso de un admin; corregido para la ronda 2 ("Historia" en `pedidos.md`).
 
+**Ronda 1, pedido 2 (proyectos):** comparación en [prueba-template/ronda-1-pedido-2.md](prueba-template/ronda-1-pedido-2.md). Hueco nuevo: el `AGENTS.md` del laboratorio y los docs que viajan decían cosas distintas sobre los datos de otra feature, y A y B armaron los contadores de dos formas (A con el contrato de `Tasks` en cada lectura, B con una proyección por eventos). Decisión: regla por proceso, en P3. Ninguno leyó la base de otra feature. Se repitieron los huecos de permisos y concurrencia, y cada agente los justificó con su propia decisión del pedido 1. Bugs de la referencia: P10 a P12. Error aislado: B pide el nombre del dueño uno por uno en vez de en lote, aunque `conventions.md` pide el lote (se anota y no se arregla).
+
 | Paso | Qué | Estado | Evidencia |
 |---|---|---|---|
 | P0 | `AGENTS.md`: todo el template es el estándar de cada proyecto, y el tramo autónomo de la prueba | cerrado | PR #136 |
 | P1 | Los permisos se chequean: Molde genera handlers que chequean dueño o permiso, y Dune lo exige | pendiente | |
 | P2 | Concurrencia optimista desde Molde: la entidad trae su versión y la edición responde 409; `Tasks` y `Projects` dejan `xmin` y usan el mismo mecanismo, con un test que encadena la versión del alta. Si cambia el tipo de `version` en una respuesta, corren las e2e (regla 3) | pendiente | |
-| P3 | Las condiciones de cada patrón viajan al `AGENTS.md` y a la skill del proyecto | pendiente | |
+| P3 | Las condiciones de cada patrón viajan al `AGENTS.md` y a la skill del proyecto, con la regla por proceso para los datos de otra feature (mismo proceso: su contrato, en lote por página para mostrar y en la misma transacción para decidir, escrito también en `conventions.md`; otro proceso: endpoint interno para decidir y proyección para mostrar), corregida también en el `AGENTS.md` del laboratorio | pendiente | |
 | P4 | Los docs que viajan no nombran código que no viaja | pendiente | |
 | P5 | Referencia: el alta devuelve `CreatedAt` con la misma precisión que guarda PostgreSQL | pendiente | |
 | P6 | Referencia: editar una tarea sin `isCompleted` responde 400 en vez de reabrirla (contrato HTTP: backend, frontend y tests, regla 3) | pendiente | |
 | P7 | Referencia: `TaskItem.Update` devuelve un enum por transición y la entidad valida el título, como `Project` | pendiente | |
 | P8 | Referencia: `Projects` en el monolito no acepta un alta de un dueño ya purgado (lápida) | pendiente | |
 | P9 | Referencia: `ProjectsPermissions` suma Admin al permiso de crear, como `TasksPermissions` (hoy un Admin sin el rol User no puede crear proyectos) | pendiente | |
+| P10 | Referencia: la lectura de un proyecto avisa mientras se recalculan los contadores, en vez de mostrar 0, y el error `Project.TaskCountersRebuilding` deja de sugerir que la lectura responde 503 (contrato HTTP: backend, frontend y tests, regla 3) | pendiente | |
+| P11 | Referencia: el recálculo de contadores corrige un desfase aunque todas las filas existan | pendiente | |
+| P12 | Referencia: crear una tarea en un proyecto que se archiva al mismo tiempo no la deja en un proyecto archivado | pendiente | |
 
 ## Pendientes fuera de alcance
 
 Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
+- No está escrito si un PUT de proyecto puede restaurar y renombrar a la vez: la referencia lo acepta y el agente A de la prueba lo rechaza (visto en la ronda 1, pedido 2)
 - Las métricas no tienen condición en "Para qué existe" de `AGENTS.md`: `Tasks`, `Auth` y `Users` tienen `Telemetry/*Metrics` y `Projects` no (visto en P0). Falta decidir qué feature lleva métricas propias, o dárselas a `Projects`
 - `README.md` y `docs/adr/0004-vertical-slices-deep-modules.md` (la línea 11 del README y las 10 y 44 del ADR, que viaja a los proyectos) todavía dicen "laboratorio de aprendizaje" y "El patrón entra para aprenderlo", la frase que llevó a leer un patrón como opcional (visto en P0). El `AGENTS.md` que viaja a los proyectos tampoco dice que todo patrón se aplica aunque el proyecto sea chico; la prueba del template mide si hace falta
 - Retirar un permiso de los roles: Auth solo agrega (paso T4). Salida elegida para cuando haga falta: retiro declarado, como `DeletedPermissions` de ABP (el dueño declara qué retira y Auth borra solo eso), después de un release que deja de pedirlo. Los permisos de una feature que desaparece entera también quedan en los roles. Visto en T4. Sin paso asignado.
