@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const TEMPLATE_CONFIG = '.template.config/template.json';
 const TEMPLATE_PROJECT = '.template.config/proyecto';
@@ -15,8 +16,9 @@ const FILE_EXTENSIONS = new Set([
   'conf', 'toml', 'tsv', 'txt', 'html', 'css', 'md', 'xml', 'ps1', 'example',
 ]);
 const MIME_TYPES = new Set(['application', 'text', 'image', 'audio', 'video', 'multipart', 'font', 'model', 'message']);
-const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.<>{}*()-]+(?:\/[\p{L}\p{N}_.<>{}*()-]+)*\/?$/u;
-const ESCAPABLE = /[!-/:-@[-`{-~]/;
+const PATH_TOKEN = /^(?:\.{1,2}\/)?[\p{L}\p{N}_.+<>{}*()-]+(?:\/[\p{L}\p{N}_.+<>{}*()-]+)*\/?$/u;
+const MarkdownIt = createRequire(fileURLToPath(new URL('../package.json', import.meta.url)))('markdown-it');
+const markdownParser = new MarkdownIt({ html: true });
 const EXCEPTION = /<!--\s*ruta-no-existe:\s*(\S+)\s+\(\s*([^)\s][^)]*)\)\s*-->/g;
 
 function parseArgs(argv) {
@@ -97,98 +99,65 @@ function unquoted(word) {
   return clean;
 }
 
-function codePaths(text, line) {
+function codePaths(text) {
   return text
     .split(/\s+/)
     .map(unquoted)
     .map(word => unquoted(word.match(/^-{1,2}[A-Za-z][\w-]*=(.+)$/)?.[1] ?? word))
-    .filter(looksLikePath)
-    .map(target => ({ line, kind: 'código', target }));
-}
-
-function readDestination(text, from, { inline }) {
-  let i = from;
-  while (text[i] === ' ' || text[i] === '\t') i += 1;
-  if (i >= text.length) return { unreadable: true };
-  let destination = '';
-  if (text[i] === '<') {
-    for (i += 1; i < text.length && text[i] !== '>'; i += 1) {
-      if (text[i] === '\\' && ESCAPABLE.test(text[i + 1] ?? '')) i += 1;
-      destination += text[i];
-    }
-    return i < text.length ? { destination } : { unreadable: true };
-  }
-  for (let depth = 0; i < text.length; i += 1) {
-    const char = text[i];
-    if (char === '\\' && ESCAPABLE.test(text[i + 1] ?? '')) {
-      destination += text[i + 1];
-      i += 1;
-      continue;
-    }
-    if (/\s/.test(char) || (inline && char === ')' && depth === 0)) break;
-    if (char === '(') depth += 1;
-    if (char === ')') depth -= 1;
-    destination += char;
-  }
-  return { destination };
-}
-
-function linkDestinations(prose) {
-  const found = [];
-  for (let start = prose.indexOf(']('); start !== -1; start = prose.indexOf('](', start + 2)) {
-    found.push(readDestination(prose, start + 2, { inline: true }));
-  }
-  const definition = prose.match(/^ {0,3}\[[^\]]+\]:/);
-  if (definition) found.push(readDestination(prose, definition[0].length, { inline: false }));
-  return found;
+    .map(word => (word.includes('\\') && !word.includes('/') ? word.replaceAll('\\', '/') : word))
+    .filter(looksLikePath);
 }
 
 function linkTarget(destination) {
   const target = destination.trim();
   if (!target || target.startsWith('#')) return null;
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target) || target.startsWith('//')) return { url: target };
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target) || target.startsWith('//')) return { kind: 'url', target };
   const local = target.replace(/[#?].*$/, '');
   try {
-    return { path: decodeURI(local) };
+    return { kind: 'link', target: decodeURI(local) };
   } catch {
-    return { path: local };
+    return { kind: 'link', target: local };
   }
 }
 
 export function referencesIn(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  const exceptions = lines.flatMap((line, index) => [...line.matchAll(EXCEPTION)].map(match => ({ line: index + 1, target: match[1] })));
   const references = [];
-  const exceptions = [];
-  let fence = null;
-  markdown.split(/\r?\n/).forEach((line, index) => {
-    const lineNumber = index + 1;
-    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})\s*(\S*)/);
-    if (fence) {
-      if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length && !fenceMatch[2]) fence = null;
-      else references.push(...codePaths(line, lineNumber));
-      return;
-    }
-    if (fenceMatch) {
-      fence = fenceMatch[1];
-      return;
-    }
-
-    for (const match of line.matchAll(EXCEPTION)) exceptions.push({ line: lineNumber, target: match[1] });
-    const prose = line
-      .replace(/<!--.*?-->/g, ' ')
-      .replace(/(`+)(.+?)(?<!`)\1(?!`)/g, (_, _ticks, code) => {
-        references.push(...codePaths(code.trim(), lineNumber));
-        return ' ';
+  const lineOf = (map, needle) => {
+    const [from, to] = map ?? [0, lines.length];
+    for (let i = from; i < to; i += 1) if (lines[i]?.includes(needle)) return i + 1;
+    const anywhere = lines.findIndex(line => line.includes(needle));
+    return anywhere === -1 ? from + 1 : anywhere + 1;
+  };
+  const addLink = (href, map) => {
+    const link = linkTarget(href);
+    if (link) references.push({ ...link, line: lineOf(map, link.target) });
+    return link;
+  };
+  const env = {};
+  const linked = new Set();
+  for (const token of markdownParser.parse(markdown, env)) {
+    if (token.type === 'fence' || token.type === 'code_block') {
+      const first = token.map[0] + (token.type === 'fence' ? 1 : 0);
+      token.content.split('\n').forEach((text, i) => {
+        for (const target of codePaths(text)) references.push({ kind: 'código', target, line: first + i + 1 });
       });
-    for (const { destination, unreadable } of linkDestinations(prose)) {
-      if (unreadable) {
-        references.push({ line: lineNumber, kind: 'ilegible', target: line.trim() });
-        continue;
-      }
-      const target = linkTarget(destination);
-      if (target?.path) references.push({ line: lineNumber, kind: 'link', target: target.path });
-      else if (target?.url) references.push({ line: lineNumber, kind: 'url', target: target.url });
+      continue;
     }
-  });
+    for (const child of token.type === 'inline' ? token.children : []) {
+      if (child.type === 'code_inline') {
+        for (const target of codePaths(child.content)) references.push({ kind: 'código', target, line: lineOf(token.map, target) });
+      } else if (child.type === 'link_open' || child.type === 'image') {
+        const href = child.attrGet(child.type === 'image' ? 'src' : 'href');
+        linked.add(href);
+        addLink(href, token.map);
+      }
+    }
+  }
+  for (const { href } of Object.values(env.references ?? {})) {
+    if (!linked.has(href)) addLink(href, null);
+  }
   return { references, exceptions };
 }
 
@@ -252,10 +221,6 @@ function checkDoc(root, doc, context) {
   const violations = [];
   const used = new Set();
   for (const reference of references) {
-    if (reference.kind === 'ilegible') {
-      violations.push(`${doc}:${reference.line}: el destino de un link no se puede leer en esta línea (sigue en la siguiente o le falta el ">"): escribilo entero en la misma línea, así el gate lo revisa`);
-      continue;
-    }
     if (reference.kind === 'url') {
       const link = templateLink(reference.target, context.repository);
       const problem = link && templateLinkProblem(link, context);

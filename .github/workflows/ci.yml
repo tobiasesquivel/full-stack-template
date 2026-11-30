@@ -543,6 +543,7 @@ jobs:
       - name: Una ruta inexistente a propósito en un doc que viaja hace fallar a check-doc-paths
         working-directory: ${{ runner.temp }}/Acme.Shop
         run: |
+          npm ci --prefix dune
           printf '\nLa guía vieja está en `docs/guia-que-no-existe.md`.\n' >> AGENTS.md
           if node dune/gates/check-doc-paths.mjs > "$RUNNER_TEMP/doc-paths.log" 2>&1; then
             echo "::error::check-doc-paths no falló con una ruta inexistente en AGENTS.md"

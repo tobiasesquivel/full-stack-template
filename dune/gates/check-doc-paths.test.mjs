@@ -144,10 +144,19 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ '.claude/skills/agregar-feature/SKILL.md': skill }), 'falta .agents/skills/agregar-feature/SKILL.md');
   });
 
-  it('falla con un link cuyo destino no puede leer en su línea', async () => {
-    await assertFails(project({ 'docs/guia.md': 'Ver [la guía](\ndocs/ausente.md).\n' }), 'docs/guia.md:1: el destino de un link no se puede leer');
-    await assertFails(project({ 'docs/guia.md': 'Ver [g].\n\n[g]:\n  docs/ausente.md\n' }), 'docs/guia.md:3: el destino de un link no se puede leer');
-    await assertFails(project({ 'docs/guia.md': 'Ver [la guía](<docs/ausente.md\n' }), 'docs/guia.md:1: el destino de un link no se puede leer');
+  it('lee lo que CommonMark reconoce en varias líneas, en citas y en listas', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver [la guía](\ndocs/ausente-1.md).\n' }), 'docs/guia.md:2: el link nombra "docs/ausente-1.md"');
+    await assertFails(project({ 'docs/guia.md': 'Ver [g].\n\n[g]:\n  docs/ausente-2.md\n' }), 'docs/guia.md:4: el link nombra "docs/ausente-2.md"');
+    await assertFails(project({ 'docs/guia.md': 'Ver [g].\n\n> [g]: docs/ausente-3.md\n' }), '"docs/ausente-3.md"');
+    await assertFails(project({ 'docs/guia.md': `> ${FENCE}sh\n> cat docs/ausente-4.md\n> ${FENCE}\n` }), 'docs/guia.md:2: el texto nombra "docs/ausente-4.md"');
+    await assertFails(project({ 'docs/guia.md': '- Paso:\n\n  ```sh\n  cat docs/ausente-5.md\n  ```\n' }), 'docs/guia.md:4: el texto nombra "docs/ausente-5.md"');
+    await assertFails(project({ 'docs/guia.md': 'Corré `cat\ndocs/ausente-6.md`.\n' }), 'docs/guia.md:2: el texto nombra "docs/ausente-6.md"');
+  });
+
+  it('lee rutas con + o con barras de Windows y enlaces automáticos al template', async () => {
+    await assertFails(project({ 'docs/guia.md': 'Ver `cat docs/guia+ejemplo.md`.\n' }), '"docs/guia+ejemplo.md"');
+    await assertFails(project({ 'docs/guia.md': 'Corré `dotnet build .\\backend\\Hosts\\Obsoleto\\Servicio.csproj`.\n' }), '"./backend/Hosts/Obsoleto/Servicio.csproj"');
+    await assertFails(project({ 'docs/guia.md': `Ver <${REPO}/tree/main/backend/Features/Projects>.\n` }), 'docs/guia.md:1', 'no un sha de 40 caracteres');
   });
 
   it('lee escapes dentro de <...> y paréntesis en una ruta de código', async () => {
