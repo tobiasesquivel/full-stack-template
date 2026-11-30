@@ -212,6 +212,9 @@ function globToRegExp(glob) {
     if (placeholder) {
       source += '[^/]*';
       i += placeholder[0].length - 1;
+    } else if (glob.startsWith('**/', i)) {
+      source += '(?:.*/)?';
+      i += 2;
     } else if (glob.startsWith('**', i)) {
       source += '.*';
       i += 1;

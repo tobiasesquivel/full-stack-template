@@ -213,6 +213,12 @@ describe('check-doc-paths en el proyecto generado', () => {
     await assertFails(project({ 'docs/guia.md': 'Corré `cat "docs/Guía d\'Artagnan.md"`.\n' }), '"docs/Guía d\'Artagnan.md"');
   });
 
+  it('** vale por ninguna carpeta o por varias', async () => {
+    const ok = await check(project({ 'docs/guia.md': 'Corré `node --test dune/gates/**/check-structure.mjs` y `ls backend/**/UsersPermissions.cs`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+    await assertFails(project({ 'docs/guia.md': 'Corré `node --test dune/gates/**/falta.mjs`.\n' }), '"dune/gates/**/falta.mjs"');
+  });
+
   it('un link a la raíz del proyecto existe', async () => {
     const ok = await check(project({ 'docs/guia.md': 'Ver [la raíz](../) y [esta carpeta](./).\n' }));
     assert.equal(ok.code, 0, ok.output);
