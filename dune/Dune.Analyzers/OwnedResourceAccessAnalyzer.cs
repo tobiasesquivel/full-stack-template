@@ -67,6 +67,7 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
         var loads = new ConcurrentQueue<(Location Location, ITypeSymbol Type)>();
         var inserts = new ConcurrentQueue<(Location Location, ITypeSymbol Type)>();
         var checks = new ConcurrentQueue<string>();
+        var untyped = new ConcurrentQueue<Location>();
         context.RegisterOperationAction(
             operation =>
             {
@@ -88,12 +89,25 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
                 {
                     inserts.Enqueue((invocation.Syntax.GetLocation(), inserted));
                 }
+                else if (IsUntypedInsert(method))
+                {
+                    untyped.Enqueue(invocation.Syntax.GetLocation());
+                }
             },
             OperationKind.Invocation);
 
         context.RegisterSymbolEndAction(end =>
         {
             var permissions = feature + "Permissions";
+            foreach (var location in untyped)
+            {
+                end.ReportDiagnostic(Diagnostic.Create(
+                    DuneDiagnostics.OwnedResourceAccess,
+                    location,
+                    handler.ContainingType.Name,
+                    "da de alta por el DbContext sin tipo (Add, AddRange, AddAsync o AddRangeAsync que reciben object): DUNE0037 no puede ver qué entidades entran ni si alguna tiene dueño. Dalas de alta por su DbSet (`_db.<Entidades>.AddRange(...)`) o con Add<TEntity>"));
+            }
+
             if (loads.TryPeek(out var load) && !checks.Contains("access"))
             {
                 end.ReportDiagnostic(Diagnostic.Create(
@@ -170,76 +184,20 @@ public sealed class OwnedResourceAccessAnalyzer : DiagnosticAnalyzer
             return null;
         }
 
-        if (method.ContainingType is { } set && DuneSymbols.IsDbSet(set))
-        {
-            return IsOwned(set.TypeArguments[0], owned) ? set.TypeArguments[0] : null;
-        }
-
-        if (!DuneSymbols.InNamespace(method.ContainingType, "Microsoft.EntityFrameworkCore"))
-        {
-            return null;
-        }
-
-        if (method.IsGenericMethod && method.TypeArguments.Length == 1)
-        {
-            return IsOwned(method.TypeArguments[0], owned) ? method.TypeArguments[0] : null;
-        }
-
-        return invocation.Arguments
-            .SelectMany(argument => Inserted(argument.Value))
-            .SelectMany(operation => EntityTypes(operation.Type))
-            .FirstOrDefault(type => IsOwned(type, owned));
+        ITypeSymbol? entity = method.ContainingType is { } set && DuneSymbols.IsDbSet(set)
+            ? set.TypeArguments[0]
+            : DuneSymbols.InNamespace(method.ContainingType, "Microsoft.EntityFrameworkCore") && method.IsGenericMethod && method.TypeArguments.Length == 1
+                ? method.TypeArguments[0]
+                : null;
+        return entity is not null && IsOwned(entity, owned) ? entity : null;
     }
 
-    private static System.Collections.Generic.IEnumerable<IOperation> Inserted(IOperation? value)
-    {
-        while (value is IConversionOperation conversion)
-        {
-            value = conversion.Operand;
-        }
-
-        if (value is null)
-        {
-            yield break;
-        }
-
-        yield return value;
-        var parts = value switch
-        {
-            IArrayCreationOperation array => array.Initializer?.ElementValues.AsEnumerable() ?? Enumerable.Empty<IOperation>(),
-            ICollectionExpressionOperation collection => collection.Elements.Select(element => element is ISpreadOperation spread ? spread.Operand : element),
-            IObjectCreationOperation { Initializer: { } initializer } => initializer.Initializers.OfType<IInvocationOperation>().SelectMany(add => add.Arguments.Select(argument => argument.Value)),
-            IConditionalOperation conditional => new[] { conditional.WhenTrue, conditional.WhenFalse },
-            ICoalesceOperation coalesce => new[] { coalesce.Value, coalesce.WhenNull },
-            _ => Enumerable.Empty<IOperation>(),
-        };
-
-        foreach (var part in parts)
-        {
-            foreach (var inner in Inserted(part))
-            {
-                yield return inner;
-            }
-        }
-    }
-
-    private static System.Collections.Generic.IEnumerable<ITypeSymbol> EntityTypes(ITypeSymbol? type)
-    {
-        switch (type)
-        {
-            case IArrayTypeSymbol array:
-                yield return array.ElementType;
-                break;
-            case INamedTypeSymbol named:
-                yield return named;
-                foreach (var sequence in named.AllInterfaces.Prepend(named).Where(candidate => candidate.Arity == 1 && candidate.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
-                {
-                    yield return sequence.TypeArguments[0];
-                }
-
-                break;
-        }
-    }
+    private static bool IsUntypedInsert(IMethodSymbol method) =>
+        Inserts.Contains(method.Name)
+        && !method.IsGenericMethod
+        && method.ContainingType is { } type
+        && !DuneSymbols.IsDbSet(type)
+        && DuneSymbols.InNamespace(type, "Microsoft.EntityFrameworkCore");
 
     private static bool IsOwned(ITypeSymbol type, INamedTypeSymbol owned) =>
         SymbolEqualityComparer.Default.Equals(type, owned)

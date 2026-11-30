@@ -15,6 +15,9 @@ public sealed class Dotnet
 
     public void Compilar() => _procesos.Correr(_proyecto.Raiz, "dotnet", "build", _proyecto.Monolito, "-nologo", "-v", "q");
 
+    public void CompilarConPruebas() =>
+        _procesos.Correr(_proyecto.Raiz, "dotnet", "build", _proyecto.Pruebas ?? _proyecto.Monolito, "-nologo", "-v", "q");
+
     public bool TieneCambiosPendientes(string contexto)
     {
         (int codigo, string salida) = _procesos.Capturar(_proyecto.Raiz, "dotnet", [.. Ef("has-pending-model-changes", contexto, _proyecto.Monolito)]);

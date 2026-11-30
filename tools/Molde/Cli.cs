@@ -26,7 +26,8 @@ public static class Cli
           consumidor <Slice> --feature <Feature> (--contract <Origen>.<Evento> | --de <Proceso> --evento <Evento>)
               Slice que consume, con inbox: el contrato de otra feature o el evento de otro proceso.
 
-        Cada pieza registra lo suyo en <Feature>Feature.cs, crea la migración si el modelo cambió y corre `codegen write`.
+        Cada pieza registra lo suyo en <Feature>Feature.cs, compila el monolito y los tests, crea la migración si el modelo
+        cambió y corre `codegen write`. --alta y --por-id crean la entidad con <Entidad>.Create(ownerId, now).
         No genera sagas ni procesos propios: Auth y Users son el ejemplo vivo.
         """;
 
@@ -93,7 +94,7 @@ public static class Cli
     private static void Terminar(Proyecto proyecto, Resultado resultado, Dotnet dotnet, Respaldo respaldo)
     {
         dotnet.RestaurarHerramientas();
-        dotnet.Compilar();
+        dotnet.CompilarConPruebas();
         foreach (Migracion migracion in resultado.Migraciones)
         {
             string contexto = $"{migracion.Feature}DbContext";

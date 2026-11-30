@@ -39,6 +39,7 @@ Terminado cuando la pieza está escrita y registrada en `<Feature>Feature.cs`, e
   - El alta pide `<Feature>Permissions.Create` con `IAuthModule.HasPermissionAsync` antes de crear.
   - La slice que carga un recurso con dueño (`IOwnedResource`) por su Id responde 404 si no existe, y después deja pasar al dueño o a quien tenga el permiso con `IAuthModule.CanAccessAsync`; si no, 403.
   - `--alta` y `--por-id` generan los dos chequeos y sus tests. Si escribís esa carga o esa alta a mano, DUNE0037 no compila sin el chequeo.
+  - El código que generan crea la entidad con `<Entidad>.Create(ownerId, now)`, el método que trae `feature --con-dueño`. Generá esas slices antes de sumarle datos a `Create`. Después, el compilador te marca cada llamada que tenés que completar. Si `Create` ya pide más datos, el molde no compila, deshace lo que escribió y deja el error a la vista: generá la slice sin la opción y escribí el chequeo como dice [conventions.md](../../../docs/conventions.md).
   - Los grants deciden quién ve lo ajeno: `Read`, `Update` y `Delete` son de `Admin` y `SuperAdmin`. Así "cada usuario ve solo lo suyo" ya se cumple, y un admin ve todo. No borres los permisos ni compares solo el dueño para lograrlo.
   - La lista personal filtra por el dueño en la consulta y no pide permiso. La regla completa está en [conventions.md](../../../docs/conventions.md), "Seguridad".
 

@@ -120,5 +120,40 @@ public static class PiezaSlice
         }
     }
 
-    private static string Normalizar(string ruta) => Regex.Replace(ruta.TrimEnd('/').ToLowerInvariant(), @"\{[^}]*\}", "{}");
+    private static string Normalizar(string ruta)
+    {
+        const char Parametro = '\0';
+        var normal = new System.Text.StringBuilder();
+        string plantilla = ruta.TrimEnd('/');
+        for (int i = 0; i < plantilla.Length; i++)
+        {
+            char c = plantilla[i];
+            bool doble = i + 1 < plantilla.Length && plantilla[i + 1] == c;
+            if (c == '{' && !doble)
+            {
+                for (i++; i < plantilla.Length; i++)
+                {
+                    if (plantilla[i] != '}')
+                        continue;
+                    if (i + 1 < plantilla.Length && plantilla[i + 1] == '}')
+                    {
+                        i++;
+                        continue;
+                    }
+
+                    break;
+                }
+
+                normal.Append(Parametro);
+                continue;
+            }
+
+            if (c is '{' or '}' && doble)
+                i++;
+
+            normal.Append(char.ToLowerInvariant(c));
+        }
+
+        return normal.ToString();
+    }
 }

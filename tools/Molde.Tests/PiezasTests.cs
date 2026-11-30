@@ -561,18 +561,31 @@ public sealed class PiezasTests : IDisposable
         Assert.Contains("InvoicesPermissions.Create", Leer(resultado, "CreateInvoiceCommandHandler.cs"), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PorId_JuntoAUnaRutaConOtraRestriccionEnElMismoSegmento_FallaSinEscribir()
+    [Theory]
+    [InlineData("/{paid:bool}")]
+    [InlineData("/{legacyId:guid:regex(^[a-fA-F0-9-]{{36}}$)}")]
+    [InlineData("/{id:guid:minlength(36)}")]
+    public void PorId_JuntoAUnaRutaConOtraRestriccionEnElMismoSegmento_FallaSinEscribir(string otra)
     {
         Escribir(Planear("feature", "Invoices", "--con-dueño"));
         Directory.CreateDirectory(Path.Combine(_proyecto.Feature("Invoices"), "ListPaid"));
-        File.WriteAllText(Path.Combine(_proyecto.Feature("Invoices"), "ListPaid", "ListPaidEndpoint.cs"), "invoices.MapGet(\"/{paid:bool}\", HandleAsync);");
+        File.WriteAllText(Path.Combine(_proyecto.Feature("Invoices"), "ListPaid", "ListPaidEndpoint.cs"), $"invoices.MapGet(\"{otra}\", HandleAsync);");
         string feature = _proyecto.ArchivoDeFeature("Invoices");
         File.WriteAllText(feature, File.ReadAllText(feature).Replace("ListInvoices.ListInvoicesEndpoint.Map(invoices);", "ListInvoices.ListInvoicesEndpoint.Map(invoices);\n        ListPaid.ListPaidEndpoint.Map(invoices);", StringComparison.Ordinal));
 
         MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id"));
 
         Assert.Contains("aunque cambie su restricción", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Proyecto_ConSuProyectoDeTests_LoCompilaEnVezDelMonolito()
+    {
+        Assert.Null(_proyecto.Pruebas);
+        Directory.CreateDirectory(Path.Combine(_raiz, "backend", "Tests"));
+        File.WriteAllText(Path.Combine(_raiz, "backend", "Tests", "Acme.Shop.Tests.csproj"), "<Project />");
+
+        Assert.Equal(Path.Combine(_raiz, "backend", "Tests", "Acme.Shop.Tests.csproj"), _proyecto.Pruebas);
     }
 
     [Fact]
