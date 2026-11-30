@@ -39,12 +39,22 @@ public sealed class MessagingRegistrationTests
     }
 
     [Fact]
-    public void AnotherVersionOfTheSameName_HasItsOwnConsumer()
+    public void AnotherVersionOfTheSameName_IsRejected_BecauseWolverineRegistersOneTypePerName()
     {
         ServiceCollection services = new();
         services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "billing.events", "orders.apply-paid");
 
-        services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.paid", 2, "billing.events", "orders.apply-paid");
+        Assert.Throws<InvalidOperationException>(() =>
+            services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.paid", 2, "billing.events", "orders.apply-paid"));
+    }
+
+    [Fact]
+    public void ConsumersOfDifferentNames_AreAccepted()
+    {
+        ServiceCollection services = new();
+        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "billing.events", "orders.apply-paid");
+
+        services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.refunded", 1, "billing.events", "orders.apply-refunded");
 
         Assert.Equal(2, services.Count(descriptor => descriptor.ImplementationInstance is IntegrationEventSubscription));
     }

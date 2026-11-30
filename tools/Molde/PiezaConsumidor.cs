@@ -31,8 +31,8 @@ public static class PiezaConsumidor
             if (!File.Exists(info))
                 throw new MoldeException($"no existe {proyecto.Relativa(info)}; corré primero `contract {evento} --feature {origen} --para {feature}`");
 
-            (string exchange, string nombre) = NombresDelBus.Leer(plan, origen, evento);
-            avisos = PlanearEn(plan, feature, slice, origen, evento, exchange, nombre, contrato: true);
+            (string exchange, string nombre, int version) = NombresDelBus.Leer(plan, origen, evento);
+            avisos = PlanearEn(plan, feature, slice, origen, evento, exchange, nombre, version, contrato: true);
         }
         else
         {
@@ -43,19 +43,19 @@ public static class PiezaConsumidor
             if (Directory.Exists(proyecto.Feature(origen)))
                 throw new MoldeException($"{origen} es una feature de este proceso: consumí su contrato con `--contract {origen}.{evento}`, porque Wolverine acepta un solo tipo por nombre en un proceso");
 
-            avisos = PlanearEn(plan, feature, slice, origen, evento, NombresDelBus.Exchange(origen), NombresDelBus.Nombre(origen, evento), contrato: false);
+            avisos = PlanearEn(plan, feature, slice, origen, evento, NombresDelBus.Exchange(origen), NombresDelBus.Nombre(origen, evento), 1, contrato: false);
         }
 
         return new Resultado(plan, [new Migracion(feature, $"Add{slice}", Inicial: false)], avisos);
     }
 
-    public static IReadOnlyList<string> PlanearEn(Plan plan, string feature, string slice, string origen, string evento, string exchange, string nombre, bool contrato)
+    public static IReadOnlyList<string> PlanearEn(Plan plan, string feature, string slice, string origen, string evento, string exchange, string nombre, int version, bool contrato)
     {
         Proyecto proyecto = plan.Proyecto;
         proyecto.ExigirContexto(feature);
         proyecto.ExigirSliceNueva(feature, slice);
         NombresDelBus.ExigirSinConsumidor(plan, nombre, contrato ? $"{proyecto.Nombre}.Features.{origen}.Contracts.{evento}Info" : null);
-        NombresDelBus.Declarar(plan, feature, origen, exchange, evento, nombre);
+        NombresDelBus.Declarar(plan, feature, origen, exchange, evento, nombre, version);
 
         string raiz = proyecto.Nombre;
         string mensaje = contrato ? $"{evento}Info" : $"{evento}IntegrationEvent";
@@ -104,13 +104,13 @@ public static class PiezaConsumidor
 
         Registro.EnModelo(plan, feature, "modelBuilder.MapInbox();", $"{raiz}.Infrastructure.Messaging");
         string clase = NombresDelBus.Clase(origen);
-        string tipo = contrato ? mensaje : $"{slice}.{mensaje}";
+        string tipo = contrato ? $"{origen}.Contracts.{mensaje}" : $"{slice}.{mensaje}";
         Registro.EnServicios(plan, feature, $"services.AddScoped<{slice}.{slice}>();");
         Registro.EnServicios(
             plan,
             feature,
             $"services.AddIntegrationEventHandler<{tipo}, {slice}.{evento}Consumer>({clase}.{evento}, {clase}.Version, {clase}.Exchange, {slice}.{slice}.Consumer);",
-            [$"{raiz}.Features.{feature}.MessageNames", $"{raiz}.Infrastructure.Messaging", .. delMensaje]);
+            [$"{raiz}.Features.{feature}.MessageNames", $"{raiz}.Infrastructure.Messaging"]);
         return aviso is null ? [] : [aviso];
     }
 

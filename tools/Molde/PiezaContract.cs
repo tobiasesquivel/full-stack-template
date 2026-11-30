@@ -20,7 +20,7 @@ public static class PiezaContract
             throw new MoldeException($"no existe {proyecto.Relativa(archivoDelEvento)}; corré primero `evento {evento} --feature {feature}`");
 
         var plan = new Plan(proyecto);
-        (string exchange, string nombre) = NombresDelBus.Leer(plan, feature, evento);
+        (string exchange, string nombre, int version) = NombresDelBus.Leer(plan, feature, evento);
         string publicar = $"Publish{evento}";
         proyecto.ExigirSliceNueva(feature, publicar);
 
@@ -45,7 +45,7 @@ public static class PiezaContract
             $"{raiz}.Infrastructure.Messaging.Outbox");
 
         string slice = argumentos.Opcional("slice") ?? $"Apply{evento}";
-        IReadOnlyList<string> avisos = PiezaConsumidor.PlanearEn(plan, para, slice, feature, evento, exchange, nombre, contrato: true);
+        IReadOnlyList<string> avisos = PiezaConsumidor.PlanearEn(plan, para, slice, feature, evento, exchange, nombre, version, contrato: true);
 
         return new Resultado(plan, [new Migracion(para, $"Add{slice}", Inicial: false)], avisos);
     }

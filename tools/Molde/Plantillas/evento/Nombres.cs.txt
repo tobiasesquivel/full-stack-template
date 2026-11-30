@@ -4,5 +4,5 @@ internal static class {{Clase}}
 {
     public const string Exchange = "{{Exchange}}";
     public const string {{Evento}} = "{{NombreDelEvento}}";
-    public const int Version = 1;
+    public const int Version = {{Version}};
 }

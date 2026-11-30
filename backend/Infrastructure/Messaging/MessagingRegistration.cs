@@ -87,9 +87,9 @@ public static class MessagingRegistration
                 _ => null,
             })
             .FirstOrDefault(other => other is not null
-                && (other.ClrType == consumed.ClrType || (other.Name == consumed.Name && other.Version == consumed.Version)));
+                && (other.ClrType == consumed.ClrType || other.Name == consumed.Name));
         if (taken is not null)
             throw new InvalidOperationException(
-                $"{consumed.Name} v{consumed.Version} ({consumed.ClrType.Name}) already has a consumer in this process ({taken.Name} v{taken.Version}, {taken.ClrType.FullName}): Wolverine keeps one handler per message, so add the new effect to the slice that already consumes it.");
+                $"{consumed.Name} v{consumed.Version} ({consumed.ClrType.Name}) already has a consumer in this process ({taken.Name} v{taken.Version}, {taken.ClrType.FullName}): Wolverine registers one type and one handler per message name (any version), so add the new effect to the slice that already consumes it.");
     }
 }

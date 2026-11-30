@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Molde;
 
 public static class PiezaSlice
@@ -23,6 +25,7 @@ public static class PiezaSlice
 
         string archivoDeFeature = proyecto.ArchivoDeFeature(feature);
         (string grupo, string prefijo, bool autenticado) = ArchivoCSharp.GrupoDeRutas(plan.Leer(archivoDeFeature), proyecto.Relativa(archivoDeFeature));
+        ExigirRutaLibre(proyecto, feature, esQuery ? "Get" : "Post", prefijo, ruta);
         var valores = new Valores(proyecto)
             .Con("Feature", feature)
             .Con("Slice", slice)
@@ -49,4 +52,20 @@ public static class PiezaSlice
         Registro.EnServicios(plan, feature, $"services.AddSingleton<IValidator<{slice}.{mensaje}>, {slice}.{mensaje}Validator>();", "FluentValidation");
         Registro.EnRutas(plan, feature, $"{slice}.{slice}Endpoint.Map({grupo});");
     }
+
+    private static void ExigirRutaLibre(Proyecto proyecto, string feature, string verbo, string prefijo, string ruta)
+    {
+        string buscada = Normalizar(ruta);
+        string carpeta = proyecto.Feature(feature);
+        foreach (string endpoint in Directory.Exists(carpeta) ? Directory.EnumerateFiles(carpeta, "*Endpoint.cs", SearchOption.AllDirectories) : [])
+        {
+            foreach (Match mapeo in Regex.Matches(File.ReadAllText(endpoint), $@"\.Map{verbo}\(\s*""([^""]*)"""))
+            {
+                if (Normalizar(mapeo.Groups[1].Value) == buscada)
+                    throw new MoldeException($"{proyecto.Relativa(endpoint)} ya mapea {verbo.ToUpperInvariant()} {prefijo}{ruta}: con dos rutas iguales ASP.NET no sabe cuál correr; elegí otra con --ruta");
+            }
+        }
+    }
+
+    private static string Normalizar(string ruta) => Regex.Replace(ruta.TrimEnd('/'), @"\{[^}]*\}", "{}");
 }

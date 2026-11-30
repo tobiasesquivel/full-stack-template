@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Molde;
@@ -58,7 +59,13 @@ public static partial class NombresDelBus
         }
     }
 
-    public static (string Exchange, string Nombre) Leer(Plan plan, string feature, string evento)
+    public static int VersionPropia(Plan plan, string feature)
+    {
+        string archivo = Archivo(plan.Proyecto, feature, feature);
+        return plan.Existe(archivo) ? Version(plan.Leer(archivo)) ?? 1 : 1;
+    }
+
+    public static (string Exchange, string Nombre, int Version) Leer(Plan plan, string feature, string evento)
     {
         string archivo = Archivo(plan.Proyecto, feature, feature);
         string relativa = plan.Proyecto.Relativa(archivo);
@@ -70,10 +77,12 @@ public static partial class NombresDelBus
             ?? throw new MoldeException($"{relativa} no tiene la constante Exchange");
         string nombre = ArchivoCSharp.Constante(texto, evento)
             ?? throw new MoldeException($"{relativa} no tiene la constante {evento}; corré primero `evento {evento} --feature {feature}`");
-        return (exchange, nombre);
+        int version = Version(texto)
+            ?? throw new MoldeException($"{relativa} no tiene la constante Version");
+        return (exchange, nombre, version);
     }
 
-    public static void Declarar(Plan plan, string feature, string emisor, string exchange, string evento, string nombre)
+    public static void Declarar(Plan plan, string feature, string emisor, string exchange, string evento, string nombre, int version)
     {
         string archivo = Archivo(plan.Proyecto, feature, emisor);
         string relativa = plan.Proyecto.Relativa(archivo);
@@ -84,7 +93,8 @@ public static partial class NombresDelBus
                 .Con("Clase", Clase(emisor))
                 .Con("Exchange", exchange)
                 .Con("Evento", evento)
-                .Con("NombreDelEvento", nombre);
+                .Con("NombreDelEvento", nombre)
+                .Con("Version", version.ToString(CultureInfo.InvariantCulture));
             plan.Crear(archivo, Plantillas.Llenar("evento/Nombres.cs", valores));
             return;
         }
@@ -95,6 +105,10 @@ public static partial class NombresDelBus
             if (actual != exchange)
                 throw new MoldeException($"{relativa} declara el exchange '{actual}' y esta pieza usa '{exchange}'");
 
+            int? declarada = Version(texto);
+            if (declarada != version)
+                throw new MoldeException($"{relativa} declara la versión {declarada} y el emisor publica la {version}: el consumidor rechazaría los mensajes; igualá las dos antes de seguir");
+
             string? existente = ArchivoCSharp.Constante(texto, evento);
             if (existente == nombre)
                 return texto;
@@ -104,6 +118,12 @@ public static partial class NombresDelBus
 
             return ArchivoCSharp.InsertarAntesDe(texto, "public const int Version", $"public const string {evento} = \"{nombre}\";", relativa);
         });
+    }
+
+    private static int? Version(string texto)
+    {
+        Match version = Regex.Match(texto, @"const\s+int\s+Version\s*=\s*(\d+)\s*;");
+        return version.Success ? int.Parse(version.Groups[1].Value, CultureInfo.InvariantCulture) : null;
     }
 
     [GeneratedRegex(@"(?:AddIntegrationEventHandler|AddSagaMessage)<[^;]*?>\(([^;]*)\);")]
