@@ -185,6 +185,22 @@ describe('check-doc-paths en el proyecto generado', () => {
     assert.equal(quoted.code, 0, quoted.output);
   });
 
+  it('la excepción que propone el mensaje, pegada tal cual, excusa la mención', async () => {
+    for (const doc of ['Ver [la guía vieja](guia-vieja.md).\n', 'Ver [la raíz](/docs/retirada.md).\n', 'Ver `cat "docs/Guía retirada.md"`.\n']) {
+      const failed = await check(project({ 'docs/guia.md': doc }));
+      assert.equal(failed.code, 1, failed.output);
+      const suggested = failed.output.match(/<!-- ruta-no-existe: .+? \(motivo\) -->/)[0];
+      const fixed = await check(project({ 'docs/guia.md': doc.replace('\n', `${suggested}\n`) }));
+      assert.equal(fixed.code, 0, `${suggested}\n${fixed.output}`);
+    }
+  });
+
+  it('acepta entre backticks un nombre de archivo con espacios que existe, y si no existe lo lee como comando', async () => {
+    const ok = await check(project({ 'docs/Guía de uso.md': '# G\n', 'docs/guia.md': 'Ver `docs/Guía de uso.md`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+    await assertFails(project({ 'docs/guia.md': 'Ver `docs/Guía de uso.md`.\n' }), '"docs/Guía"');
+  });
+
   it('una carpeta nombrada con / final tiene que ser una carpeta', async () => {
     await assertFails(project({ 'docs/guia.md': 'Ver `backend/Features/Users/Access/UsersPermissions/`.\n' }), '"backend/Features/Users/Access/UsersPermissions/"');
     await assertFails(project({ 'docs/guia.md': 'Ver [c](conventions.md/).\n' }), '"conventions.md/"');

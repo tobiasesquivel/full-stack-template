@@ -185,9 +185,10 @@ export function referencesIn(markdown) {
     }
     for (const child of token.type === 'inline' ? token.children : []) {
       if (child.type === 'code_inline') {
-        for (const target of codePaths(child.content)) {
-          references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
-        }
+        const whole = child.content.trim().replaceAll('\\', '/');
+        const words = codePaths(child.content);
+        if (/\s/.test(whole) && looksLikePath(whole)) references.push({ kind: 'código', target: whole, line: lineOf(`código:${whole}`, token.map, [child.content.trim(), ...words]), words });
+        else for (const target of words) references.push({ kind: 'código', target, line: lineOf(`código:${target}`, token.map, [target, target.replaceAll('/', '\\')]) });
       } else if (child.type === 'link_open' || child.type === 'image') {
         addLink(child.attrGet(child.type === 'image' ? 'src' : 'href'), token.map, 'link');
       }
@@ -258,11 +259,25 @@ function templateLinkProblem(link, { isTemplate, paths }) {
   return null;
 }
 
+function exceptionText(reference, resolved, doc) {
+  let text = reference.target;
+  if (reference.kind === 'link') {
+    const relative = path.posix.relative(path.posix.dirname(doc), resolved);
+    text = relative.startsWith('..') ? relative : `./${relative}`;
+  }
+  return /\s/.test(text) ? `"${text}"` : text;
+}
+
 function checkDoc(root, doc, context) {
   const { references, exceptions } = referencesIn(readFileSync(path.join(root, doc), 'utf8'));
   const violations = [];
   const used = new Set();
-  for (const reference of references) {
+  const checked = references.flatMap(reference => {
+    if (!reference.words) return [reference];
+    if (resolveCode(reference.target, doc, context).exists) return [];
+    return reference.words.map(target => ({ kind: 'código', target, line: reference.line }));
+  });
+  for (const reference of checked) {
     if (reference.kind === 'url') {
       const link = templateLink(reference.target, context.repository);
       const problem = link && templateLinkProblem(link, context);
@@ -277,7 +292,7 @@ function checkDoc(root, doc, context) {
       for (const exception of excused) used.add(exception);
       continue;
     }
-    violations.push(`${doc}:${reference.line}: ${reference.kind === 'link' ? 'el link' : 'el texto'} nombra "${reference.target}", que no existe en este proyecto. Corregí la ruta, sacá la mención o, si falta a propósito, declarala una vez en este doc, junto a su primera mención: <!-- ruta-no-existe: ${/\s/.test(reference.target) ? `"${reference.target}"` : reference.target} (motivo) -->`);
+    violations.push(`${doc}:${reference.line}: ${reference.kind === 'link' ? 'el link' : 'el texto'} nombra "${reference.target}", que no existe en este proyecto. Corregí la ruta, sacá la mención o, si falta a propósito, declarala una vez en este doc, junto a su primera mención: <!-- ruta-no-existe: ${exceptionText(reference, resolved, doc)} (motivo) -->`);
   }
   for (const exception of context.onlyTemplateLinks ? [] : exceptions.filter(entry => !used.has(entry))) {
     violations.push(`${doc}:${exception.line}: la excepción de "${exception.target}" no corresponde a ninguna ruta que falte en este doc: borrala`);

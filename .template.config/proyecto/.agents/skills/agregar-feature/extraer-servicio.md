@@ -23,6 +23,7 @@ Terminado cuando ninguna feature del monolito importa nada de la feature extraí
 - El `.csproj` nuevo compila su feature y Health (`<Compile Include="$(BackendRoot)/Features/<Feature>/**/*.cs" />`) y lo declara con `DuneHostFeatures`.
 - El `.csproj` del monolito hace las dos cosas: deja de compilar la carpeta (`<Compile Remove="$(BackendRoot)/Features/<Feature>/**" />`) y lo declara con `DuneHostExcludedFeatures`. Declarar sin sacar no alcanza: `check-host-items` falla y lista los archivos de la feature que el monolito sigue compilando.
 - Sumá el proyecto a la solución. Las migraciones de la feature se generan ahora con `--project` y `--startup-project` del host nuevo.
+- Generá el código de Wolverine de los dos hosts y versionalo: `dotnet run --project backend/Hosts/<Proceso> -- codegen write`, y lo mismo con `backend/Hosts/Monolith`, que perdió los handlers de la feature. Los hosts lo cargan en modo estático, y `check-codegen` falla si falta o quedó viejo.
 - Configurá `Services:<Servicio>:BaseAddress` en cada lado que llama al otro.
 - **Pruebas.** El proyecto de `backend/Tests/` referencia el `.csproj` del host nuevo, como referencia el del monolito; sin eso, una prueba que usa el contexto de la feature no compila. Las pruebas que llaman a la feature por HTTP necesitan los dos procesos: `backend/Tests/Support/Hosts/ApiPair.cs` arranca hoy solo el monolito, y el del template suma el host de Tasks y reparte cada request con `InMemoryRoutes` ([ApiPair.cs del template](https://github.com/tobiasesquivel/full-stack-template/blob/SHA-DEL-TEMPLATE/backend/Tests/Support/Hosts/ApiPair.cs)). Sin ese cambio, la ruta de la feature llega al monolito y responde 404.
 
@@ -30,6 +31,7 @@ Terminado cuando ninguna feature del monolito importa nada de la feature extraí
 
 - **Gateway.** Una ruta `/api/v1/<feature>/{**rest}` y su cluster en `gateway/appsettings.json`; la ruta general `/api/{**rest}` sigue yendo al monolito. El proceso nuevo no publica puertos: solo el gateway entra desde afuera (`check-structure`).
 - **Compose y CI.** Un servicio en `compose.yaml` con su imagen, y la imagen en el job `compose` de `.github/workflows/ci.yml`.
+- **Claves de Data Protection compartidas.** El proceso nuevo sella su declaración de permisos con Data Protection y Auth la abre con sus claves: los dos procesos usan el mismo directorio de claves (`DataProtection:KeysDirectory`; en `compose.yaml`, el mismo volumen montado en los dos servicios). Con claves separadas, Auth responde 403 y el proceso nuevo nunca queda listo.
 - **Suscripciones viejas.** Cada vínculo que ya no corresponde (exchange, routing key y cola) va a `Messaging:RetiredBindings` del host dueño de esa cola: al arrancar, ese host lo quita de RabbitMQ. La cola sigue existiendo; deja de recibir esos mensajes.
 
 ## 4. Desplegar
