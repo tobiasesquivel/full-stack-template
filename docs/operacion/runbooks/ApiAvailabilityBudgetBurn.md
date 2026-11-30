@@ -50,4 +50,6 @@ Los usuarios ven errores al listar, crear o editar tareas, o al iniciar sesión.
 ## Cómo probarla
 
 - Unitaria: `promtool test rules deploy/prometheus/rules/slo-api.test.yml`. Los casos "una caida total dispara la pagina y el ticket de disponibilidad", "una instancia nueva que solo responde 5xx dispara la pagina de disponibilidad", "un pico corto no despierta a nadie", "una quema media de seis horas pagina por la ventana de 6h y no por la de 1h", "una quema lenta abre un ticket y no pagina", "una quema lenta de tres dias abre ticket por la ventana de 3d y no por la de 1d", "los 503 de readiness no cuentan contra el SLO" y "los 4xx y los 429 son respuestas correctas del servicio" cubren esta alerta.
+<!--#if (LABORATORIO) -->
 - En vivo: `node .agents/skills/verify-template/scripts/check-slo-alerts.mjs` con el stack arriba. La fase "base parada: 5xx" para `db`, manda requests con sesión y espera esta alerta en `firing` con `page` y `ticket`.
+<!--#endif -->

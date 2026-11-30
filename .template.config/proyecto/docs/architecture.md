@@ -64,7 +64,7 @@ Las lecturas proyectan sin rastrear (DUNE0019) y no llaman a otro proceso (DUNE0
 ## Estado actual frente al objetivo
 
 La instalación contiene un solo proceso de negocio y una sola base PostgreSQL. Los límites entre features ya existen dentro del monolito.
-Extraer una feature a otro proceso es un cambio separado. El procedimiento y la entrada única están en [ADR-0005](adr/0005-gateway-y-procesos-propios.md).
+Extraer una feature a otro proceso es un cambio separado. La entrada única está en [ADR-0005](adr/0005-gateway-y-procesos-propios.md) y el procedimiento, en [extraer-servicio.md](../.agents/skills/agregar-feature/extraer-servicio.md).
 
 ## Perfil y propiedad
 
