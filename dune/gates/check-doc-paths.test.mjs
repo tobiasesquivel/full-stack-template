@@ -264,6 +264,11 @@ describe('check-doc-paths en el proyecto generado', () => {
     assert.equal(ok.code, 0, ok.output);
   });
 
+  it('una regla de .gitignore anclada a la raíz excusa una ruta que se busca por sufijo', async () => {
+    const ok = await check(project({ '.gitignore': '/otel-export/\n', 'docs/operacion/runbook.md': 'La traza queda en `otel-export/traces.json`.\n' }));
+    assert.equal(ok.code, 0, ok.output);
+  });
+
   it('decodifica cada segmento del destino, también %23', async () => {
     const ok = await check(project({ 'docs/guia#vigente.md': '# G\n', 'docs/README.md': 'Ver [g](guia%23vigente.md).\n' }));
     assert.equal(ok.code, 0, ok.output);

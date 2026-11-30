@@ -240,17 +240,17 @@ function resolveCode(target, doc, { paths, folders, rootEntries }) {
   const relative = path.posix.normalize(path.posix.join(path.posix.dirname(doc), clean));
   if (/^\.{1,2}(\/|$)/.test(target)) {
     const fromRoot = !clean.startsWith('..') && matches(clean, candidates, true);
-    return { resolved: relative, exists: matches(relative, candidates, true) || fromRoot };
+    return { resolved: relative, exists: matches(relative, candidates, true) || fromRoot, ignoreAs: [relative, clean] };
   }
-  if (rootEntries.has(clean.split('/')[0])) return { resolved: clean, exists: matches(clean, candidates, true) };
-  return { resolved: `*/${clean}`, exists: matches(relative, candidates, true) || matches(clean, candidates, false) };
+  if (rootEntries.has(clean.split('/')[0])) return { resolved: clean, exists: matches(clean, candidates, true), ignoreAs: [clean] };
+  return { resolved: `*/${clean}`, exists: matches(relative, candidates, true) || matches(clean, candidates, false), ignoreAs: [clean, relative] };
 }
 
 function resolveLink(target, doc, { paths, folders }) {
   const rel = target.startsWith('/') ? target.slice(1) : path.posix.join(path.posix.dirname(doc), target);
   const resolved = path.posix.normalize(rel).replace(/\/+$/, '');
-  if (resolved === '.') return { resolved, exists: true };
-  return { resolved, exists: target.endsWith('/') ? folders.has(resolved) : paths.has(resolved) };
+  if (resolved === '.') return { resolved, exists: true, ignoreAs: [] };
+  return { resolved, exists: target.endsWith('/') ? folders.has(resolved) : paths.has(resolved), ignoreAs: [resolved] };
 }
 
 function templateLink(url, repository) {
@@ -292,8 +292,8 @@ function checkDoc(root, doc, context) {
       continue;
     }
     if (context.onlyTemplateLinks) continue;
-    const { resolved, exists } = reference.kind === 'link' ? resolveLink(reference.target, doc, context) : resolveCode(reference.target, doc, context);
-    if (exists || ignoredByGit(root, resolved)) continue;
+    const { resolved, exists, ignoreAs } = reference.kind === 'link' ? resolveLink(reference.target, doc, context) : resolveCode(reference.target, doc, context);
+    if (exists || ignoreAs.some(candidate => !candidate.startsWith('..') && ignoredByGit(root, candidate))) continue;
     const excused = exceptions.filter(entry => resolveCode(entry.target.replaceAll('\\', '/'), doc, context).resolved === resolved);
     if (excused.length) {
       for (const exception of excused) used.add(exception);
