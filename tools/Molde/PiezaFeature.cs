@@ -18,6 +18,8 @@ public static class PiezaFeature
             throw new MoldeException("--entidad va con --con-dueño");
 
         string grupo = Nombres.Camel(feature);
+        if (grupo == "api")
+            grupo = "apiGroup";
         var valores = new Valores(proyecto)
             .Con("Feature", feature)
             .Con("Grupo", Nombres.PalabrasReservadas.Contains(grupo) ? "@" + grupo : grupo)

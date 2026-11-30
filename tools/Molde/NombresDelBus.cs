@@ -21,9 +21,14 @@ public static class NombresDelBus
             : Exchange(feature);
     }
 
-    public static void ExigirSinConsumidor(Plan plan, string nombre)
+    public static void ExigirSinConsumidor(Plan plan, string nombre, string? tipo)
     {
         Proyecto proyecto = plan.Proyecto;
+        const string motivo = "en un proceso cada mensaje tiene un solo consumidor (AddIntegrationEventHandler lo registra con TryAddScoped, AddSagaMessage lo entrega a una saga y Wolverine acepta un solo handler por nombre); sumá el efecto nuevo a la slice que ya lo consume";
+        string generado = Path.Combine(proyecto.CarpetaDelMonolito, "Internal", "Generated", "WolverineHandlers");
+        if (tipo is not null && Directory.Exists(generado) && Directory.GetFiles(generado, $"{tipo}Handler*.cs").FirstOrDefault() is { } handler)
+            throw new MoldeException($"{tipo} ya tiene consumidor: Wolverine generó {proyecto.Relativa(handler)}; {motivo}");
+
         string features = Path.Combine(proyecto.Backend, "Features");
         foreach (string carpeta in Directory.Exists(features) ? Directory.GetDirectories(features) : [])
         {
@@ -33,15 +38,15 @@ public static class NombresDelBus
             if (!plan.Existe(archivoDeFeature) || !Directory.Exists(mensajes))
                 continue;
 
-            string registro = plan.Leer(archivoDeFeature);
+            string compacto = Regex.Replace(plan.Leer(archivoDeFeature), @"\s+", string.Empty);
             foreach (string archivo in Directory.GetFiles(mensajes, "*.cs"))
             {
                 string clase = Path.GetFileNameWithoutExtension(archivo);
                 foreach (Match constante in Regex.Matches(plan.Leer(archivo), $@"const\s+string\s+(\w+)\s*=\s*""{Regex.Escape(nombre)}"""))
                 {
-                    string uso = $"({clase}.{constante.Groups[1].Value},";
-                    if (registro.Split('\n').Any(l => (l.Contains("AddIntegrationEventHandler<", StringComparison.Ordinal) || l.Contains("AddSagaMessage<", StringComparison.Ordinal)) && l.Replace(" ", string.Empty, StringComparison.Ordinal).Contains(uso, StringComparison.Ordinal)))
-                        throw new MoldeException($"{feature} ya consume \"{nombre}\": en un proceso cada mensaje tiene un solo consumidor (AddIntegrationEventHandler lo registra con TryAddScoped, AddSagaMessage lo entrega a una saga y Wolverine acepta un solo handler por nombre); sumá el efecto nuevo a la slice que ya lo consume");
+                    string registro = $@"(AddIntegrationEventHandler|AddSagaMessage)<[^;]*?>\({Regex.Escape(clase)}\.{constante.Groups[1].Value},";
+                    if (Regex.IsMatch(compacto, registro))
+                        throw new MoldeException($"{feature} ya consume \"{nombre}\": {motivo}");
                 }
             }
         }

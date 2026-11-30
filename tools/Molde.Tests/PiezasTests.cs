@@ -213,6 +213,53 @@ public sealed class PiezasTests : IDisposable
         Assert.Contains("ListParams.ListParamsEndpoint.Map(@params);", Leer(resultado, "ParamsFeature.cs"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Consumidor_DeUnContratoConElRegistroPartidoEnVariasLineas_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+        Escribir(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments"));
+        Escribir(Planear("feature", "Audits"));
+        string payments = _proyecto.ArchivoDeFeature("Payments");
+        File.WriteAllText(payments, File.ReadAllText(payments).Replace(
+            "services.AddIntegrationEventHandler<InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, ",
+            "services.AddSagaMessage<InvoicePaidInfo>(\n            InvoicesEvents.InvoicePaid,\n            ",
+            StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "RecordInvoicePaid", "--feature", "Audits", "--contract", "Invoices.InvoicePaid"));
+
+        Assert.Contains("Payments ya consume", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Consumidor_DeUnContratoConHandlerGeneradoPorWolverine_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices"));
+        Escribir(Planear("feature", "Payments"));
+        Escribir(Planear("evento", "InvoicePaid", "--feature", "Invoices"));
+        Escribir(Planear("contract", "InvoicePaid", "--feature", "Invoices", "--para", "Payments", "--slice", "ApplyInvoicePaid"));
+        string payments = _proyecto.ArchivoDeFeature("Payments");
+        File.WriteAllText(payments, File.ReadAllText(payments).Replace("services.AddIntegrationEventHandler<", "Registrar<", StringComparison.Ordinal));
+        string generado = Path.Combine(_proyecto.CarpetaDelMonolito, "Internal", "Generated", "WolverineHandlers");
+        Directory.CreateDirectory(generado);
+        File.WriteAllText(Path.Combine(generado, "InvoicePaidInfoHandler123.cs"), string.Empty);
+        Escribir(Planear("feature", "Audits"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "RecordInvoicePaid", "--feature", "Audits", "--contract", "Invoices.InvoicePaid"));
+
+        Assert.Contains("InvoicePaidInfo ya tiene consumidor", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Feature_LlamadaApi_NoChocaConElParametroDeMapEndpoints()
+    {
+        string feature = Leer(Planear("feature", "Api"), "ApiFeature.cs");
+
+        Assert.Contains("RouteGroupBuilder apiGroup = api.MapGroup(\"/api\")", feature, StringComparison.Ordinal);
+        Assert.Contains("ListApi.ListApiEndpoint.Map(apiGroup);", feature, StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         Directory.Delete(_raiz, recursive: true);

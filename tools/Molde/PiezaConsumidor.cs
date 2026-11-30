@@ -54,7 +54,7 @@ public static class PiezaConsumidor
         Proyecto proyecto = plan.Proyecto;
         proyecto.ExigirContexto(feature);
         proyecto.ExigirSliceNueva(feature, slice);
-        NombresDelBus.ExigirSinConsumidor(plan, nombre);
+        NombresDelBus.ExigirSinConsumidor(plan, nombre, contrato ? $"{evento}Info" : null);
         NombresDelBus.Declarar(plan, feature, origen, exchange, evento, nombre);
 
         string raiz = proyecto.Nombre;
