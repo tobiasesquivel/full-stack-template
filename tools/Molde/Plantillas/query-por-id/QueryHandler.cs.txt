@@ -24,7 +24,7 @@ internal sealed partial record {{Slice}}Query
         {
             Owned? found = await _db.{{DbSet}}
                 .Where(e => e.Id == query.Id)
-                .Select(e => new Owned(e.OwnerId, new {{Slice}}Response(e.Id)))
+                .Select(e => new Owned(e.OwnerId, new {{Slice}}Response(e.Id, e.Version)))
                 .SingleOrDefaultAsync(ct);
             if (found is null)
                 return {{Entidad}}Errors.NotFound(query.Id);

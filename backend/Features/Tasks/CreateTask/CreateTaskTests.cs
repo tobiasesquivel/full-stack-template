@@ -295,7 +295,7 @@ public sealed class CreateTaskTests : IClassFixture<ApiFixture>
         var alice = new TestSession(_fixture.CreateClient());
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
         string projectId = await alice.CreateProjectAsync("Mudanza");
-        uint version = (await alice.ProjectAsync(projectId)).GetProperty("version").GetUInt32();
+        int version = (await alice.ProjectAsync(projectId)).GetProperty("version").GetInt32();
         var archived = await alice.SendAsync(HttpMethod.Put, $"api/v1/projects/{projectId}", new { name = "Mudanza", isArchived = true, version });
         archived.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, archived.Status);

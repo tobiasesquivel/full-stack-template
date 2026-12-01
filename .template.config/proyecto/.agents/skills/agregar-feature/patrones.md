@@ -15,6 +15,7 @@ Cada patrón tiene un caso que funciona en este proyecto. Abrí el caso y copiá
 | Permisos | `backend/Features/Users/Access/UsersPermissions.cs` | La declaración de permisos y roles de la feature. |
 | Dueño o permiso al cargar por Id | `backend/Features/Users/DeleteUser/DeleteUserCommandHandler.cs` | 404 si no existe y después `IAuthModule.CanAccessAsync` con un permiso de la feature; 403 si no pasa. `query --por-id` y `comando --por-id` generan la misma forma. |
 | Permiso en el alta | `comando <Slice> --feature <Feature> --alta` de tools/Molde | `IAuthModule.HasPermissionAsync` con `<Feature>Permissions.Create` antes de crear. Ninguna feature que viaja da de alta un recurso con dueño desde una slice, así que el caso es lo que genera el molde. |
+| Concurrencia optimista en una edición | `comando <Slice> --feature <Feature> --edicion` de tools/Molde | La versión del dominio (`Version` en 1 al crear, `Touch` la sube, `IsConcurrencyToken()`), 409 con una versión vieja y `DbUpdateConcurrencyException` traducida a 409. Ninguna feature que viaja edita un recurso con dueño con versión, así que el caso es lo que genera el molde. |
 | Ruta interna | `backend/Features/Auth/CheckSession/` | Una slice bajo `/internal/v1/` para otro proceso. |
 | Participante del cierre | `backend/Infrastructure/Persistence/Ownership/IAccountClosureParticipant.cs` | `feature --con-dueño` genera el participante; lo llama `backend/Features/Users/CompleteAccountClosure/CompleteAccountClosure.cs`. |
 

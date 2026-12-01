@@ -9,6 +9,7 @@ molde feature Orders
 molde comando RegisterCustomer --feature Customers --alta
 molde query GetCustomer --feature Customers --por-id
 molde comando ArchiveCustomer --feature Customers --por-id
+molde comando UpdateCustomer --feature Customers --edicion
 molde query GetCustomerStatus --feature Customers
 molde comando PlaceOrder --feature Orders
 molde evento CustomerRegistered --feature Customers

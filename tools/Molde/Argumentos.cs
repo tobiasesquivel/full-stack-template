@@ -2,7 +2,7 @@ namespace Molde;
 
 public sealed class Argumentos
 {
-    private static readonly HashSet<string> Banderas = new(StringComparer.Ordinal) { "con-dueño", "con-dueno", "alta", "por-id" };
+    private static readonly HashSet<string> Banderas = new(StringComparer.Ordinal) { "con-dueño", "con-dueno", "alta", "por-id", "edicion", "edición" };
 
     private readonly Dictionary<string, string?> _opciones;
     private readonly List<string> _posicionales;

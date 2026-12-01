@@ -55,7 +55,7 @@ public sealed class GetProjectTests : IClassFixture<ApiFixture>, IDisposable
         await alice.CreateTaskAsync("Cargar", id);
         await alice.CreateTaskAsync("Pasaje", other);
         await alice.CreateTaskAsync("Suelta");
-        uint version = await alice.TaskVersionAsync(done);
+        int version = await alice.TaskVersionAsync(done);
         var completed = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{done}", new { title = "Embalar", isCompleted = true, version });
         completed.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, completed.Status);
@@ -128,7 +128,7 @@ public sealed class GetProjectTests : IClassFixture<ApiFixture>, IDisposable
         string bobName = TestAccounts.UniqueName("bob");
         await bob.RegisterAsync(bobName);
         string id = await alice.CreateProjectAsync("Mudanza");
-        uint version = (await alice.ProjectAsync(id)).GetProperty("version").GetUInt32();
+        int version = (await alice.ProjectAsync(id)).GetProperty("version").GetInt32();
 
         var read = await bob.SendAsync(HttpMethod.Get, $"api/v1/projects/{id}", csrf: false);
         ProblemAssert.Problem(read, HttpStatusCode.Forbidden, "Project.Forbidden");

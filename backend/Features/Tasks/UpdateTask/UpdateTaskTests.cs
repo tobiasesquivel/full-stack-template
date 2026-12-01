@@ -25,7 +25,7 @@ public sealed class UpdateTaskTests : IClassFixture<ApiFixture>
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
 
         string id = await alice.CreateTaskAsync("Borrador");
-        uint read = await alice.TaskVersionAsync(id);
+        int read = await alice.TaskVersionAsync(id);
 
         var updated = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Estado final", isCompleted = true, version = read });
         Assert.Equal(HttpStatusCode.OK, updated.Status);
@@ -40,7 +40,7 @@ public sealed class UpdateTaskTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.OK, repeated.Status);
         Assert.NotNull(repeated.Payload);
         using (repeated.Payload)
-            Assert.NotEqual(read, repeated.Payload.RootElement.GetProperty("version").GetUInt32());
+            Assert.NotEqual(read, repeated.Payload.RootElement.GetProperty("version").GetInt32());
 
         var fetched = await alice.SendAsync(HttpMethod.Get, $"api/v1/tasks/{id}", csrf: false);
         Assert.Equal(HttpStatusCode.OK, fetched.Status);
@@ -62,6 +62,35 @@ public sealed class UpdateTaskTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Update_WithTheVersionTheCreateReturned_Returns200_AndTheSameVersionAgainReturns409()
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+
+        SessionResponse created = await alice.SendAsync(HttpMethod.Post, "api/v1/tasks", new { title = "Comprar pan" });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        Assert.NotNull(created.Payload);
+        string id;
+        int version;
+        using (created.Payload)
+        {
+            id = created.Payload.RootElement.GetProperty("id").GetString()!;
+            version = created.Payload.RootElement.GetProperty("version").GetInt32();
+        }
+
+        Assert.Equal(1, version);
+
+        var updated = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan integral", isCompleted = false, version });
+        Assert.Equal(HttpStatusCode.OK, updated.Status);
+        Assert.NotNull(updated.Payload);
+        using (updated.Payload)
+            Assert.Equal(2, updated.Payload.RootElement.GetProperty("version").GetInt32());
+
+        var stale = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan", isCompleted = true, version });
+        ProblemAssert.Problem(stale, HttpStatusCode.Conflict, "Task.Conflict");
+    }
+
+    [Fact]
     public async Task Update_RecordsTimeToComplete_OnlyWhenTheTaskBecomesCompleted()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
@@ -72,14 +101,14 @@ public sealed class UpdateTaskTests : IClassFixture<ApiFixture>
         using var completion = new RecordedMeasurements(services, "TemplateApp.Tasks", "templateapp.tasks.completion.duration");
 
         clock.Advance(TimeSpan.FromMinutes(10));
-        uint created = await alice.TaskVersionAsync(id);
+        int created = await alice.TaskVersionAsync(id);
         var renamed = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan integral", isCompleted = false, version = created });
         renamed.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, renamed.Status);
         Assert.Empty(completion.Values);
 
         clock.Advance(TimeSpan.FromMinutes(15));
-        uint read = await alice.TaskVersionAsync(id);
+        int read = await alice.TaskVersionAsync(id);
         var completed = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan integral", isCompleted = true, version = read });
         var replay = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan integral", isCompleted = true, version = read });
         var stale = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Otra cosa", isCompleted = true, version = read });
@@ -102,7 +131,7 @@ public sealed class UpdateTaskTests : IClassFixture<ApiFixture>
         var tabB = tabA.CopyTo(_fixture.CreateClient());
 
         string id = await tabA.CreateTaskAsync("Comprar pan");
-        uint read = await tabA.TaskVersionAsync(id);
+        int read = await tabA.TaskVersionAsync(id);
 
         var renamed = await tabA.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan integral", isCompleted = false, version = read });
         renamed.Payload?.Dispose();
@@ -130,7 +159,7 @@ public sealed class UpdateTaskTests : IClassFixture<ApiFixture>
         var tabB = tabA.CopyTo(_fixture.CreateClient());
 
         string id = await tabA.CreateTaskAsync("Comprar pan");
-        uint read = await tabA.TaskVersionAsync(id);
+        int read = await tabA.TaskVersionAsync(id);
 
         var a = new { title = "Comprar pan integral", isCompleted = false, version = read };
         var b = new { title = "Comprar pan", isCompleted = true, version = read };

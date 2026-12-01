@@ -19,18 +19,26 @@ public sealed class {{Slice}}Tests : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task {{Slice}}_Returns204AndSavesTheCallerAsOwner_ForASignedInUser()
+    public async Task {{Slice}}_Returns201WithVersion1AndSavesTheCallerAsOwner_ForASignedInUser()
     {
         var alice = new TestSession(_fixture.CreateClient());
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
 
         SessionResponse response = await alice.SendAsync(HttpMethod.Post, "{{RutaDePrueba}}", new { });
-        response.Payload?.Dispose();
 
-        Assert.Equal(HttpStatusCode.NoContent, response.Status);
+        Assert.Equal(HttpStatusCode.Created, response.Status);
+        Assert.NotNull(response.Payload);
+        Guid id;
+        using (response.Payload)
+        {
+            id = response.Payload.RootElement.GetProperty("id").GetGuid();
+            Assert.Equal(1, response.Payload.RootElement.GetProperty("version").GetInt32());
+        }
+
         using IServiceScope scope = _fixture.Services.CreateScope();
         {{Feature}}DbContext db = scope.ServiceProvider.GetRequiredService<{{Feature}}DbContext>();
-        Assert.Equal(1, await db.{{DbSet}}.CountAsync(e => e.OwnerId == alice.AuthId, TestContext.Current.CancellationToken));
+        var saved = await db.{{DbSet}}.Where(e => e.Id == id).Select(e => new { e.OwnerId, e.Version }).SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((alice.AuthId, 1), (saved.OwnerId, saved.Version));
     }
 
     [Fact]

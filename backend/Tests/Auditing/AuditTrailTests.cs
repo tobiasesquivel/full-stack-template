@@ -30,7 +30,7 @@ public sealed class AuditTrailTests : IClassFixture<ApiFixture>
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
 
         string id = await alice.CreateTaskAsync("Borrador");
-        uint version = await alice.TaskVersionAsync(id);
+        int version = await alice.TaskVersionAsync(id);
         clock.Advance(TimeSpan.FromMinutes(5));
         DateTimeOffset updatedAt = clock.GetUtcNow();
 
@@ -49,7 +49,7 @@ public sealed class AuditTrailTests : IClassFixture<ApiFixture>
             modified =>
             {
                 Assert.Equal(("TaskItem", "Modified", "user", alice.AuthId), (modified.EntityType, modified.Operation, modified.ActorKind, modified.ActorId));
-                Assert.Equal("CompletedAt,Title,UpdatedAt", modified.ChangedProperties);
+                Assert.Equal("CompletedAt,Title,UpdatedAt,Version", modified.ChangedProperties);
                 Assert.Equal(updatedAt, modified.OccurredAt);
                 Assert.Matches("^[0-9a-f]{32}$", modified.TraceId);
             });
@@ -71,7 +71,7 @@ public sealed class AuditTrailTests : IClassFixture<ApiFixture>
         string firstTitle = $"Turno medico {Guid.NewGuid():N}";
         string secondTitle = $"Turno dentista {Guid.NewGuid():N}";
         string id = await alice.CreateTaskAsync(firstTitle);
-        uint version = await alice.TaskVersionAsync(id);
+        int version = await alice.TaskVersionAsync(id);
         var renamed = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = secondTitle, isCompleted = false, version });
         renamed.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, renamed.Status);
@@ -97,7 +97,7 @@ public sealed class AuditTrailTests : IClassFixture<ApiFixture>
         var tabB = tabA.CopyTo(_fixture.CreateClient());
 
         string id = await tabA.CreateTaskAsync("Comprar pan");
-        uint read = await tabA.TaskVersionAsync(id);
+        int read = await tabA.TaskVersionAsync(id);
 
         var renamed = await tabA.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan integral", isCompleted = false, version = read });
         renamed.Payload?.Dispose();
@@ -106,7 +106,7 @@ public sealed class AuditTrailTests : IClassFixture<ApiFixture>
         ProblemAssert.Problem(stale, HttpStatusCode.Conflict, "Task.Conflict");
 
         List<AuditRow> rows = await _fixture.Services.AuditEntriesAsync(id);
-        Assert.Equal([("Added", ""), ("Modified", "Title,UpdatedAt")], rows.Select(r => (r.Operation, r.ChangedProperties)));
+        Assert.Equal([("Added", ""), ("Modified", "Title,UpdatedAt,Version")], rows.Select(r => (r.Operation, r.ChangedProperties)));
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class AuditTrailTests : IClassFixture<ApiFixture>
         }
 
         AuditRow system = (await _fixture.Services.AuditEntriesAsync(id)).Last();
-        Assert.Equal(("Modified", "system", null, "Title,UpdatedAt"), (system.Operation, system.ActorKind, system.ActorId, system.ChangedProperties));
+        Assert.Equal(("Modified", "system", null, "Title,UpdatedAt,Version"), (system.Operation, system.ActorKind, system.ActorId, system.ChangedProperties));
     }
 
     private static Dictionary<string, string> KeyHeader(Guid key) => new() { ["Idempotency-Key"] = key.ToString() };

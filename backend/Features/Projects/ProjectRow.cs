@@ -9,4 +9,4 @@ internal sealed record ProjectRow(
     bool IsArchived,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    uint Version) : IOwnedResource;
+    int Version) : IOwnedResource;

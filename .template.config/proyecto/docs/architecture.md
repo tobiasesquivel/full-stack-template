@@ -79,6 +79,9 @@ Auth crea y consulta perfiles por `IUsersModule`. Users consulta cuentas y permi
 Ninguna feature conoce el contexto ni las entidades internas de otra. El cierre de cuenta coordina los borrados entre módulos.
 Las migraciones avanzan con expand/contract (agregar primero y retirar después), según las convenciones. No se reinicia la base ni se usa `EnsureCreated`.
 
+Toda edición de una entidad con dueño usa concurrencia optimista con una versión que maneja el dominio: `Version` arranca en 1 y sube en cada transición, y EF la compara en el `UPDATE` (`IsConcurrencyToken`).
+La versión viaja en cada respuesta y vuelve en la edición. Una versión vieja da 409. Cuando la entidad tiene campos, la edición compara también el estado: si el guardado ya es el pedido, ese reintento responde 200. El handler que genera Molde no tiene campos y responde siempre 409 (DUNE0038 exige el token). No se usa `xmin`, porque Wolverine guarda después del handler y la respuesta saldría con la versión vieja.
+
 ## Contratos entre procesos
 
 Auth y Users se llaman por contratos C# dentro del monolito. Sus rutas internas quedan preparadas para consumidores de otro proceso.

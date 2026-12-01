@@ -556,6 +556,22 @@ jobs:
             exit 1
           fi
           git checkout -- "$handler"
+      - name: Una entidad con dueño que vuelve a xmin hace fallar a Dune (DUNE0038)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          configuration=backend/Features/Customers/Persistence/CustomerConfiguration.cs
+          sed -i 's/\.IsConcurrencyToken();/.IsRowVersion();/' "$configuration"
+          if grep -q "IsConcurrencyToken" "$configuration"; then echo "::error::no pude cambiar el token de $configuration"; exit 1; fi
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation-concurrency.log" 2>&1; then
+            echo "::error::Dune no falló con una entidad con dueño que usa xmin como token de concurrencia"
+            exit 1
+          fi
+          if ! grep -q "DUNE0038" "$RUNNER_TEMP/violation-concurrency.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation-concurrency.log"
+            echo "::error::el build falló, pero no por DUNE0038"
+            exit 1
+          fi
+          git checkout -- "$configuration"
       - name: Una ruta inexistente a propósito en un doc que viaja hace fallar a check-doc-paths
         working-directory: ${{ runner.temp }}/Acme.Shop
         run: |

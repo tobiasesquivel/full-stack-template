@@ -1,0 +1,23 @@
+using System.Security.Claims;
+using ErrorOr;
+using {{Raiz}}.Shared.Http;
+using Wolverine;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal static class {{Slice}}Endpoint
+{
+    public static void Map(IEndpointRouteBuilder {{Grupo}}) => {{Grupo}}.MapPut("{{Ruta}}", HandleAsync){{Autorizacion}};
+
+    private static async Task<IResult> HandleAsync(
+        Guid id,
+        {{Slice}}Request request,
+        IMessageBus bus,
+        ClaimsPrincipal user,
+        CancellationToken ct)
+    {
+        var command = new {{Slice}}Command(user.GetCallerId(), id, request.Version);
+        var result = await bus.InvokeAsync<ErrorOr<{{Slice}}Response>>(command, ct);
+        return ApiResults.ToResult(result, value => Results.Ok(value));
+    }
+}

@@ -14,6 +14,7 @@ internal static class ExemptionFixture
                 MediatorEndpoint,
                 TransactionOwner,
                 OwnedResourceAccess,
+                ConcurrencyToken,
             }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]

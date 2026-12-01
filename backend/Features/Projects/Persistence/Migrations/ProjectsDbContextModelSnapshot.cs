@@ -58,11 +58,9 @@ namespace TemplateApp.Features.Projects.Persistence.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<uint>("Version")
+                    b.Property<int>("Version")
                         .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -76,6 +74,8 @@ namespace TemplateApp.Features.Projects.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Projects_State", "\"State\" IN ('Active', 'Archived')");
                         });
+
+                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "OwnerId");
                 });
 
             modelBuilder.Entity("TemplateApp.Features.Projects.Persistence.ProjectTaskCounters", b =>
@@ -97,7 +97,7 @@ namespace TemplateApp.Features.Projects.Persistence.Migrations
                     b.ToTable("ProjectTaskCounters", "projects");
                 });
 
-            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.InboxMessage", b =>
+            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.Inbox.InboxMessage", b =>
                 {
                     b.Property<Guid>("MessageId")
                         .HasColumnType("uuid");
@@ -114,7 +114,7 @@ namespace TemplateApp.Features.Projects.Persistence.Migrations
                     b.ToTable("InboxMessages", "projects");
                 });
 
-            modelBuilder.Entity("TemplateApp.Infrastructure.Persistence.AuditEntry", b =>
+            modelBuilder.Entity("TemplateApp.Infrastructure.Persistence.Audit.AuditEntry", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()

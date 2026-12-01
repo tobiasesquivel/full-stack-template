@@ -22,7 +22,7 @@ public sealed class FindAssignableProjectTests : IClassFixture<ApiFixture>
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
         string active = await alice.CreateProjectAsync("Activo");
         string archived = await alice.CreateProjectAsync("Archivado");
-        uint version = (await alice.ProjectAsync(archived)).GetProperty("version").GetUInt32();
+        int version = (await alice.ProjectAsync(archived)).GetProperty("version").GetInt32();
         SessionResponse archive = await alice.SendAsync(HttpMethod.Put, $"api/v1/projects/{archived}", new { name = "Archivado", isArchived = true, version });
         archive.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, archive.Status);

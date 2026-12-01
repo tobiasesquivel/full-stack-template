@@ -2,16 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace Molde;
 
-public sealed record Acceso(bool Alta, string Entidad, string DbSet, string Permiso, string Rol)
+public sealed record Acceso(bool Alta, bool Edicion, string Entidad, string DbSet, string Permiso, string Rol)
 {
     public const string PermisoDeAlta = "Create";
 
-    public string Opcion => Alta ? "--alta" : "--por-id";
-
-    public static Acceso Leer(Plan plan, string feature, bool alta, string? entidad, string permiso)
+    public static Acceso Leer(Plan plan, string feature, bool alta, bool edicion, string? entidad, string permiso)
     {
         Proyecto proyecto = plan.Proyecto;
-        string opcion = alta ? "--alta" : "--por-id";
+        string opcion = alta ? "--alta" : edicion ? "--edicion" : "--por-id";
         string archivoDePermisos = ArchivoDePermisos(proyecto, feature);
         if (!plan.Existe(archivoDePermisos))
             throw new MoldeException($"{opcion} chequea el acceso con los permisos de {feature} y no existe {proyecto.Relativa(archivoDePermisos)}: generá la feature con `feature {feature} --con-dueño` o declará sus permisos en ese archivo");
@@ -28,7 +26,10 @@ public sealed record Acceso(bool Alta, string Entidad, string DbSet, string Perm
         if (!conjunto.Success)
             throw new MoldeException($"{proyecto.Relativa(proyecto.ArchivoDeContexto(feature))} no expone un DbSet<{elegida}>: la slice lo carga o lo da de alta por ahí");
 
-        return new Acceso(alta, elegida, conjunto.Groups[1].Value, permiso, rol);
+        if (edicion)
+            ExigirVersion(plan, feature, elegida);
+
+        return new Acceso(alta, edicion, elegida, conjunto.Groups[1].Value, permiso, rol);
     }
 
     public static IReadOnlyList<string> EntidadesConDueño(Plan plan, string feature)
@@ -54,10 +55,10 @@ public sealed record Acceso(bool Alta, string Entidad, string DbSet, string Perm
         }
 
         string texto = plan.Leer(archivo);
-        string[] pedidos = Alta ? ["Forbidden"] : ["NotFound", "Forbidden"];
+        string[] pedidos = Alta ? ["Forbidden"] : Edicion ? ["NotFound", "Forbidden", "Conflict"] : ["NotFound", "Forbidden"];
         string[] faltan = [.. pedidos.Where(miembro => !Regex.IsMatch(texto, $@"\b{miembro}\b"))];
         if (faltan.Length > 0)
-            throw new MoldeException($"{plan.Proyecto.Relativa(archivo)} ya existe y no tiene {string.Join(" ni ", faltan)}: la slice responde 404 si no existe y 403 sin acceso, como {Entidad}Errors.NotFound(Guid) y {Entidad}Errors.Forbidden; agregalos y volvé a correr el molde");
+            throw new MoldeException($"{plan.Proyecto.Relativa(archivo)} ya existe y no tiene {string.Join(" ni ", faltan)}: la slice responde 404 si no existe, 403 sin acceso y, si edita, 409 con una versión vieja, como {Entidad}Errors.NotFound(Guid), {Entidad}Errors.Forbidden y {Entidad}Errors.Conflict; agregalos y volvé a correr el molde");
     }
 
     public void PlanearContratoDeAuth(Plan plan)
@@ -83,6 +84,14 @@ public sealed record Acceso(bool Alta, string Entidad, string DbSet, string Perm
             throw new MoldeException($"--alta pide el permiso con IAuthModule.HasPermissionAsync y no encontré dónde agregarlo en {plan.Proyecto.Relativa(archivo)} (busqué `{ancla.Trim()}`): agregalo a mano, delegando en AccessPolicy.HasPermissionAsync, y volvé a correr el molde");
 
         plan.Editar(archivo, actual => actual.Insert(donde, miembro));
+    }
+
+    private static void ExigirVersion(Plan plan, string feature, string entidad)
+    {
+        string archivo = Path.Combine(plan.Proyecto.Feature(feature), "Domain", $"{entidad}.cs");
+        string texto = plan.Existe(archivo) ? plan.Leer(archivo) : string.Empty;
+        if (!Regex.IsMatch(texto, @"\bint\s+Version\s*\{") || !Regex.IsMatch(texto, @"\bvoid\s+Update\s*\(\s*DateTimeOffset\s+\w+\s*\)"))
+            throw new MoldeException($"--edicion compara la versión de {entidad} y la sube con su transición, y {plan.Proyecto.Relativa(archivo)} no tiene `public int Version` o `public void Update(DateTimeOffset now)`: la entidad que trae `feature --con-dueño` los tiene (Version arranca en 1 en Create y Touch la sube); agregalos como ahí, con Version mapeada con IsConcurrencyToken() en su configuración, y volvé a correr el molde");
     }
 
     private static string ArchivoDePermisos(Proyecto proyecto, string feature) =>

@@ -39,7 +39,7 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(p => p.UpdatedAt);
 
         builder.Property(p => p.Version)
-            .IsRowVersion();
+            .IsConcurrencyToken();
 
         builder.HasIndex(p => new { p.OwnerId, p.NormalizedName })
             .IsUnique()

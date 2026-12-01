@@ -6,7 +6,7 @@ internal sealed record ProjectResponse(
     bool IsArchived,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
-    uint Version,
+    int Version,
     string OwnerName,
     int TaskCount,
     int CompletedTaskCount);

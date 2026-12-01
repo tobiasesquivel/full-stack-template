@@ -96,7 +96,7 @@ public sealed class TaskEventsTests : IClassFixture<ApiFixture>
         replay.Payload?.Dispose();
         Assert.Equal("true", replay.Headers["Idempotent-Replayed"]);
 
-        uint version = await alice.TaskVersionAsync(id);
+        int version = await alice.TaskVersionAsync(id);
         await PutAsync(alice, id, "Una vez", isCompleted: true);
         var stale = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Otra", isCompleted = false, version });
         stale.Payload?.Dispose();
@@ -109,7 +109,7 @@ public sealed class TaskEventsTests : IClassFixture<ApiFixture>
 
     private static async Task PutAsync(TestSession session, string id, string title, bool isCompleted)
     {
-        uint version = await session.TaskVersionAsync(id);
+        int version = await session.TaskVersionAsync(id);
         var updated = await session.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title, isCompleted, version });
         updated.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, updated.Status);

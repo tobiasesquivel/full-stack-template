@@ -476,7 +476,7 @@ public sealed class PiezasTests : IDisposable
 
         string handler = Leer(resultado, "CreateInvoiceCommandHandler.cs");
         int permiso = handler.IndexOf("if (!await _auth.HasPermissionAsync(command.CallerId, InvoicesPermissions.Create, ct))", StringComparison.Ordinal);
-        int alta = handler.IndexOf("_db.Invoices.Add(Invoice.Create(command.CallerId, _clock.GetUtcNow()));", StringComparison.Ordinal);
+        int alta = handler.IndexOf("Invoice entity = Invoice.Create(command.CallerId, _clock.GetUtcNow());", StringComparison.Ordinal);
         Assert.True(permiso >= 0 && alta > permiso, handler);
         Assert.Contains("return InvoiceErrors.Forbidden;", handler, StringComparison.Ordinal);
         Assert.Contains("public static readonly Error Forbidden", Leer(resultado, "InvoiceErrors.cs"), StringComparison.Ordinal);
@@ -486,6 +486,103 @@ public sealed class PiezasTests : IDisposable
         Assert.Empty(resultado.Avisos);
         Assert.Contains("    Task<bool> HasPermissionAsync(string userId, string permission, CancellationToken ct);\n\n    Task<bool> CanAccessAsync(", Leer(resultado, "IAuthModule.cs"), StringComparison.Ordinal);
         Assert.Contains("_access.HasPermissionAsync(userId, permission, ct);", Leer(resultado, "AuthModule.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Feature_ConDueño_TraeLaVersionQueManejaElDominioComoTokenDeConcurrencia()
+    {
+        Resultado resultado = Planear("feature", "Invoices", "--con-dueño");
+
+        string entidad = Leer(resultado, "Invoice.cs");
+        Assert.Contains("public int Version { get; private set; }", entidad, StringComparison.Ordinal);
+        Assert.Contains("        Version = 1,\n", entidad, StringComparison.Ordinal);
+        Assert.Contains("public void Update(DateTimeOffset now) => Touch(now);", entidad, StringComparison.Ordinal);
+        Assert.Contains("        UpdatedAt = now;\n        Version++;\n", entidad, StringComparison.Ordinal);
+        string configuracion = Leer(resultado, "InvoiceConfiguration.cs");
+        Assert.Contains("builder.Property(e => e.Version)\n            .IsConcurrencyToken();", configuracion, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsRowVersion", configuracion, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_ConAlta_Responde201ConElIdYLaVersionSinGuardarEnElHandler()
+    {
+        EscribirContratoDeAuth();
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        Resultado resultado = Planear("comando", "CreateInvoice", "--feature", "Invoices", "--alta");
+
+        Assert.Contains("internal sealed record CreateInvoiceResponse(Guid Id, int Version);", Leer(resultado, "CreateInvoiceResponse.cs"), StringComparison.Ordinal);
+        string handler = Leer(resultado, "CreateInvoiceCommandHandler.cs");
+        Assert.Contains("return new CreateInvoiceResponse(entity.Id, entity.Version);", handler, StringComparison.Ordinal);
+        Assert.DoesNotContain("SaveChanges", handler, StringComparison.Ordinal);
+        string endpoint = Leer(resultado, "CreateInvoiceEndpoint.cs");
+        Assert.Contains("bus.InvokeAsync<ErrorOr<CreateInvoiceResponse>>(command, ct);", endpoint, StringComparison.Ordinal);
+        Assert.Contains("Results.Created((string?)null, value)", endpoint, StringComparison.Ordinal);
+        Assert.Contains("Assert.Equal(1, response.Payload.RootElement.GetProperty(\"version\").GetInt32());", Leer(resultado, "CreateInvoiceTests.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_ConEdicion_HaceUnPutQueComparaLaVersionYTraduceElConflictoA409()
+    {
+        EscribirContratoDeAuth();
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        Escribir(Planear("comando", "CreateInvoice", "--feature", "Invoices", "--alta"));
+
+        Resultado resultado = Planear("comando", "UpdateInvoice", "--feature", "Invoices", "--edicion");
+
+        Assert.Contains("invoices.MapPut(\"/{id:guid}\", HandleAsync);", Leer(resultado, "UpdateInvoiceEndpoint.cs"), StringComparison.Ordinal);
+        Assert.Contains("internal sealed record UpdateInvoiceRequest(int? Version);", Leer(resultado, "UpdateInvoiceRequest.cs"), StringComparison.Ordinal);
+        Assert.Contains("RuleFor(x => x.Version).NotNull();", Leer(resultado, "UpdateInvoiceCommandValidator.cs"), StringComparison.Ordinal);
+        string handler = Leer(resultado, "UpdateInvoiceCommandHandler.cs");
+        int noExiste = handler.IndexOf("return InvoiceErrors.NotFound(command.Id);", StringComparison.Ordinal);
+        int acceso = handler.IndexOf("_auth.CanAccessAsync(command.CallerId, entity, InvoicesPermissions.Update, ct)", StringComparison.Ordinal);
+        int version = handler.IndexOf("if (entity.Version != command.Version)", StringComparison.Ordinal);
+        int transicion = handler.IndexOf("entity.Update(_clock.GetUtcNow());", StringComparison.Ordinal);
+        int guarda = handler.IndexOf("await _db.SaveChangesAsync(ct);", StringComparison.Ordinal);
+        int conflicto = handler.IndexOf("catch (DbUpdateConcurrencyException)", StringComparison.Ordinal);
+        Assert.True(noExiste >= 0 && acceso > noExiste && version > acceso && transicion > version && guarda > transicion && conflicto > guarda, handler);
+        Assert.Contains("return new UpdateInvoiceResponse(entity.Id, entity.Version);", handler, StringComparison.Ordinal);
+        string tests = Leer(resultado, "UpdateInvoiceTests.cs");
+        Assert.Contains("$\"api/v1/invoices/{id}\"", tests, StringComparison.Ordinal);
+        Assert.Contains("Assert.Equal(HttpStatusCode.Conflict, stale);", tests, StringComparison.Ordinal);
+        Assert.Contains("await _fixture.SetRoleAsync(bob.UserName, AppRoles.Admin, member: true);", tests, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_ConEdicion_ConLosErroresDeLaEntidadSinConflict_FallaSinEscribir()
+    {
+        EscribirContratoDeAuth();
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        File.WriteAllText(Path.Combine(_proyecto.Feature("Invoices"), "InvoiceErrors.cs"), "internal static class InvoiceErrors { NotFound Forbidden }\n");
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("comando", "UpdateInvoice", "--feature", "Invoices", "--edicion"));
+
+        Assert.Contains("no tiene Conflict", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Comando_ConEdicion_SobreUnaEntidadSinVersion_FallaSinEscribir()
+    {
+        EscribirContratoDeAuth();
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        string entidad = Path.Combine(_proyecto.Feature("Invoices"), "Domain", "Invoice.cs");
+        File.WriteAllText(entidad, File.ReadAllText(entidad).Replace("public int Version { get; private set; }", string.Empty, StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("comando", "UpdateInvoice", "--feature", "Invoices", "--edicion"));
+
+        Assert.Contains("IsConcurrencyToken()", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--alta")]
+    [InlineData("--por-id")]
+    public void Comando_ConEdicionYOtraFormaDeAcceso_Falla(string otra)
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("comando", "UpdateInvoice", "--feature", "Invoices", "--edicion", otra));
+
+        Assert.Contains("--edicion no va con --alta ni con --por-id", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -512,7 +609,7 @@ public sealed class PiezasTests : IDisposable
         int noExiste = handler.IndexOf("return InvoiceErrors.NotFound(query.Id);", StringComparison.Ordinal);
         int acceso = handler.IndexOf("if (!await _auth.CanAccessAsync(query.CallerId, found, InvoicesPermissions.Read, ct))", StringComparison.Ordinal);
         Assert.True(noExiste >= 0 && acceso > noExiste, handler);
-        Assert.Contains(".Select(e => new Owned(e.OwnerId, new GetInvoiceResponse(e.Id)))", handler, StringComparison.Ordinal);
+        Assert.Contains(".Select(e => new Owned(e.OwnerId, new GetInvoiceResponse(e.Id, e.Version)))", handler, StringComparison.Ordinal);
         string tests = Leer(resultado, "GetInvoiceTests.cs");
         Assert.Contains("$\"api/v1/invoices/{id}\"", tests, StringComparison.Ordinal);
         Assert.Contains("await _fixture.SetRoleAsync(bob.UserName, AppRoles.Admin, member: true);", tests, StringComparison.Ordinal);

@@ -6,29 +6,34 @@ public static class PiezaSlice
 {
     public static Resultado Planear(Proyecto proyecto, Argumentos argumentos, bool esQuery)
     {
-        argumentos.Admite("feature", "ruta", "alta", "por-id", "permiso", "entidad");
+        argumentos.Admite("feature", "ruta", "alta", "por-id", "edicion", "edición", "permiso", "entidad");
         string slice = argumentos.Nombre("el nombre de la slice, verbo + sustantivo (CreateInvoice)");
         string feature = argumentos.Requerida("feature");
         proyecto.ExigirFeature(feature);
 
         bool alta = argumentos.Bandera("alta");
         bool porId = argumentos.Bandera("por-id");
+        bool edicion = argumentos.Bandera("edicion", "edición");
         string? permiso = argumentos.Opcional("permiso");
         string? entidad = argumentos.Opcional("entidad");
         if (alta && esQuery)
             throw new MoldeException("--alta es de un comando: una query no da de alta");
         if (alta && porId)
             throw new MoldeException("--alta y --por-id no van juntas: el alta crea un recurso nuevo y --por-id carga uno que ya existe");
-        if (permiso is not null && !porId)
-            throw new MoldeException("--permiso va con --por-id: el alta pide siempre el permiso Create de su feature");
-        if (entidad is not null && !alta && !porId)
-            throw new MoldeException("--entidad va con --alta o --por-id");
+        if (edicion && esQuery)
+            throw new MoldeException("--edicion es de un comando: una query no edita");
+        if (edicion && (alta || porId))
+            throw new MoldeException("--edicion no va con --alta ni con --por-id: ya carga la entidad por su id y la edita con su versión");
+        if (permiso is not null && !porId && !edicion)
+            throw new MoldeException("--permiso va con --por-id o --edicion: el alta pide siempre el permiso Create de su feature");
+        if (entidad is not null && !alta && !porId && !edicion)
+            throw new MoldeException("--entidad va con --alta, --por-id o --edicion");
 
         var plan = new Plan(proyecto);
-        Acceso? acceso = alta || porId
-            ? Acceso.Leer(plan, feature, alta, entidad, alta ? Acceso.PermisoDeAlta : permiso ?? (esQuery ? "Read" : "Update"))
+        Acceso? acceso = alta || porId || edicion
+            ? Acceso.Leer(plan, feature, alta, edicion, entidad, alta ? Acceso.PermisoDeAlta : permiso ?? (esQuery ? "Read" : "Update"))
             : null;
-        string ruta = argumentos.Opcional("ruta") ?? (porId && esQuery ? string.Empty : "/" + Nombres.Kebab(slice));
+        string ruta = argumentos.Opcional("ruta") ?? ((porId && esQuery) || edicion ? string.Empty : "/" + Nombres.Kebab(slice));
         PlanearEn(plan, feature, slice, ruta, esQuery, acceso);
 
         IReadOnlyList<string> entidades = acceso is null ? Acceso.EntidadesConDueño(plan, feature) : [];
@@ -37,7 +42,7 @@ public static class PiezaSlice
             [],
             entidades.Count == 0
                 ? []
-                : [$"{feature} tiene una entidad con dueño ({string.Join(", ", entidades)}) y {slice} no chequea el acceso: si la slice da de alta una, generala con --alta; si carga una por su id, con --por-id. Si escribís esa carga o esa alta a mano, DUNE0037 no compila sin el chequeo de dueño o permiso."]);
+                : [$"{feature} tiene una entidad con dueño ({string.Join(", ", entidades)}) y {slice} no chequea el acceso: si la slice da de alta una, generala con --alta; si la edita, con --edicion; si carga una por su id, con --por-id. Si escribís esa carga o esa alta a mano, DUNE0037 no compila sin el chequeo de dueño o permiso."]);
     }
 
     public static void PlanearEn(Plan plan, string feature, string slice, string ruta, bool esQuery, Acceso? acceso = null)
@@ -58,7 +63,8 @@ public static class PiezaSlice
 
         bool porId = acceso is { Alta: false };
         string rutaCompleta = porId ? "/{id:guid}" + ruta : ruta;
-        ExigirRutaLibre(proyecto, feature, textoDeFeature, esQuery ? "Get" : "Post", prefijo, rutaCompleta);
+        string verbo = esQuery ? "Get" : acceso is { Edicion: true } ? "Put" : "Post";
+        ExigirRutaLibre(proyecto, feature, textoDeFeature, verbo, prefijo, rutaCompleta);
         var valores = new Valores(proyecto)
             .Con("Feature", feature)
             .Con("Slice", slice)
@@ -71,7 +77,7 @@ public static class PiezaSlice
         string variante = tipo;
         if (acceso is not null)
         {
-            variante = acceso.Alta ? "alta" : tipo + "-por-id";
+            variante = acceso.Alta ? "alta" : acceso.Edicion ? "edicion" : tipo + "-por-id";
             valores
                 .Con("Entidad", acceso.Entidad)
                 .Con("DbSet", acceso.DbSet)
@@ -85,8 +91,8 @@ public static class PiezaSlice
         string carpeta = Path.Combine(proyecto.Feature(feature), slice);
         string[] piezas = esQuery
             ? ["Query", "QueryHandler", "QueryValidator", "Endpoint", "Response", "Tests"]
-            : ["Command", "CommandHandler", "CommandValidator", "Endpoint", "Request", "Tests"];
-        foreach (string pieza in piezas)
+            : ["Command", "CommandHandler", "CommandValidator", "Endpoint", "Request", "Response", "Tests"];
+        foreach (string pieza in piezas.Where(p => Plantillas.Existe($"{variante}/{p}.cs") || Plantillas.Existe($"{tipo}/{p}.cs")))
         {
             string plantilla = Plantillas.Existe($"{variante}/{pieza}.cs") ? $"{variante}/{pieza}.cs" : $"{tipo}/{pieza}.cs";
             plan.Crear(Path.Combine(carpeta, $"{slice}{pieza}.cs"), Plantillas.Llenar(plantilla, valores));

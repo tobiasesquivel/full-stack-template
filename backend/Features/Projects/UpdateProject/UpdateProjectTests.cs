@@ -36,6 +36,34 @@ public sealed class UpdateProjectTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Update_WithTheVersionTheCreateReturned_Returns200_AndTheSameVersionAgainReturns409()
+    {
+        var alice = await RegisteredAsync();
+
+        SessionResponse created = await alice.SendAsync(HttpMethod.Post, "api/v1/projects", new { name = "Mudanza" });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        Assert.NotNull(created.Payload);
+        string id;
+        int version;
+        using (created.Payload)
+        {
+            id = created.Payload.RootElement.GetProperty("id").GetString()!;
+            version = Version(created.Payload.RootElement);
+        }
+
+        Assert.Equal(1, version);
+
+        var renamed = await alice.SendAsync(HttpMethod.Put, $"api/v1/projects/{id}", new { name = "Mudanza 2026", isArchived = false, version });
+        Assert.Equal(HttpStatusCode.OK, renamed.Status);
+        Assert.NotNull(renamed.Payload);
+        using (renamed.Payload)
+            Assert.Equal(2, Version(renamed.Payload.RootElement));
+
+        var stale = await alice.SendAsync(HttpMethod.Put, $"api/v1/projects/{id}", new { name = "Mudanza", isArchived = true, version });
+        ProblemAssert.Problem(stale, HttpStatusCode.Conflict, "Project.Conflict");
+    }
+
+    [Fact]
     public async Task ArchiveTwice_SecondWritesNothing_AndLeavesNoAuditRow()
     {
         var alice = await RegisteredAsync();
@@ -86,7 +114,7 @@ public sealed class UpdateProjectTests : IClassFixture<ApiFixture>
     {
         var alice = await RegisteredAsync();
         string id = await alice.CreateProjectAsync("Mudanza");
-        uint stale = Version(await alice.ProjectAsync(id));
+        int stale = Version(await alice.ProjectAsync(id));
         await PutOkAsync(alice, id, "Mudanza 2026", isArchived: false);
         JsonElement current = await alice.ProjectAsync(id);
         int auditRows = (await OperationsAsync(id)).Length;
@@ -108,7 +136,7 @@ public sealed class UpdateProjectTests : IClassFixture<ApiFixture>
         var alice = await RegisteredAsync();
         await alice.CreateProjectAsync("Mudanza");
         string id = await alice.CreateProjectAsync("Viaje");
-        uint version = Version(await alice.ProjectAsync(id));
+        int version = Version(await alice.ProjectAsync(id));
 
         var taken = await alice.SendAsync(HttpMethod.Put, $"api/v1/projects/{id}", new { name = "MUDANZA", isArchived = false, version });
 
@@ -168,11 +196,11 @@ public sealed class UpdateProjectTests : IClassFixture<ApiFixture>
     private async Task<string[]> OperationsAsync(string id) =>
         [.. (await _fixture.Services.AuditEntriesAsync(id)).Select(row => row.Operation)];
 
-    private static uint Version(JsonElement project) => project.GetProperty("version").GetUInt32();
+    private static int Version(JsonElement project) => project.GetProperty("version").GetInt32();
 
     private static async Task<JsonElement> PutOkAsync(TestSession session, string id, string name, bool isArchived)
     {
-        uint version = Version(await session.ProjectAsync(id));
+        int version = Version(await session.ProjectAsync(id));
         var updated = await session.SendAsync(HttpMethod.Put, $"api/v1/projects/{id}", new { name, isArchived, version });
         Assert.Equal(HttpStatusCode.OK, updated.Status);
         Assert.NotNull(updated.Payload);
