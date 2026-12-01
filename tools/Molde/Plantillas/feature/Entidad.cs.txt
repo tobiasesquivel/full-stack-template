@@ -11,11 +11,22 @@ internal sealed class {{Entidad}} : IOwnedResource, IAuditable
     public Guid Id { get; private set; }
     public string OwnerId { get; private set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? UpdatedAt { get; private set; }
+    public int Version { get; private set; }
 
     public static {{Entidad}} Create(string ownerId, DateTimeOffset now) => new()
     {
         Id = Guid.NewGuid(),
         OwnerId = ownerId,
         CreatedAt = now,
+        Version = 1,
     };
+
+    public void Update(DateTimeOffset now) => Touch(now);
+
+    private void Touch(DateTimeOffset now)
+    {
+        UpdatedAt = now;
+        Version++;
+    }
 }

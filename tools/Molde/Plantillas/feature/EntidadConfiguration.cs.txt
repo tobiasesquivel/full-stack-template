@@ -19,6 +19,11 @@ internal sealed class {{Entidad}}Configuration : IEntityTypeConfiguration<{{Enti
         builder.Property(e => e.CreatedAt)
             .IsRequired();
 
+        builder.Property(e => e.UpdatedAt);
+
+        builder.Property(e => e.Version)
+            .IsConcurrencyToken();
+
         builder.HasIndex(e => new { e.OwnerId, e.CreatedAt, e.Id });
 
         builder.ToTable("{{Feature}}");

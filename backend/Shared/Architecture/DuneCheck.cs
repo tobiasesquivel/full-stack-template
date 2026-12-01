@@ -7,4 +7,5 @@ public enum DuneCheck
     MediatorEndpoint,
     TransactionOwner,
     OwnedResourceAccess,
+    ConcurrencyToken,
 }

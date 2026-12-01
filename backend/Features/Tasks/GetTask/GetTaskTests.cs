@@ -96,7 +96,7 @@ public sealed class GetTaskTests : IClassFixture<ApiFixture>
 
     private static async Task PutAsync(TestSession session, string id, string title, bool isCompleted)
     {
-        uint version = await session.TaskVersionAsync(id);
+        int version = await session.TaskVersionAsync(id);
         var updated = await session.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title, isCompleted, version });
         updated.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, updated.Status);
@@ -112,7 +112,7 @@ public sealed class GetTaskTests : IClassFixture<ApiFixture>
         await bob.RegisterAsync(bobName);
 
         string id = await alice.CreateTaskAsync("Ajena");
-        uint read = await alice.TaskVersionAsync(id);
+        int read = await alice.TaskVersionAsync(id);
 
         foreach (var method in new[] { HttpMethod.Get, HttpMethod.Put, HttpMethod.Delete })
         {

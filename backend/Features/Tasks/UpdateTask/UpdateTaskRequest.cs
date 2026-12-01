@@ -1,3 +1,3 @@
 namespace TemplateApp.Features.Tasks.UpdateTask;
 
-internal sealed record UpdateTaskRequest(string Title, bool IsCompleted, uint? Version);
+internal sealed record UpdateTaskRequest(string Title, bool IsCompleted, int? Version);

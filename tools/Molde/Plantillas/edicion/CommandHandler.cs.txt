@@ -1,0 +1,50 @@
+using ErrorOr;
+using Microsoft.EntityFrameworkCore;
+using {{Raiz}}.Features.Auth.Contracts;
+using {{Raiz}}.Features.{{Feature}}.Access;
+using {{Raiz}}.Features.{{Feature}}.Domain;
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed partial record {{Slice}}Command
+{
+    public sealed class Handler
+    {
+        private readonly {{Feature}}DbContext _db;
+        private readonly IAuthModule _auth;
+        private readonly TimeProvider _clock;
+
+        public Handler({{Feature}}DbContext db, IAuthModule auth, TimeProvider clock)
+        {
+            _db = db;
+            _auth = auth;
+            _clock = clock;
+        }
+
+        public async Task<ErrorOr<{{Slice}}Response>> Handle({{Slice}}Command command, CancellationToken ct)
+        {
+            {{Entidad}}? entity = await _db.{{DbSet}}.SingleOrDefaultAsync(e => e.Id == command.Id, ct);
+            if (entity is null)
+                return {{Entidad}}Errors.NotFound(command.Id);
+
+            if (!await _auth.CanAccessAsync(command.CallerId, entity, {{Feature}}Permissions.{{Permiso}}, ct))
+                return {{Entidad}}Errors.Forbidden;
+
+            if (entity.Version != command.Version)
+                return {{Entidad}}Errors.Conflict;
+
+            entity.Update(_clock.GetUtcNow());
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return {{Entidad}}Errors.Conflict;
+            }
+
+            return new {{Slice}}Response(entity.Id, entity.Version);
+        }
+    }
+}

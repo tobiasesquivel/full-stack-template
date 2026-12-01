@@ -31,7 +31,7 @@ internal static class TaskCounterScenario
 
     public static async Task SetCompletedAsync(TestSession session, string taskId, bool isCompleted)
     {
-        uint version = await session.TaskVersionAsync(taskId);
+        int version = await session.TaskVersionAsync(taskId);
         SessionResponse updated = await session.SendAsync(HttpMethod.Put, $"api/v1/tasks/{taskId}", new { title = "Tarea", isCompleted, version });
         updated.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, updated.Status);

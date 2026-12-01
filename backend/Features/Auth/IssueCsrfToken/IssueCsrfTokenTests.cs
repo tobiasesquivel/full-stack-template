@@ -80,7 +80,7 @@ public sealed class IssueCsrfTokenTests : IClassFixture<ApiFixture>
         TestSession alice = new(_fixture.CreateClient());
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
         string task = await alice.CreateTaskAsync("Intacta");
-        uint version = await alice.TaskVersionAsync(task);
+        int version = await alice.TaskVersionAsync(task);
 
         object? body = (method, route) switch
         {

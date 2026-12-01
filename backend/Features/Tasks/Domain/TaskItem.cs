@@ -20,7 +20,7 @@ internal sealed class TaskItem : IOwnedResource, IAuditable, IHasDomainEvents
     public Guid? ProjectId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? UpdatedAt { get; private set; }
-    public uint Version { get; private set; }
+    public int Version { get; private set; }
 
     public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents;
 
@@ -33,6 +33,7 @@ internal sealed class TaskItem : IOwnedResource, IAuditable, IHasDomainEvents
             Title = title,
             ProjectId = projectId,
             CreatedAt = now,
+            Version = 1,
         };
         item._domainEvents.Add(new TaskCreated(item.Id, owner.Id, projectId, now));
         return item;
@@ -52,11 +53,17 @@ internal sealed class TaskItem : IOwnedResource, IAuditable, IHasDomainEvents
             _domainEvents.Add(new TaskReopened(Id, OwnerId, ProjectId, now));
         }
 
-        UpdatedAt = now;
+        Touch(now);
     }
 
     public void MarkDeleted() =>
         _domainEvents.Add(new TaskDeleted(Id, OwnerId, ProjectId, CompletedAt is not null));
+
+    private void Touch(DateTimeOffset now)
+    {
+        UpdatedAt = now;
+        Version++;
+    }
 
     public void ClearDomainEvents() => _domainEvents.Clear();
 

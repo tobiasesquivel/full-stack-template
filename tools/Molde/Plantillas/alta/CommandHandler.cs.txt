@@ -21,13 +21,14 @@ internal sealed partial record {{Slice}}Command
             _clock = clock;
         }
 
-        public async Task<ErrorOr<Success>> Handle({{Slice}}Command command, CancellationToken ct)
+        public async Task<ErrorOr<{{Slice}}Response>> Handle({{Slice}}Command command, CancellationToken ct)
         {
             if (!await _auth.HasPermissionAsync(command.CallerId, {{Feature}}Permissions.Create, ct))
                 return {{Entidad}}Errors.Forbidden;
 
-            _db.{{DbSet}}.Add({{Entidad}}.Create(command.CallerId, _clock.GetUtcNow()));
-            return Result.Success;
+            {{Entidad}} entity = {{Entidad}}.Create(command.CallerId, _clock.GetUtcNow());
+            _db.{{DbSet}}.Add(entity);
+            return new {{Slice}}Response(entity.Id, entity.Version);
         }
     }
 }

@@ -147,6 +147,7 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 
 Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
+- `UserProfile` no tiene versión: `PUT /users/me` edita el perfil sin concurrencia optimista, aunque es una edición de una entidad con dueño. DUNE0038 lo exime con `[DuneExemption(DuneCheck.ConcurrencyToken, ...)]` en `UserProfileConfiguration`. Darle versión cambia el contrato HTTP de Users (backend, frontend y tests, regla 3). Visto en P2. Sin paso asignado.
 - No está escrito si un PUT de proyecto puede restaurar y renombrar a la vez: la referencia lo acepta y el agente A de la prueba lo rechaza (visto en la ronda 1, pedido 2)
 - Las métricas no tienen condición en "Para qué existe" de `AGENTS.md`: `Tasks`, `Auth` y `Users` tienen `Telemetry/*Metrics` y `Projects` no (visto en P0). Falta decidir qué feature lleva métricas propias, o dárselas a `Projects`
 - `README.md` y `docs/adr/0004-vertical-slices-deep-modules.md` (la línea 11 del README y las 10 y 44 del ADR, que viaja a los proyectos) todavía dicen "laboratorio de aprendizaje" y "El patrón entra para aprenderlo", la frase que llevó a leer un patrón como opcional (visto en P0). El `AGENTS.md` que viaja a los proyectos tampoco dice que todo patrón se aplica aunque el proyecto sea chico; la prueba del template mide si hace falta

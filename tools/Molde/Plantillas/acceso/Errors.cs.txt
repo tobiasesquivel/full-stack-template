@@ -11,4 +11,8 @@ internal static class {{Entidad}}Errors
     public static readonly Error Forbidden = Error.Forbidden(
         code: "{{Entidad}}.Forbidden",
         description: "Access denied.");
+
+    public static readonly Error Conflict = Error.Conflict(
+        code: "{{Entidad}}.Conflict",
+        description: "{{Entidad}} was modified by another request.");
 }

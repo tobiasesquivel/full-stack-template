@@ -11,9 +11,12 @@ public static class Cli
           feature <Feature> [--con-dueño [--entidad <Entidad>]]
               backend/Features/<Feature>/ con su <Feature>Feature y su DbContext. Con --con-dueño suma la entidad
               con dueño, sus permisos y su participación en el cierre de cuenta. Sin Contracts/.
-          comando <Slice> --feature <Feature> [--ruta /<ruta>] [--alta | --por-id [--permiso <Permiso>]] [--entidad <Entidad>]
+          comando <Slice> --feature <Feature> [--ruta /<ruta>] [--alta | --por-id | --edicion] [--permiso <Permiso>] [--entidad <Entidad>]
               Slice que escribe: comando, handler, validador, endpoint POST, request y test.
-              --alta: da de alta la entidad con dueño de la feature y antes pide el permiso Create.
+              --alta: da de alta la entidad con dueño de la feature y antes pide el permiso Create. Responde 201
+              con su id y su versión, que arranca en 1.
+              --edicion: PUT /{id}<ruta>; carga la entidad como --por-id, compara la versión que manda el cliente
+              (409 si quedó vieja), llama a su transición Update, que sube la versión, y responde la nueva.
               --por-id: POST /{id}/<ruta>; carga la entidad (404 si no existe) y deja pasar al dueño o a quien
               tenga el permiso (403 si no): Update si no pasás --permiso. Sus tests cubren 403, 404 y el rol con el permiso.
           query <Slice> --feature <Feature> [--ruta /<ruta>] [--por-id [--permiso <Permiso>]] [--entidad <Entidad>]
@@ -27,7 +30,7 @@ public static class Cli
               Slice que consume, con inbox: el contrato de otra feature o el evento de otro proceso.
 
         Cada pieza registra lo suyo en <Feature>Feature.cs, compila el monolito y los tests, crea la migración si el modelo
-        cambió y corre `codegen write`. --alta y --por-id crean la entidad con <Entidad>.Create(ownerId, now).
+        cambió y corre `codegen write`. --alta, --por-id y --edicion crean la entidad con <Entidad>.Create(ownerId, now).
         No genera sagas ni procesos propios: Auth y Users son el ejemplo vivo.
         """;
 

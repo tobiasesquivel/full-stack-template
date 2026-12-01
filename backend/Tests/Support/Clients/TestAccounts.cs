@@ -170,13 +170,13 @@ internal static class TestAccounts
             return fetched.Payload.RootElement.Clone();
     }
 
-    public static async Task<uint> TaskVersionAsync(this TestSession session, string id)
+    public static async Task<int> TaskVersionAsync(this TestSession session, string id)
     {
         SessionResponse fetched = await session.SendAsync(HttpMethod.Get, $"api/v1/tasks/{id}", csrf: false);
         Assert.Equal(HttpStatusCode.OK, fetched.Status);
         Assert.NotNull(fetched.Payload);
         using (fetched.Payload)
-            return fetched.Payload.RootElement.GetProperty("version").GetUInt32();
+            return fetched.Payload.RootElement.GetProperty("version").GetInt32();
     }
 #endif
 }

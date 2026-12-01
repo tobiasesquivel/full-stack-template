@@ -15,6 +15,7 @@ Cada pieza nace de `dotnet run --project tools/Molde -- <comando>`, nunca a mano
 |---|---|
 | Una feature | `feature <Feature>`, con `--con-dueño` si sus filas pertenecen a un usuario |
 | El alta de la entidad con dueño | `comando <Slice> --feature <Feature> --alta` |
+| La edición de la entidad con dueño, con su versión | `comando <Slice> --feature <Feature> --edicion` (`PUT /{id}`; `--permiso <Permiso>` si no es `Update`) |
 | Una slice que carga la entidad con dueño por su Id | `query <Slice> --feature <Feature> --por-id` (lee) o `comando <Slice> --feature <Feature> --por-id` (escribe); `--permiso <Permiso>` si no es `Read` o `Update` |
 | Otra slice que escribe | `comando <Slice> --feature <Feature>` |
 | Otra slice que lee | `query <Slice> --feature <Feature>` |
@@ -40,8 +41,16 @@ Terminado cuando la pieza está escrita y registrada en `<Feature>Feature.cs`, e
   - La slice que carga un recurso con dueño (`IOwnedResource`) por su Id responde 404 si no existe, y después deja pasar al dueño o a quien tenga el permiso con `IAuthModule.CanAccessAsync`; si no, 403.
   - `--alta` y `--por-id` generan los dos chequeos y sus tests. Si escribís esa carga o esa alta a mano, DUNE0037 no compila sin el chequeo.
   - El código que generan crea la entidad con `<Entidad>.Create(ownerId, now)`, el método que trae `feature --con-dueño`. Generá esas slices antes de sumarle datos a `Create`. Después, el compilador te marca cada llamada que tenés que completar. Si `Create` ya pide más datos, el molde no compila, deshace lo que escribió y deja el error a la vista: generá la slice sin la opción y escribí el chequeo como dice [conventions.md](../../../docs/conventions.md).
+  - `--edicion` también compara la versión (ver "Concurrencia" abajo).
   - Los grants deciden quién ve lo ajeno: `Read`, `Update` y `Delete` son de `Admin` y `SuperAdmin`. Así "cada usuario ve solo lo suyo" ya se cumple, y un admin ve todo. No borres los permisos ni compares solo el dueño para lograrlo.
   - La lista personal filtra por el dueño en la consulta y no pide permiso. La regla completa está en [conventions.md](../../../docs/conventions.md), "Seguridad".
+
+- **Concurrencia.** Toda edición de una entidad con dueño tiene concurrencia optimista, con la versión que maneja el dominio:
+  - La entidad que trae `feature --con-dueño` ya la tiene: `Version` arranca en 1 en `Create`, `Touch(now)` la sube y su configuración la marca con `IsConcurrencyToken()`. Cada transición nueva que cambia algo llama a `Touch(now)`.
+  - Toda respuesta de la entidad trae `version`, el alta incluida. La edición la recibe en el cuerpo y responde 409 `<Entidad>.Conflict` si quedó vieja, sin pisar el cambio ajeno. `--edicion` genera esa forma y su test.
+  - Cuando la transición tenga campos, una versión vieja con el estado ya igual al pedido responde 200: es un reintento, no un conflicto. Sumá esa comparación en el handler.
+  - No uses `xmin` (`IsRowVersion`): en un comando `Atomic` la respuesta saldría con la versión vieja y el primer `PUT` daría 409. DUNE0038 no compila sin el token ni con `xmin`.
+  - La regla completa está en [conventions.md](../../../docs/conventions.md), "Dónde va cada cosa".
 
 Anotá cada decisión de diseño en `docs/decisions.tsv`, con su porqué. Las reglas de código están en [conventions.md](../../../docs/conventions.md).
 
