@@ -612,6 +612,7 @@ public sealed class PiezasTests : IDisposable
     [InlineData("invoices.Map(\"/{invoiceId:guid}\", HandleAsync);", true)]
     [InlineData("invoices.Map(ArchiveRoute, HandleAsync);", true)]
     [InlineData("invoices.MapGet(\"~/{legacyId:guid}\", HandleAsync);", true)]
+    [InlineData("invoices.MapGet(\"/{legacyId:guid}/arch\\u0069ve\", HandleAsync);", true)]
     [InlineData("invoices.MapGet(\n            \"/status\",\n            HandleAsync);", false)]
     [InlineData("invoices.MapPost(\"/{invoiceId:guid}\", HandleAsync);", false)]
     public void PorId_MiraTodaRegistracionQueAtiendeSuVerbo(string registro, bool choca)
@@ -628,6 +629,18 @@ public sealed class PiezasTests : IDisposable
             Assert.Throws<MoldeException>(generar);
         else
             Assert.Contains(generar().Plan.Rutas, r => r.EndsWith("GetInvoiceEndpoint.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PorId_ConUnaSliceRegistradaSinElPrefijoDeSuCarpeta_LaMiraIgual()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        Directory.CreateDirectory(Path.Combine(_proyecto.Feature("Invoices"), "GetOldInvoice"));
+        File.WriteAllText(Path.Combine(_proyecto.Feature("Invoices"), "GetOldInvoice", "GetOldInvoiceEndpoint.cs"), "invoices.MapGet(" + '"' + "/{invoiceId:guid}" + '"' + ", HandleAsync);");
+        string feature = _proyecto.ArchivoDeFeature("Invoices");
+        File.WriteAllText(feature, File.ReadAllText(feature).Replace("ListInvoices.ListInvoicesEndpoint.Map(invoices);", "ListInvoices.ListInvoicesEndpoint.Map(invoices);" + Environment.NewLine + "        GetOldInvoiceEndpoint.Map(invoices);", StringComparison.Ordinal));
+
+        Assert.Throws<MoldeException>(() => Planear("query", "GetInvoice", "--feature", "Invoices", "--por-id"));
     }
 
     [Fact]

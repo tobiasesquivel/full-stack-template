@@ -450,11 +450,13 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
   - Ronda 6: no aprobó por 1 bloqueante y 1 menor, los dos en Molde. Una ruta registrada con `MapMethods` no la miraba, y un espacio después de `MapGet(` lo hacía rechazar sin motivo. DUNE0037 quedó sin hallazgos. Molde ahora mira toda registración que atiende el verbo (`Map` y `MapMethods` cuentan para cualquiera) y lee el primer argumento con un solo patrón.
   - Ronda 7: no aprobó por 1 bloqueante en Molde. `MapGet("/" + constante, …)` lo leía como `"/"`. Molde ya se negaba ante una ruta que no puede leer, pero tomaba como literal todo argumento que empezara con comillas. Ahora exige que el argumento entero sea un solo texto literal; si no, se niega.
   - Ronda 8: no aprobó por 2 bloqueantes en Molde y 1 menor. Una ruta con `~/` y un `Map` con una constante pasaban sin aviso. El menor: el cierre decía que el CI estaba verde con jobs todavía en curso. Molde se niega también ante esas dos formas: toda registración que atiende el verbo tiene que ser un solo texto literal relativo al grupo. El estado del CI se escribe al mergear.
-  - Ronda 9: REVISION-RONDA-9.
+  - Ronda 9: no aprobó por 2 bloqueantes en Molde. Una registración con `using` (`GetXEndpoint.Map(...)`) y una ruta con un escape (`archive`) pasaban sin aviso. Era la quinta ronda con la misma causa, así que se atacó la premisa: la garantía no puede salir de leer texto C#. `backend/Tests/Hosting/RouteAmbiguityTests.cs` (viaja) lee las rutas que el host registró, con `RoutePattern`, y falla si dos con un verbo en común chocan. Probado con una violación a propósito (`p1-permisos/violacion-rutas-ambiguas.log`). El chequeo de Molde queda como aviso temprano, con los dos casos de esta ronda arreglados.
+  - Ronda 10: REVISION-RONDA-10.
 - Decisiones: filas P1 en `docs/decisions.tsv` (dueño o permiso exigido por DUNE0037, alta estricta aunque falte `<F>Permissions`, opciones explícitas en Molde, contrato de Auth completado por Molde, permiso de `--por-id` sin `AppRoles.User`, las dos excepciones, 404 antes que 403 como registro, rutas comparadas sin restricción, alta definida por crear la entidad con dueño, Molde que compila los tests y que se niega ante una ruta que no puede leer).
 - Evidencia:
   - Tests de Dune: `PASS`, 473/473, con 3 nuevos (fixture válida, violaciones y el proyecto de tests).
-  - Tests de Molde: `PASS`, 124/124.
+  - Tests de Molde: `PASS`, 126/126.
+  - `RouteAmbiguityTests`: `PASS`, 12/12 en el repo. Con una segunda ruta GET plantada en `Projects` (`/{prefix}-{suffix}` junto a `/{id:guid}`) falla y nombra el par.
   - Proyecto generado: `PASS`. Creado con `dotnet new fst` y las piezas de `generar-piezas-fst.sh`, compila con Dune, y los tests de `Customers` dan 13/13. Incluyen 403 a un usuario que no es el dueño, 200 a un Admin y 403 sin el rol `User` en el alta.
   - Molde con un `Create` que pide otro dato: falla, deshace la pieza y muestra el error del test generado (`p1-permisos/molde-create-con-otro-dato.log`).
   - Violación deliberada: `PASS`. En el proyecto generado y en el host de Tasks, sacar el chequeo hace fallar el build con DUNE0037.

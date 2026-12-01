@@ -105,7 +105,7 @@ public static class PiezaSlice
     private static void ExigirRutaLibre(Proyecto proyecto, string feature, string textoDeFeature, string verbo, string prefijo, string ruta)
     {
         string rutas = ArchivoCSharp.CuerpoDe(textoDeFeature, ArchivoCSharp.MapEndpoints, proyecto.Relativa(proyecto.ArchivoDeFeature(feature)));
-        foreach (Match publica in Regex.Matches(rutas, @"\b(\w+)\.\1Endpoint\.Map\("))
+        foreach (Match publica in Regex.Matches(rutas, @"\b(\w+)Endpoint\.Map\("))
         {
             string endpoint = Path.Combine(proyecto.Feature(feature), publica.Groups[1].Value, $"{publica.Groups[1].Value}Endpoint.cs");
             if (!File.Exists(endpoint))
@@ -118,7 +118,7 @@ public static class PiezaSlice
                     continue;
 
                 string escrita = mapeo.Groups["ruta"].Value.Trim();
-                bool literal = Regex.IsMatch(escrita, @"^""[^""~]*""$");
+                bool literal = Regex.IsMatch(escrita, @"^""[^""~\\]*""$");
                 if (!literal)
                     throw new MoldeException($"{proyecto.Relativa(endpoint)} registra una ruta con {metodo} que no está escrita como un solo texto literal relativo al grupo ({escrita}), así que el molde no puede saber si choca con la de la slice nueva; escribila como texto literal, sin `~`, y volvé a correr el molde");
 
