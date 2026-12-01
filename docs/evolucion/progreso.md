@@ -4,9 +4,9 @@ Registro vivo del [plan](plan.md). El agente lo actualiza al cerrar cada paso.
 
 ## Paso actual
 
-**Prueba del template (tramo autónomo).** P0 cerró con el PR #136, P1 con el PR #140, P2 con el PR #141, P3 con el PR #142 y P4 con el PR #143. Corre la ronda 1: el pedido 1 terminó (ver abajo) y corre el pedido 2 en `taskboard-a` y `taskboard-b`. Los arreglos P1 a P9 van de a uno. Ver la sección "Prueba del template".
+**Prueba del template: cortada por Tobi el 2026-12-01** ("cortas todo", para ahorrar tokens y empezar su proyecto con el template). P0 a P4 cerraron (PR #136 y #140 a #143). La ronda 2 salió de `226ce7e`: el pedido 1 dejó 3 huecos en Molde (ver abajo) y el pedido 2 quedó cortado a mitad de camino. P5 a P13 quedan pendientes. Para retomar: arreglar P13, después correr una ronda 3 completa.
 
-**La Fase T terminó.** T0 cerró con el PR #126, T1, T2 y T3 el 2026-11-27, T4, T5, T6, T7 y T8 el 2026-11-28 y T9 el 2026-11-30. Con T9 terminó el tramo autónomo de la fase Template (`AGENTS.md`, "Modo autónomo"). Ahora corre el tramo de la prueba del template (arriba). El paso 30 sigue bloqueado por la decisión de Tobi, como dice el párrafo de abajo, y se trabaja con la regla 11.
+**La Fase T terminó.** T0 cerró con el PR #126, T1, T2 y T3 el 2026-11-27, T4, T5, T6, T7 y T8 el 2026-11-28 y T9 el 2026-11-30. Con T9 terminó el tramo autónomo de la fase Template (`AGENTS.md`, "Modo autónomo"). Después corrió el tramo de la prueba del template (arriba), cortado el 2026-12-01. El paso 30 sigue bloqueado por la decisión de Tobi, como dice el párrafo de abajo, y se trabaja con la regla 11.
 
 **Paso 30: Pasarela de pago detrás de un puerto propio.** Estado: bloqueado por la decisión de Tobi (proveedor y modalidad, regla 5). El paso 29.2 cerró el 2026-11-24 en modo autónomo. La reorganización de carpetas fue en partes, una por PR: las partes 1 (`Infrastructure/Messaging`), 2 (`Infrastructure/Persistence`), 3 (`Infrastructure/Http`), 4 (los nombres del bus en `MessageNames/`), 5 (`backend/Tests/Support`), 6 (el host del monolito en `backend/Hosts/Monolith/`), 7 (`docs/agents/`), 8 (los informes en `docs/evolucion/informes/`), 9 (los gates Node en `dune/gates/`) y 10 (lo suelto en la raíz de cada feature, a carpetas técnicas) cerraron el 2026-11-24; no queda ninguna parte. Desde el paso 30 rige la regla 11.
 
@@ -127,6 +127,10 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 
 **Ronda 1, pedido 2 (proyectos):** comparación en [prueba-template/ronda-1-pedido-2.md](prueba-template/ronda-1-pedido-2.md). Hueco nuevo: el `AGENTS.md` del laboratorio y los docs que viajan decían cosas distintas sobre los datos de otra feature, y A y B armaron los contadores de dos formas (A con el contrato de `Tasks` en cada lectura, B con una proyección por eventos). Decisión: regla por proceso, en P3. Ninguno leyó la base de otra feature. Se repitieron los huecos de permisos y concurrencia, y cada agente los justificó con su propia decisión del pedido 1. Bugs de la referencia: P10 a P12. Error aislado: B pide el nombre del dueño uno por uno en vez de en lote, aunque `conventions.md` pide el lote (se anota y no se arregla).
 
+**Ronda 2, pedido 1 (tareas):** proyectos creados desde `226ce7e`. Comparación en [prueba-template/ronda-2-pedido-1.md](prueba-template/ronda-2-pedido-1.md). Los huecos de la ronda 1 (permisos, concurrencia, docs con código ausente) no se repitieron. Quedan 3 huecos, todos en Molde y en los dos proyectos: el borrado con `comando --por-id` responde 204 sin borrar y su test generado lo da por bueno; las rutas generadas son `POST /create-task` y `POST /{id}/delete-task` en lugar de `POST` a la colección y `DELETE /{id}`; el 201 del alta sale sin `Location` armado con `GetPathByName`. Los arregla P13.
+
+**Ronda 2, pedido 2 (proyectos):** cortado antes de terminar; sin comparación.
+
 | Paso | Qué | Estado | Evidencia |
 |---|---|---|---|
 | P0 | `AGENTS.md`: todo el template es el estándar de cada proyecto, y el tramo autónomo de la prueba | cerrado | PR #136 |
@@ -142,6 +146,7 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 | P10 | Referencia: la lectura de un proyecto avisa mientras se recalculan los contadores, en vez de mostrar 0, y el error `Project.TaskCountersRebuilding` deja de sugerir que la lectura responde 503 (contrato HTTP: backend, frontend y tests, regla 3) | pendiente | |
 | P11 | Referencia: el recálculo de contadores corrige un desfase aunque todas las filas existan | pendiente | |
 | P12 | Referencia: crear una tarea en un proyecto que se archiva al mismo tiempo no la deja en un proyecto archivado | pendiente | |
+| P13 | Molde genera el alta y el borrado como la referencia: borrado con `MapDelete` y `Remove` y un test que mira la fila, alta con `POST` a la colección y `Location` con `GetPathByName` | pendiente (el hilo se cortó el 2026-12-01 sin PR) | |
 
 ## Pendientes fuera de alcance
 
