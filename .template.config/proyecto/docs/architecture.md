@@ -79,7 +79,7 @@ Auth crea y consulta perfiles por `IUsersModule`. Users consulta cuentas y permi
 Ninguna feature conoce el contexto ni las entidades internas de otra. El cierre de cuenta coordina los borrados entre módulos.
 Una feature con datos de un usuario los marca con `ErasedWithOwner` y registra su `IAccountClosureParticipant`; DUNE0039 no compila sin las dos. Auth y Users hacen el cierre y lo declaran con una excepción.
 Para decidir con un dato de otra feature del mismo proceso, el comando lo pide a su puerta dentro de su transacción, con `FOR SHARE`; para mostrarlo, lo pide en un lote por página (regla por proceso, en las convenciones).
-Las migraciones avanzan con expand/contract (agregar primero y retirar después), según las convenciones. No se reinicia la base ni se usa `EnsureCreated`.
+Las migraciones avanzan con expand/contract (agregar primero y retirar después), según las convenciones. No se reinicia la base ni se usa `EnsureCreated`.<!-- nombre-no-existe: EnsureCreated (método de EF Core que no se usa) -->
 
 Toda edición de una entidad con dueño usa concurrencia optimista con una versión que maneja el dominio: `Version` arranca en 1 y sube en cada transición, y EF la compara en el `UPDATE` (`IsConcurrencyToken`).
 La versión viaja en cada respuesta y vuelve en la edición. Una versión vieja da 409. Cuando la entidad tiene campos, la edición compara también el estado: si el guardado ya es el pedido, ese reintento responde 200. El handler que genera Molde no tiene campos y responde siempre 409 (DUNE0038 exige el token). No se usa `xmin`, porque Wolverine guarda después del handler y la respuesta saldría con la versión vieja.
@@ -103,7 +103,7 @@ La resiliencia limita concurrencia y tiempos, reintenta solo operaciones repetib
 La fila guarda actor, identificador, operación, nombres de propiedades, fecha y traza. No guarda valores personales.
 Users escribe esa tabla mediante `MapSharedAuditEntries`, pero solo `PlatformDbContext` la migra.
 La auditoría confirma o revierte junto con el cambio. No observa SQL directo ni cascadas de la base.
-DUNE0017 prohíbe `ExecuteUpdate` y `ExecuteDelete` sobre entidades auditables o con eventos de dominio.
+DUNE0017 prohíbe `ExecuteUpdate` y `ExecuteDelete`<!-- nombre-no-existe: ExecuteUpdate ExecuteDelete (métodos de EF Core que la regla prohíbe) --> sobre entidades auditables o con eventos de dominio.
 `AuditEntries` sobrevive al borrado de la cuenta. Su retención y su protección contra modificaciones requieren una política propia.
 
 ## Eventos y outbox

@@ -7,7 +7,7 @@
 
 ## Contexto
 
-Hasta el paso T3, cada `Program.cs` nombraba cada feature tres veces: `builder.Services.AddAuthFeature()`, `api.MapAuthEndpoints()` y `MapAuthInternalEndpoints()`. Una feature nueva editaba esa raíz compartida, y si alguien se olvidaba la línea, la feature compilaba y respondía 404 sin aviso. La Fase T convierte el repo en un template: lo nuevo agrega archivos aislados, no ramas en raíces compartidas.
+Hasta el paso T3, cada `Program.cs` nombraba cada feature tres veces: `builder.Services.AddAuthFeature()`, `api.MapAuthEndpoints()` y `MapAuthInternalEndpoints()`.<!-- nombre-no-existe: AddAuthFeature MapAuthEndpoints MapAuthInternalEndpoints (historia: los registros que este ADR reemplazó) --> Una feature nueva editaba esa raíz compartida, y si alguien se olvidaba la línea, la feature compilaba y respondía 404 sin aviso. La Fase T convierte el repo en un template: lo nuevo agrega archivos aislados, no ramas en raíces compartidas.
 
 Las features no tienen ensamblado propio: cada host compila `Features/**` dentro de su ensamblado, según su `.csproj` (ADR-0005). "Las features de este host" son entonces los tipos de ese ensamblado. La investigación está en [paso-t3-descubrimiento-de-features.md](../evolucion/investigacion/paso-t3-descubrimiento-de-features.md).
 
@@ -19,7 +19,7 @@ Las features no tienen ensamblado propio: cada host compila `Features/**` dentro
 4. **DUNE0034 cierra la falla silenciosa.** Si una compilación tiene archivos de `backend/Features/<F>/`, tiene que existir `<F>Feature`, una clase no estática ni abstracta que implementa `IFeature` y tiene un constructor público sin parámetros. Ningún otro tipo implementa `IFeature` fuera de los tests.
 
 Descartadas:
-- **Miembros `static abstract`.** Igual hacen falta reflexión y `MethodInfo` para llamarlos, y no hay `List<IFeature>` (CS8920).
+- **Miembros `static abstract`.** Igual hacen falta reflexión y `MethodInfo` para llamarlos,<!-- nombre-no-existe: MethodInfo IHostingStartup ApplicationPart RequiresUnreferencedCode (tipos y atributos de .NET que se descartaron) --> y no hay `List<IFeature>` (CS8920).
 - **Un source generator.** Es una pieza de build nueva, con sus tests, para una lista de cinco. Sin trimming ni AOT en el repo, no gana nada.
 - **`IHostingStartup`, `ApplicationPart` y los módulos de Wolverine.** Trabajan por ensamblado o por controller, y no mapean rutas de minimal API.
 - **Un chequeo al arrancar.** DUNE0034 ya ve la carpeta de una feature sin su `<F>Feature`, porque recorre todos los archivos de la compilación.

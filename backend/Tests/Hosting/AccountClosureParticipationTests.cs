@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+#if (LABORATORIO)
 using Microsoft.Extensions.Options;
+#endif
 using TemplateApp.Features.Users.OrchestrateAccountClosure;
 using TemplateApp.Infrastructure.Persistence.Ownership;
 using TemplateApp.Tests.Support.Contexts;
@@ -10,6 +12,7 @@ namespace TemplateApp.Tests.Hosting;
 
 public sealed class AccountClosureParticipationTests : IDisposable
 {
+#if (LABORATORIO)
     private static readonly BusName[] TasksListens =
     [
         new("Tasks", ClosureParticipation.HoldCommand, ClosureParticipation.Exchange),
@@ -24,6 +27,7 @@ public sealed class AccountClosureParticipationTests : IDisposable
     ];
 
     private static readonly HostFacts Monolith = new(["Auth", "Projects", "Users"], ["Projects"], [], []);
+#endif
 
     private readonly string _server;
     private readonly RabbitMqFixture _rabbit;
@@ -56,6 +60,7 @@ public sealed class AccountClosureParticipationTests : IDisposable
         Assert.Equal(["Monolith: TemplateApp.Tests.Support.Contexts no implementa IAccountClosureParticipant"], ClosureParticipation.MissingParticipants(without.Pair));
         Assert.Empty(ClosureParticipation.MissingParticipants(with.Pair));
     }
+#if (LABORATORIO)
 
     [Fact]
     public async Task AContextInAnotherProcessWithRowsOfAnOwner_FailsWhenItDoesNotTakePartByTheBus()
@@ -98,6 +103,7 @@ public sealed class AccountClosureParticipationTests : IDisposable
             ClosureParticipation.Missing(Monolith, silent, ["Tasks"]));
         Assert.Equal(["Tasks: Tasks no escucha users.user-deleted en users.user-events"], ClosureParticipation.Missing(Monolith, keepsDeletedRows, ["Tasks"]));
     }
+#endif
 
     public void Dispose()
     {
@@ -112,9 +118,15 @@ public sealed class AccountClosureParticipationTests : IDisposable
                 configure(services);
         };
 
+#if (LABORATORIO)
     private async Task<IsolatedApi> StartAsync(Action<IServiceCollection>? configure = null, Action<IServiceCollection>? configureTasks = null)
     {
         IsolatedApi api = await IsolatedApi.StartAsync(_server, _rabbit.Uri, configure, configureTasks: configureTasks);
+#else
+    private async Task<IsolatedApi> StartAsync(Action<IServiceCollection>? configure = null)
+    {
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, _rabbit.Uri, configure);
+#endif
         _apis.Add(api);
         return api;
     }
