@@ -47,6 +47,19 @@ public sealed class RouteAmbiguityTests : IClassFixture<ApiFixture>
         Assert.False(Collide(RoutePatternFactory.Parse(other), RoutePatternFactory.Parse(one)));
     }
 
+    [Theory]
+    [InlineData("", "GET")]
+    [InlineData("GET", "")]
+    [InlineData("GET,POST", "post")]
+    public void TwoMethodLists_ThatCanServeTheSameRequest_ShareAMethod(string one, string other) =>
+        Assert.True(ShareAMethod(Methods(one), Methods(other)));
+
+    [Fact]
+    public void TwoMethodLists_WithoutACommonMethod_DoNotShareOne() =>
+        Assert.False(ShareAMethod(Methods("GET"), Methods("POST")));
+
+    private static string[] Methods(string list) => list.Split(',', StringSplitOptions.RemoveEmptyEntries);
+
     private static List<string> Ambiguous(IServiceProvider services)
     {
         RouteEndpoint[] endpoints = [.. services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()];
@@ -66,12 +79,11 @@ public sealed class RouteAmbiguityTests : IClassFixture<ApiFixture>
         return ambiguous;
     }
 
-    private static bool ShareAMethod(Endpoint one, Endpoint other)
-    {
-        IReadOnlyList<string>? first = one.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods;
-        IReadOnlyList<string>? second = other.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods;
-        return first is null || second is null || first.Intersect(second, StringComparer.OrdinalIgnoreCase).Any();
-    }
+    private static bool ShareAMethod(Endpoint one, Endpoint other) =>
+        ShareAMethod(one.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods, other.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods);
+
+    private static bool ShareAMethod(IReadOnlyList<string>? first, IReadOnlyList<string>? second) =>
+        first is not { Count: > 0 } || second is not { Count: > 0 } || first.Intersect(second, StringComparer.OrdinalIgnoreCase).Any();
 
     private static bool Collide(RoutePattern one, RoutePattern other) =>
         Variants(Segments(one)).Any(a => Variants(Segments(other)).Any(b => Match(a, b)));
