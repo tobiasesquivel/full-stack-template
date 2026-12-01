@@ -12,9 +12,11 @@ using TemplateApp.Infrastructure.Messaging.Mediator;
 using TemplateApp.Infrastructure.Messaging.Outbox;
 using TemplateApp.Infrastructure.Messaging.Sagas;
 using TemplateApp.Infrastructure.Persistence;
+using TemplateApp.Shared.Architecture;
 
 namespace TemplateApp.Features.Users;
 
+[DuneExemption(DuneCheck.ClosureParticipant, "Users orquesta el cierre de cuenta: CompleteAccountClosure llama a cada participante y después borra el perfil.")]
 internal sealed class UsersFeature : IFeature
 {
     public const string ClosuresConsumer = "users.account-closures";

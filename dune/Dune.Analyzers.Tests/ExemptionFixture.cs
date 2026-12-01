@@ -15,6 +15,7 @@ internal static class ExemptionFixture
                 TransactionOwner,
                 OwnedResourceAccess,
                 ConcurrencyToken,
+                ClosureParticipant,
             }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]

@@ -15,8 +15,13 @@ Es la referencia de cómo Tobi quiere **todos** sus proyectos backend. Cada patr
   - **Si expone un alta, una edición o un listado:** alta idempotente, edición con concurrencia optimista, listado con paginación keyset y consulta que proyecta a la respuesta sin rastrear la entidad.
   - **Si guarda datos de un usuario:** se borra con su dueño y participa del cierre de cuenta.
   - **Si reacciona a otra feature:** por eventos y contracts, nunca leyendo su base.
-  - **Si necesita un dato de otra feature para decidir:** lo pide por su endpoint interno, como `ProjectsClient` en `Tasks`, nunca leyendo su base.
-  - **Si muestra datos de otra feature:** con una proyección propia que alimentan los eventos de esa feature, como `TaskCountersProjection`.
+  - **Si necesita un dato de otra feature para decidir,** nunca lee su base, y la forma depende de dónde corre la otra:
+    - En el mismo proceso, lo pide a su contrato (`I<Feature>Module`) dentro de la misma transacción, con un candado que dura hasta guardar.
+    - En otro proceso, lo pide por su endpoint interno, como `ProjectsClient` en `Tasks`.
+  - **Si muestra datos de otra feature,** la forma también depende de dónde corre la otra:
+    - En el mismo proceso, los pide a su contrato en un lote por página, como el nombre del dueño en `ProjectResponses`.
+    - En otro proceso, usa una proyección propia que alimentan los eventos de esa feature, como `TaskCountersProjection`.
+  - La lista viaja, con el mecanismo que garantiza cada condición, en el `AGENTS.md` y la skill `agregar-feature` de `.template.config/proyecto/` (paso P3).
 - **La única excepción es el proceso propio.** El proyecto es un monolito modular, y una feature pasa a su propio proceso solo cuando hace falta, con `extraer-servicio.md` (Tobi, 2026-11-27). El host de `Tasks` es el ejemplo de cómo se hace.
 - **El frontend todavía no forma parte del template.** Lo marcado `LABORATORIO` (en docs y en código) no viaja: el frontend y los ejemplos de `Tasks` y `Projects`.
 

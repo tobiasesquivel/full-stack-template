@@ -1,0 +1,90 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using {{Raiz}}.Features.{{Feature}}.Domain;
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+using {{Raiz}}.Tests.Support.Clients;
+using {{Raiz}}.Tests.Support.Hosts;
+using Xunit;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+public sealed class {{Slice}}Tests : IClassFixture<ApiFixture>
+{
+    private readonly ApiFixture _fixture;
+
+    public {{Slice}}Tests(ApiFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task {{Slice}}_ListsOnlyTheCallersOwn_NewestFirst_AndFollowsTheCursorToTheLastPage()
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+        var bob = new TestSession(_fixture.CreateClient());
+        await bob.RegisterAsync(TestAccounts.UniqueName("bob"));
+        DateTimeOffset start = TimeProvider.System.GetUtcNow();
+        Guid oldest = await SeedAsync(alice.AuthId, start);
+        Guid middle = await SeedAsync(alice.AuthId, start.AddSeconds(1));
+        Guid newest = await SeedAsync(alice.AuthId, start.AddSeconds(2));
+        await SeedAsync(bob.AuthId, start.AddSeconds(3));
+
+        (HttpStatusCode status, List<Guid> first, string? cursor) = await ListAsync(alice, "?pageSize=2");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal([newest, middle], first);
+        Assert.NotNull(cursor);
+
+        (_, List<Guid> second, string? last) = await ListAsync(alice, $"?pageSize=2&cursor={cursor}");
+        Assert.Equal([oldest], second);
+        Assert.Null(last);
+    }
+
+    [Theory]
+    [InlineData("?cursor=AAAA", "Cursor")]
+    [InlineData("?pageSize=0", "PageSize")]
+    public async Task {{Slice}}_Returns400_ForAnUnreadableCursorOrAPageSizeOutOfRange(string query, string field)
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+
+        SessionResponse response = await alice.SendAsync(HttpMethod.Get, $"{{RutaDePrueba}}{query}", csrf: false);
+
+        using (response.Payload)
+            Assert.True(ProblemAssert.Problem(response, HttpStatusCode.BadRequest, "Validation.Failed").GetProperty("errors").TryGetProperty(field, out _));
+    }
+
+    [Fact]
+    public async Task {{Slice}}_Returns401_WithoutASession()
+    {
+        var anonymous = new TestSession(_fixture.CreateClient());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ListAsync(anonymous, string.Empty)).Status);
+    }
+
+    private static async Task<(HttpStatusCode Status, List<Guid> Ids, string? NextCursor)> ListAsync(TestSession session, string query)
+    {
+        SessionResponse response = await session.SendAsync(HttpMethod.Get, $"{{RutaDePrueba}}{query}", csrf: false);
+        using (response.Payload)
+        {
+            if (response.Status != HttpStatusCode.OK)
+                return (response.Status, [], null);
+
+            var page = response.Payload!.RootElement;
+            return (
+                response.Status,
+                [.. page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid())],
+                page.GetProperty("nextCursor").GetString());
+        }
+    }
+
+    private async Task<Guid> SeedAsync(string ownerId, DateTimeOffset createdAt)
+    {
+        using IServiceScope scope = _fixture.Services.CreateScope();
+        {{Feature}}DbContext db = scope.ServiceProvider.GetRequiredService<{{Feature}}DbContext>();
+        {{Entidad}} entity = {{Entidad}}.Create(ownerId, createdAt);
+        db.{{DbSet}}.Add(entity);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return entity.Id;
+    }
+}

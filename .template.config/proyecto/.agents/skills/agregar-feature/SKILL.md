@@ -13,10 +13,11 @@ Cada pieza nace de `dotnet run --project tools/Molde -- <comando>`, nunca a mano
 
 | Querés | Comando |
 |---|---|
-| Una feature | `feature <Feature>`, con `--con-dueño` si sus filas pertenecen a un usuario |
+| Una feature | `feature <Feature>`, con `--con-dueño` si sus filas pertenecen a un usuario (trae `List<Feature>`, el listado de las de quien llama) |
 | El alta de la entidad con dueño | `comando <Slice> --feature <Feature> --alta` |
 | La edición de la entidad con dueño, con su versión | `comando <Slice> --feature <Feature> --edicion` (`PUT /{id}`; `--permiso <Permiso>` si no es `Update`) |
 | Una slice que carga la entidad con dueño por su Id | `query <Slice> --feature <Feature> --por-id` (lee) o `comando <Slice> --feature <Feature> --por-id` (escribe); `--permiso <Permiso>` si no es `Read` o `Update` |
+| Otro listado de las entidades con dueño de quien llama | `query <Slice> --feature <Feature> --listado --ruta /<ruta>` |
 | Otra slice que escribe | `comando <Slice> --feature <Feature>` |
 | Otra slice que lee | `query <Slice> --feature <Feature>` |
 | Un hecho del dominio | `evento <Evento> --feature <Feature>` |
@@ -31,11 +32,38 @@ El molde está hecho para las features que compila el monolito: compila, migra y
 
 Terminado cuando la pieza está escrita y registrada en `<Feature>Feature.cs`, el host que compila la feature compila, y su código generado está al día (en el monolito, eso es que el molde salió con 0).
 
-## 2. Escribí lo que pide criterio
+## 2. Qué cumple cada feature
+
+Cada condición es objetiva: si se da, el patrón entra aunque la feature sea chica. La columna del medio dice qué lo garantiza; lo que no tiene regla lo cuidás vos.
+
+| Si la feature… | Cumple | Lo garantiza | Caso real |
+|---|---|---|---|
+| existe | Comandos y consultas separados | DUNE0031 (forma del handler) y DUNE0019 (una lectura no escribe) | `backend/Features/Users/UpdateProfile/` y `backend/Features/Users/GetUser/` |
+| existe | Entidad con invariantes | Molde (`feature --con-dueño`); sin regla de Dune | `backend/Features/Auth/Domain/AccountClosure.cs` |
+| existe | Permisos declarados y chequeados | DUNE0035 y DUNE0037 | `backend/Features/Users/DeleteUser/DeleteUserCommandHandler.cs` |
+| expone un alta | Alta idempotente | DUNE0016 | `comando --alta` |
+| expone una edición | Concurrencia optimista | DUNE0038 | `comando --edicion` |
+| expone un listado | Paginación keyset | Molde (`feature --con-dueño`, `query --listado`) y `dune/BannedSymbols.txt`, que prohíbe `Queryable.Skip` | `List<Feature>` que genera el molde |
+| lee | Proyecta a la respuesta sin rastrear | DUNE0019 | `query --por-id` y `query --listado` |
+| guarda datos de un usuario | Se borra con su dueño y participa del cierre de cuenta | DUNE0039 | `feature --con-dueño` (`DeleteOwned<Feature>`) |
+| reacciona a otra feature | Por eventos y contracts, nunca leyendo su base | DUNE0004 | `backend/Features/Auth/Contracts/AccountDeletedInfo.cs` |
+| usa un dato de otra feature | Regla por proceso (abajo), nunca leyendo su base | DUNE0004 (mismo proceso) y DUNE0024 (otro proceso) | abajo |
+
+**Datos de otra feature, según dónde corre:**
+
+- **En este proceso**, se piden a su contrato, un método de `I<Feature>Module` que la otra feature implementa con su propio `DbContext`:
+  - **Para mostrar**, en un lote por página: una llamada con los Ids de la página, no una por fila.
+  - **Para decidir** (por ejemplo, no crear algo dentro de un proyecto archivado), dentro de la transacción del comando: el método lee la fila con `FOR SHARE`, y el candado frena el cambio que la invalidaría hasta que el comando guarda. La regla completa está en [conventions.md](../../../docs/conventions.md), "Dónde va cada cosa".
+- **En otro proceso**, no hay transacción compartida:
+  - **Para decidir**, se pide por su endpoint interno (`/internal/v1`), antes de abrir la transacción.
+  - **Para mostrar**, se lee una proyección propia que alimentan sus eventos. DUNE0024 rechaza una lectura que llama a otro proceso.
+- Al extraer una feature a su proceso, la forma cambia: [extraer-servicio.md](extraer-servicio.md).
+
+## 3. Escribí lo que pide criterio
 
 - **Dominio.** La entidad protege sus reglas: setters privados, un constructor privado y un método de creación por caso, que registra su evento, como `backend/Features/Auth/Domain/AccountClosure.cs`. El handler llama a esos métodos; no cambia campos sueltos.
 - **Eventos.** Publicá un hecho cuando otra feature tiene que reaccionar, no para avisar a quien ya llamó. Si la otra feature corre en este proceso, usá `contract`. Si corre en otro proceso, el evento viaja por el bus y cada lado tiene su copia del tipo; el contrato es el nombre y la versión de `MessageNames/`.
-- **Dueño de cada dato.** Cada tabla es de una sola feature. Las otras guardan su id, sin navegación ni clave foránea, y piden lo demás por `Contracts/` o por HTTP interno. Si los datos son de un usuario, la feature nace con `--con-dueño`: así participa del cierre de cuenta y borra lo suyo.
+- **Dueño de cada dato.** Cada tabla es de una sola feature. Las otras guardan su id, sin navegación ni clave foránea, y piden lo demás como dice la regla por proceso (arriba). Si los datos son de un usuario, la feature nace con `--con-dueño`: así participa del cierre de cuenta y borra lo suyo. Una tabla con dueño escrita a mano declara `builder.ErasedWithOwner(e => e.OwnerId)` en su configuración, y la feature registra su `IAccountClosureParticipant`: DUNE0039 no compila sin las dos.
 - **Permisos.** Los declara la feature dueña, en `Access/<Feature>Permissions.cs`, y toda slice los chequea:
   - El alta pide `<Feature>Permissions.Create` con `IAuthModule.HasPermissionAsync` antes de crear.
   - La slice que carga un recurso con dueño (`IOwnedResource`) por su Id responde 404 si no existe, y después deja pasar al dueño o a quien tenga el permiso con `IAuthModule.CanAccessAsync`; si no, 403.
@@ -54,12 +82,12 @@ Terminado cuando la pieza está escrita y registrada en `<Feature>Feature.cs`, e
 
 Anotá cada decisión de diseño en `docs/decisions.tsv`, con su porqué. Las reglas de código están en [conventions.md](../../../docs/conventions.md).
 
-## 3. Copiá el caso real
+## 4. Copiá el caso real
 
 Antes de escribir una pieza a mano, abrí su caso en [patrones.md](patrones.md) y seguí esa forma.
 
 Para mover una feature a su propio proceso, seguí [extraer-servicio.md](extraer-servicio.md).
 
-## 4. Verificá
+## 5. Verificá
 
 Corré la sección "Verificación" de [AGENTS.md](../../../AGENTS.md). Terminado cuando cada etapa da `PASS`.

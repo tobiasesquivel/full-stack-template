@@ -32,6 +32,7 @@ public sealed class PiezasTests : IDisposable
                 "backend/Features/Invoices/ListInvoices/ListInvoicesQueryValidator.cs",
                 "backend/Features/Invoices/ListInvoices/ListInvoicesEndpoint.cs",
                 "backend/Features/Invoices/ListInvoices/ListInvoicesResponse.cs",
+                "backend/Features/Invoices/ListInvoices/ListInvoicesItem.cs",
                 "backend/Features/Invoices/ListInvoices/ListInvoicesTests.cs",
             ],
             resultado.Plan.Rutas.Select(_proyecto.Relativa));
@@ -794,6 +795,84 @@ public sealed class PiezasTests : IDisposable
         Escribir(Planear("feature", "Invoices", "--con-dueño"));
 
         Assert.Throws<MoldeException>(() => Planear([pieza, "TouchInvoice", "--feature", "Invoices", .. opciones]));
+    }
+
+    [Fact]
+    public void Query_ConListado_PaginaPorKeysetLasDeQuienLlamaProyectandoSinRastrear()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        Resultado resultado = Planear("query", "ListPaidInvoices", "--feature", "Invoices", "--listado", "--ruta", "/paid");
+
+        Assert.Contains("invoices.MapGet(\"/paid\", HandleAsync);", Leer(resultado, "ListPaidInvoicesEndpoint.cs"), StringComparison.Ordinal);
+        string handler = Leer(resultado, "ListPaidInvoicesQueryHandler.cs");
+        Assert.Contains("_db.Invoices.Where(e => e.OwnerId == query.CallerId)", handler, StringComparison.Ordinal);
+        Assert.Contains("EF.Functions.LessThan(", handler, StringComparison.Ordinal);
+        Assert.Contains(".Take(query.PageSize + 1)", handler, StringComparison.Ordinal);
+        Assert.Contains(".Select(e => new ListPaidInvoicesItem(e.Id, e.CreatedAt, e.Version))", handler, StringComparison.Ordinal);
+        Assert.Contains(".AsNoTracking()", handler, StringComparison.Ordinal);
+        Assert.DoesNotContain("Skip(", handler, StringComparison.Ordinal);
+        Assert.DoesNotContain("CanAccess", handler, StringComparison.Ordinal);
+        Assert.Contains("RuleFor(x => x.Cursor).ValidCursor();", Leer(resultado, "ListPaidInvoicesQueryValidator.cs"), StringComparison.Ordinal);
+        Assert.Contains("internal sealed record ListPaidInvoicesItem(Guid Id, DateTimeOffset CreatedAt, int Version);", Leer(resultado, "ListPaidInvoicesItem.cs"), StringComparison.Ordinal);
+        Assert.Contains("$\"api/v1/invoices/paid{query}\"", Leer(resultado, "ListPaidInvoicesTests.cs"), StringComparison.Ordinal);
+        Assert.Empty(resultado.Avisos);
+        Assert.DoesNotContain(resultado.Plan.Rutas, r => r.EndsWith("InvoiceErrors.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Feature_ConDueño_NaceConLaListaDeQuienLlamaPaginadaPorKeyset()
+    {
+        Resultado resultado = Planear("feature", "Invoices", "--con-dueño");
+
+        Assert.Contains("invoices.MapGet(\"\", HandleAsync);", Leer(resultado, "ListInvoicesEndpoint.cs"), StringComparison.Ordinal);
+        string handler = Leer(resultado, "ListInvoicesQueryHandler.cs");
+        Assert.Contains("_db.Invoices.Where(e => e.OwnerId == query.CallerId)", handler, StringComparison.Ordinal);
+        Assert.Contains("KeysetCursor.Encode(items[^1].CreatedAt, items[^1].Id)", handler, StringComparison.Ordinal);
+        Assert.Contains("ListInvoicesItem.cs", resultado.Plan.Rutas.Select(Path.GetFileName));
+        Assert.Contains(resultado.Avisos, aviso => aviso.Contains("keyset", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Feature_SinDueño_NaceConUnaQueryDeRelleno()
+    {
+        Resultado resultado = Planear("feature", "Reports");
+
+        Assert.Contains("new ListReportsResponse(query.CallerId)", Leer(resultado, "ListReportsQueryHandler.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain(resultado.Plan.Rutas, r => Path.GetFileName(r) == "ListReportsItem.cs");
+    }
+
+    [Theory]
+    [InlineData("comando", "--listado")]
+    [InlineData("query", "--listado", "--por-id")]
+    [InlineData("query", "--listado", "--permiso", "Read")]
+    public void Listado_ConOpcionesQueNoVanJuntas_FallaSinEscribir(string pieza, params string[] opciones)
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+
+        Assert.Throws<MoldeException>(() => Planear([pieza, "ListInvoices", "--feature", "Invoices", .. opciones]));
+    }
+
+    [Fact]
+    public void Listado_EnUnaFeatureSinDueño_PideCrearlaConDueño()
+    {
+        Escribir(Planear("feature", "Invoices"));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "ListInvoices", "--feature", "Invoices", "--listado"));
+
+        Assert.Contains("--con-dueño", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Listado_SobreUnaEntidadSinCreatedAt_FallaSinEscribir()
+    {
+        Escribir(Planear("feature", "Invoices", "--con-dueño"));
+        string entidad = Path.Combine(_proyecto.Feature("Invoices"), "Domain", "Invoice.cs");
+        File.WriteAllText(entidad, File.ReadAllText(entidad).Replace("public DateTimeOffset CreatedAt", "public DateTimeOffset IssuedAt", StringComparison.Ordinal));
+
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("query", "ListInvoices", "--feature", "Invoices", "--listado"));
+
+        Assert.Contains("keyset", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

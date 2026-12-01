@@ -60,11 +60,15 @@ public static class PiezaFeature
         }
 
         string primera = $"List{feature}";
-        PiezaSlice.PlanearEn(plan, feature, primera, string.Empty, esQuery: true);
+        string? entidadConDueño = conDueño ? argumentos.Opcional("entidad") ?? Nombres.Singular(feature) : null;
+        PiezaSlice.PlanearEn(plan, feature, primera, string.Empty, esQuery: true, listado: entidadConDueño is null ? null : new Listado(entidadConDueño, feature));
 
+        string ruta = "/" + Nombres.Kebab(feature);
         return new Resultado(
             plan,
             [new Migracion(feature, "InitialCreate", Inicial: true)],
-            [$"{feature} nace con la query {primera} (GET {"/" + Nombres.Kebab(feature)}), así check-structure ve una slice con su test; reemplazá su respuesta por la lista de verdad o borrala cuando sumes otra slice." + (conDueño ? $" El alta de la entidad se genera con `comando <Slice> --feature {feature} --alta` y cada slice que la carga por su id con `--por-id`: así chequean el acceso (DUNE0037)." : string.Empty)]);
+            [conDueño
+                ? $"{feature} nace con la query {primera} (GET {ruta}): la lista de las entidades de quien llama, de la más nueva a la más vieja, paginada por keyset y proyectada sin rastrear (lo mismo que genera `query <Slice> --feature {feature} --listado`). Cuando la entidad tenga campos, sumalos a {primera}Item y a su Select. El alta de la entidad se genera con `comando <Slice> --feature {feature} --alta`, la edición con `--edicion` y cada slice que la carga por su id con `--por-id`: así chequean el acceso (DUNE0037) y la versión (DUNE0038)."
+                : $"{feature} nace con la query {primera} (GET {ruta}), así check-structure ve una slice con su test; reemplazá su respuesta por la lista de verdad o borrala cuando sumes otra slice. Si la lista es de entidades con dueño, la feature nace con --con-dueño y la trae paginada por keyset."]);
     }
 }

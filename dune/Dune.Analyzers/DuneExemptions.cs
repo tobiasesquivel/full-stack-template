@@ -16,6 +16,7 @@ internal static class DuneExemptions
     public const string TransactionOwner = "TransactionOwner";
     public const string OwnedResourceAccess = "OwnedResourceAccess";
     public const string ConcurrencyToken = "ConcurrencyToken";
+    public const string ClosureParticipant = "ClosureParticipant";
 
     public static bool Exempts(INamedTypeSymbol? type, string check) =>
         type is not null
