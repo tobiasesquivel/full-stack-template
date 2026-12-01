@@ -40,6 +40,7 @@ Cada condición es objetiva: si se da, el patrón entra aunque la feature sea ch
 |---|---|---|---|
 | existe | Comandos y consultas separados | DUNE0031 (forma del handler) y DUNE0019 (una lectura no escribe) | `backend/Features/Users/UpdateProfile/` y `backend/Features/Users/GetUser/` |
 | existe | Entidad con invariantes | Molde (`feature --con-dueño`); sin regla de Dune | `backend/Features/Auth/Domain/AccountClosure.cs` |
+| guarda filas de un usuario | La entidad implementa `IOwnedResource` | Molde (`feature --con-dueño`); sin regla de Dune, y sin eso las reglas de abajo no la ven | la entidad que genera el molde |
 | existe | Permisos declarados y chequeados | DUNE0035 y DUNE0037 | `backend/Features/Users/DeleteUser/DeleteUserCommandHandler.cs` |
 | expone un alta | Alta idempotente | DUNE0016 | `comando --alta` |
 | expone una edición | Concurrencia optimista | DUNE0038 | `comando --edicion` |
@@ -53,7 +54,7 @@ Cada condición es objetiva: si se da, el patrón entra aunque la feature sea ch
 
 - **En este proceso**, se piden a su contrato, un método de `I<Feature>Module` que la otra feature implementa con su propio `DbContext`:
   - **Para mostrar**, en un lote por página: una llamada con los Ids de la página, no una por fila.
-  - **Para decidir** (por ejemplo, no crear algo dentro de un proyecto archivado), dentro de la transacción del comando: el método lee la fila con `FOR SHARE`, y el candado frena el cambio que la invalidaría hasta que el comando guarda. La regla completa está en [conventions.md](../../../docs/conventions.md), "Dónde va cada cosa".
+  - **Para decidir** (por ejemplo, no crear algo dentro de un proyecto archivado), dentro de la transacción del comando: el método lee la fila con `FOR SHARE`, y el candado frena el cambio que la invalidaría hasta que el comando guarda. Escribí el test de esa carrera (el cambio de la otra feature espera al guardado): ninguna regla de Dune lo ve. La regla completa está en [conventions.md](../../../docs/conventions.md), "Dónde va cada cosa".
 - **En otro proceso**, no hay transacción compartida:
   - **Para decidir**, se pide por su endpoint interno (`/internal/v1`), antes de abrir la transacción.
   - **Para mostrar**, se lee una proyección propia que alimentan sus eventos. DUNE0024 rechaza una lectura que llama a otro proceso.
@@ -63,7 +64,7 @@ Cada condición es objetiva: si se da, el patrón entra aunque la feature sea ch
 
 - **Dominio.** La entidad protege sus reglas: setters privados, un constructor privado y un método de creación por caso, que registra su evento, como `backend/Features/Auth/Domain/AccountClosure.cs`. El handler llama a esos métodos; no cambia campos sueltos.
 - **Eventos.** Publicá un hecho cuando otra feature tiene que reaccionar, no para avisar a quien ya llamó. Si la otra feature corre en este proceso, usá `contract`. Si corre en otro proceso, el evento viaja por el bus y cada lado tiene su copia del tipo; el contrato es el nombre y la versión de `MessageNames/`.
-- **Dueño de cada dato.** Cada tabla es de una sola feature. Las otras guardan su id, sin navegación ni clave foránea, y piden lo demás como dice la regla por proceso (arriba). Si los datos son de un usuario, la feature nace con `--con-dueño`: así participa del cierre de cuenta y borra lo suyo. Una tabla con dueño escrita a mano declara `builder.ErasedWithOwner(e => e.OwnerId)` en su configuración, y la feature registra su `IAccountClosureParticipant`: DUNE0039 no compila sin las dos.
+- **Dueño de cada dato.** Cada tabla es de una sola feature. Las otras guardan su id, sin navegación ni clave foránea, y piden lo demás como dice la regla por proceso (arriba). Si los datos son de un usuario, la feature nace con `--con-dueño`: así participa del cierre de cuenta y borra lo suyo. Una entidad con dueño escrita a mano implementa `IOwnedResource` (sin eso, DUNE0037, DUNE0038 y DUNE0039 no la ven), declara `builder.ErasedWithOwner(e => e.OwnerId)` en su configuración, y la feature registra su `IAccountClosureParticipant`: DUNE0039 no compila sin las dos últimas.
 - **Permisos.** Los declara la feature dueña, en `Access/<Feature>Permissions.cs`, y toda slice los chequea:
   - El alta pide `<Feature>Permissions.Create` con `IAuthModule.HasPermissionAsync` antes de crear.
   - La slice que carga un recurso con dueño (`IOwnedResource`) por su Id responde 404 si no existe, y después deja pasar al dueño o a quien tenga el permiso con `IAuthModule.CanAccessAsync`; si no, 403.

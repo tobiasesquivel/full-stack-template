@@ -25,7 +25,7 @@ Auth y Users son el ejemplo vivo de cada patrón: comando, query, evento, contra
 
 Cada patrón del proyecto es el estándar, aunque la feature sea chica. Cada uno tiene una condición objetiva y un mecanismo que lo garantiza; el detalle está en la skill `agregar-feature` ([SKILL.md](.agents/skills/agregar-feature/SKILL.md), "Qué cumple cada feature").
 
-- **Toda feature:** comandos y consultas separados (DUNE0031, DUNE0019), entidad con invariantes (la de `feature --con-dueño`) y permisos declarados y chequeados (DUNE0037).
+- **Toda feature:** comandos y consultas separados (DUNE0031, DUNE0019), entidad con invariantes (la de `feature --con-dueño`) y permisos declarados y chequeados (DUNE0035, DUNE0037).
 - **Si expone un alta, una edición o un listado:** alta idempotente (DUNE0016), edición con concurrencia optimista (DUNE0038), listado con paginación keyset (`feature --con-dueño` lo trae; `Queryable.Skip` está prohibido) y consulta que proyecta sin rastrear (DUNE0019).
 - **Si guarda datos de un usuario:** se borra con su dueño y participa del cierre de cuenta (`feature --con-dueño`, DUNE0039).
 - **Si reacciona a otra feature:** por eventos y contracts, nunca leyendo su base (DUNE0004).

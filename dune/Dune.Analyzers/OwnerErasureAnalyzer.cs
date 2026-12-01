@@ -18,7 +18,7 @@ public sealed class OwnerErasureAnalyzer : DiagnosticAnalyzer
     private const string Participant = "IAccountClosureParticipant";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        ImmutableArray.Create(DuneDiagnostics.OwnerErasure);
+        ImmutableArray.Create(DuneDiagnostics.OwnerErasure, DuneDiagnostics.ClosureParticipant);
 
     public override void Initialize(AnalysisContext context)
     {
@@ -76,7 +76,7 @@ public sealed class OwnerErasureAnalyzer : DiagnosticAnalyzer
                         .First();
 
                     end.ReportDiagnostic(Diagnostic.Create(
-                        DuneDiagnostics.OwnerErasure,
+                        DuneDiagnostics.ClosureParticipant,
                         first.Location,
                         feature.Key,
                         $"borra filas con su dueño (ErasedWithOwner) y no participa del cierre de cuenta: registrá su participante en {feature.Key}Feature (`services.AddScoped<IAccountClosureParticipant, DeleteOwned{feature.Key}.DeleteOwned{feature.Key}>();`, que genera `feature {feature.Key} --con-dueño` de tools/Molde) o, si participa de otra forma (desde otro proceso por el bus, o porque es Auth o Users, que hacen el cierre), declaralo con [DuneExemption(DuneCheck.ClosureParticipant, \"motivo\")] en {feature.Key}Feature"));
