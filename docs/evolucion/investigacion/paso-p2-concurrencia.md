@@ -174,6 +174,16 @@
 - **Con `decisions.tsv` (2026-11-16, "Decide Tobi").** Es el único choque real. Lo resuelve el agente por la "Aprobación previa" del tramo y lo anota (punto 8). Si Tobi prefiere conservar `xmin` en `Tasks` y `Projects`, la alternativa es dejar `xmin` en la referencia y usar `int` solo en Molde, pero entonces la referencia y el molde enseñan dos cosas distintas, que es justo lo que el tramo intenta cerrar.
 - **Con ADR-0004, `architecture.md` y `conventions.md`: ninguno.** La versión vive en la entidad, que ya protege sus invariantes con setters privados y un método por transición (`conventions.md:23`). La edición sigue la forma de la transacción del monolito (`conventions.md:122`, `architecture.md:168-175`) y usa la única excepción de flush que ya existe. No entra ninguna librería ni herramienta nueva.
 
+## En qué se apartó el código de esta recomendación
+
+Agregado al cerrar el paso, después de implementarlo. Cada punto tiene su fila en `docs/decisions.tsv`.
+
+- **El handler de edición de Molde no fija `OriginalValue`.** Compara la versión antes de cambiar la entidad, así que el valor original que cargó EF ya es la versión del cliente. `UpdateTask` y `UpdateProject` lo siguen fijando, como antes.
+- **El handler de Molde no responde 200 al reintento.** La entidad generada no tiene campos para comparar el estado: `conventions.md` y la skill piden sumar esa comparación con los campos.
+- **Sí hizo falta una migración de `xmin`.** Con una sola migración la CLI genera `RenameColumn(xmin → Version)`, que DUNE0018 rechaza y PostgreSQL no permite. Salieron dos, generadas y sin editar: `Contract…XminVersion` (Npgsql no emite SQL para `xmin`, medido con `migrations script`) y `Add…Version`, con `DEFAULT 0` y no 1, porque así la genera la CLI.
+- **El release para la API vieja antes de arrancar la nueva** (Compose, una instancia, como T5). La revisión mostró que con los dos releases vivos una versión de uno puede coincidir con la del otro. Ver "Despliegue de P2" en `architecture.md`.
+- **`TaskItem.Update` sigue subiendo la versión en un `PUT` sin cambios**, como hacía `xmin`. Devolver un enum por transición es el paso P7.
+
 ## Qué quedó sin comprobar
 
 - No compilé ni corrí nada. La cadena "alta `Atomic` sin flush → `version` 0 → 409" sale de leer el código generado y del informe de la ronda 1, no de una corrida mía.

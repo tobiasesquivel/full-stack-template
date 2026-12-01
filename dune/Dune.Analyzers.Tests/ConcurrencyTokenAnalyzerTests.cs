@@ -40,6 +40,18 @@ public sealed class ConcurrencyTokenAnalyzerTests
             ("backend/Features/Notes/Domain/Note.cs", Note),
             ("backend/Features/Notes/Persistence/NoteConfiguration.cs", Configuration("Note", "builder.Property(n => n.Version).IsConcurrencyToken(false); builder.Property(n => n.Version).IsRequired().IsConcurrencyToken(true);")),
             ("backend/Features/Users/Domain/Profile.cs", Owned("Users", "Profile", "public string Name { get; set; } = \"\";")),
+            ("backend/Features/Bills/Domain/Bill.cs", Owned("Bills", "Bill", "public int Version { get; private set; }")),
+            ("backend/Features/Bills/Persistence/BillConfiguration.cs", Configuration("Bill", "builder.Property(b => b.Version).Labeled(\"version\").IsConcurrencyToken();", Feature: "Bills")),
+            ("backend/Features/Bills/Persistence/PropertyLabels.cs", """
+                using Microsoft.EntityFrameworkCore.Metadata.Builders;
+                namespace TemplateApp.Features.Bills.Persistence
+                {
+                    public static class PropertyLabels
+                    {
+                        public static PropertyBuilder<T> Labeled<T>(this PropertyBuilder<T> property, string label) => property;
+                    }
+                }
+                """),
             ("backend/Features/Users/Persistence/ProfileConfiguration.cs", Configuration("Profile", "builder.Property(p => p.Name);", Users: true, Exemption: "[DuneExemption(DuneCheck.ConcurrencyToken, \"El perfil no se edita.\")]")),
             ("backend/Features/Notes/Domain/Tag.cs", """
                 using System;

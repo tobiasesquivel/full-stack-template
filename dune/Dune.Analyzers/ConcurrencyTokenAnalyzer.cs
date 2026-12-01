@@ -123,10 +123,10 @@ public sealed class ConcurrencyTokenAnalyzer : DiagnosticAnalyzer
             return null;
         }
 
-        var receiver = invocation.Instance;
+        var receiver = Receiver(invocation);
         while (receiver is IInvocationOperation call && !call.TargetMethod.Name.Equals("Property", StringComparison.Ordinal))
         {
-            receiver = call.Instance;
+            receiver = Receiver(call);
         }
 
         return receiver is IInvocationOperation { Arguments.Length: 1 } property
@@ -137,6 +137,12 @@ public sealed class ConcurrencyTokenAnalyzer : DiagnosticAnalyzer
                 .FirstOrDefault(candidate => candidate.Name.Equals(VersionName, StringComparison.Ordinal))
             : null;
     }
+
+    private static IOperation? Receiver(IInvocationOperation call) =>
+        call.Instance
+        ?? (call.TargetMethod.IsExtensionMethod && call.Arguments.Length > 0
+            ? call.Arguments[0].Value is IConversionOperation conversion ? conversion.Operand : call.Arguments[0].Value
+            : null);
 
     private static bool TurnsTheTokenOn(IInvocationOperation invocation) =>
         invocation.Arguments.All(argument => argument.Value.ConstantValue is { HasValue: true, Value: true });
