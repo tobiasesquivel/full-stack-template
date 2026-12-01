@@ -4,7 +4,7 @@ Registro vivo del [plan](plan.md). El agente lo actualiza al cerrar cada paso.
 
 ## Paso actual
 
-**Prueba del template (tramo autónomo).** P0 cerró con el PR #136 y P1 con el PR #140. Corre la ronda 1: el pedido 1 terminó (ver abajo) y corre el pedido 2 en `taskboard-a` y `taskboard-b`. Los arreglos P1 a P9 van de a uno. Ver la sección "Prueba del template".
+**Prueba del template (tramo autónomo).** P0 cerró con el PR #136, P1 con el PR #140 y P2 con el PR #141. Corre la ronda 1: el pedido 1 terminó (ver abajo) y corre el pedido 2 en `taskboard-a` y `taskboard-b`. Los arreglos P1 a P9 van de a uno. Ver la sección "Prueba del template".
 
 **La Fase T terminó.** T0 cerró con el PR #126, T1, T2 y T3 el 2026-11-27, T4, T5, T6, T7 y T8 el 2026-11-28 y T9 el 2026-11-30. Con T9 terminó el tramo autónomo de la fase Template (`AGENTS.md`, "Modo autónomo"). Ahora corre el tramo de la prueba del template (arriba). El paso 30 sigue bloqueado por la decisión de Tobi, como dice el párrafo de abajo, y se trabaja con la regla 11.
 
@@ -131,7 +131,7 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 |---|---|---|---|
 | P0 | `AGENTS.md`: todo el template es el estándar de cada proyecto, y el tramo autónomo de la prueba | cerrado | PR #136 |
 | P1 | Los permisos se chequean: Molde genera handlers que chequean dueño o permiso, y Dune lo exige | cerrado | PR #140; `artifacts/verify-template/p1-permisos/` (proyecto generado: piezas, violación DUNE0037 y 13/13 tests de `Customers`), `p1-permisos-check-3/` (check-all sin e2e) |
-| P2 | Concurrencia optimista desde Molde: la entidad trae su versión y la edición responde 409; `Tasks` y `Projects` dejan `xmin` y usan el mismo mecanismo, con un test que encadena la versión del alta. Si cambia el tipo de `version` en una respuesta, corren las e2e (regla 3) | pendiente | |
+| P2 | Concurrencia optimista desde Molde: la entidad trae su versión y la edición responde 409; `Tasks` y `Projects` dejan `xmin` y usan el mismo mecanismo, con un test que encadena la versión del alta. Si cambia el tipo de `version` en una respuesta, corren las e2e (regla 3) | cerrado | PR #141; `artifacts/verify-template/p2-concurrencia/` (proyecto generado: 13/13 de `Customers`, violación con `xmin` y DUNE0038 en el repo), `p2-concurrencia-check-4/` (check-all con e2e: .NET 989/989 y 380/380, launch, doctor y API PASS; e2e 39 pasan, 2 no corren y falla la conocida de `projects.spec.ts`) |
 | P3 | Las condiciones de cada patrón viajan al `AGENTS.md` y a la skill del proyecto, con la regla por proceso para los datos de otra feature (mismo proceso: su contrato, en lote por página para mostrar y en la misma transacción para decidir, escrito también en `conventions.md`; otro proceso: endpoint interno para decidir y proyección para mostrar), corregida también en el `AGENTS.md` del laboratorio | pendiente | |
 | P4 | Los docs que viajan no nombran código que no viaja | pendiente | |
 | P5 | Referencia: el alta devuelve `CreatedAt` con la misma precisión que guarda PostgreSQL | pendiente | |
@@ -147,6 +147,7 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 
 Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
+- DUNE0038 no revisa un `Configure` escrito como implementación explícita de `IEntityTypeConfiguration<T>` ni uno heredado de una clase base genérica: la regla busca un método llamado `Configure` en la propia clase. `IsRowVersion` se detecta igual. Visto en la revisión de P2 (ronda 4, bajo). Sin paso asignado.
 - `UserProfile` no tiene versión: `PUT /users/me` edita el perfil sin concurrencia optimista, aunque es una edición de una entidad con dueño. DUNE0038 lo exime con `[DuneExemption(DuneCheck.ConcurrencyToken, ...)]` en `UserProfileConfiguration`. Darle versión cambia el contrato HTTP de Users (backend, frontend y tests, regla 3). Visto en P2. Sin paso asignado.
 - No está escrito si un PUT de proyecto puede restaurar y renombrar a la vez: la referencia lo acepta y el agente A de la prueba lo rechaza (visto en la ronda 1, pedido 2)
 - Las métricas no tienen condición en "Para qué existe" de `AGENTS.md`: `Tasks`, `Auth` y `Users` tienen `Telemetry/*Metrics` y `Projects` no (visto en P0). Falta decidir qué feature lleva métricas propias, o dárselas a `Projects`
@@ -432,6 +433,31 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 - Un nombre de proyecto tiene que usar solo letras ASCII, dígitos y puntos, y empezar con letra (investigación de T7, sección 1.4): `-n 東京` deja vacío el nombre en minúsculas y Compose no arranca (revisión de T7, ronda 3, bajo), `-n Acme.Identité` compila pero `check-host-items` y `check-codegen` rechazan la `é` (ronda 12), y un segmento que es palabra reservada de C# (`-n Acme.event`) no compila (ronda 13). `dotnet new` no valida el nombre; el `AGENTS.md` generado lo dice. Salida posible: que `tools/Molde inicializar` (T8) lo valide; con guion (`-n My-App`) los archivos quedan `My_App.*` y la solución los encuentra, pero no se compiló ni se probó ese caso. Visto en T7. Resuelto en T8: `inicializar` lee el nombre de `fst.json` y lo rechaza antes de tocar nada (`NombresTests`, con `東京`, `Acme.Identité`, `My-App` y `Acme.event`).
 
 ## Cierres
+
+### Paso P2 — 2026-11-30
+- Enseñado: modo autónomo: sin explicación previa.
+- Preguntas: ninguna (modo autónomo).
+- Qué cambió:
+  - **Mecanismo.** Una entidad con dueño trae `int Version`, que `Create` pone en 1 y un `Touch(now)` privado sube en cada transición. Su configuración la marca con `IsConcurrencyToken()`. La versión viaja en cada respuesta, el alta incluida, y la edición responde 409 si quedó vieja.
+  - **Molde.** `feature --con-dueño` trae la versión en la entidad y en su configuración. `--alta` responde 201 con `{ id, version }`. `query --por-id` proyecta la versión. Opción nueva `comando --edicion`: `PUT /{id}`, 404, 403, compara la versión, llama a `Update(now)` y guarda en un `try` que traduce `DbUpdateConcurrencyException` a 409. Su test pide 200 con la versión siguiente y 409 con la misma otra vez. El test del alta comprueba que la versión guardada es 1.
+  - **Referencia.** `TaskItem` y `Project` dejan `xmin`. Dos migraciones generadas por la CLI y sin editar en cada feature: `Contract…XminVersion` (Npgsql no emite SQL para `xmin`, medido) y `Add…Version`. Con una sola, la CLI generaba `RenameColumn(xmin → Version)`. Un test por feature encadena la versión del alta, sin releer. El JSON no cambió de forma, y el frontend no se tocó.
+  - **Dune, DUNE0038** (`ConcurrencyTokenAnalyzer`). La configuración de toda entidad con dueño marca `Version` (un `int` con setter privado) con `IsConcurrencyToken()`, y decide la última llamada de la cadena, también con métodos de extensión en el medio. `IsRowVersion`, `UseXminAsConcurrencyToken` y `[Timestamp]` son error. La excepción va en `<Entidad>Configuration`, porque DUNE0001 no deja que el dominio nombre el atributo. `UserProfile` la usa mientras `PUT /users/me` siga sin versión (pendiente).
+  - **Docs que viajan.** `conventions.md`, la skill `agregar-feature` (`SKILL.md`, `patrones.md`) y el `architecture.md` del proyecto generado. El caso que viaja es lo que genera Molde, porque ninguna feature que viaja edita un recurso con dueño con versión.
+  - **CI del template.** Genera `UpdateCustomer --edicion` y planta una violación: con `IsRowVersion` en `CustomerConfiguration`, el build falla con DUNE0038.
+  - **Despliegue.** El release para la API vieja antes de arrancar la nueva, como T5 ("Despliegue de P2" en `architecture.md`).
+- Por qué: hueco 2 de la ronda 1 (`prueba-template/ronda-1-pedido-1.md`), repetido en el pedido 2. Investigación en `investigacion/paso-p2-concurrencia.md` (EF Core, Npgsql, Wolverine, RFC 9110), con una sección sobre en qué se apartó el código.
+- Revisión independiente:
+  - Ronda 1 (Codex, gpt-6.2-sol): no aprobó por 2 altos y 3 medios o bajos. En un despliegue por tandas, el release viejo escribía sin subir `Version` y el nuevo aceptaba una edición vieja. Tres pruebas de migración no conocían las migraciones nuevas. `IsConcurrencyToken(false)` pasaba DUNE0038. El test generado no ligaba el alta con lo guardado. Se aplicaron: un trigger de transición (rojo sin él), las pruebas, la regla y el test. `UserProfile` quedó como pendiente (regla 7).
+  - Ronda 2 (Codex): no aprobó por 1 alto y 3 medios o bajos. Con los dos releases vivos, una versión de uno puede coincidir con la del otro. `.IsConcurrencyToken().IsConcurrencyToken(false)` pasaba y `.IsRequired().IsConcurrencyToken()` fallaba. Eran dos rondas con la misma causa, así que se revisó la premisa: el cambio de significado de `version` no convive con el release anterior. El repo despliega con Compose y una instancia, y `conventions.md` permite juntar etapas parando la API vieja (como T5). Se sacó el trigger y se escribió el modo de despliegue con su riesgo residual. La regla decide por la última llamada de la cadena.
+  - Ronda 3 (Codex sin cupo; revisor Claude Opus 5.5 nuevo): no aprobó por 1 medio. Un método de extensión en la cadena (`HasColumnName`) daba un falso DUNE0038. Se arregló, con una fixture que estaba roja antes del arreglo.
+  - Ronda 4 (Claude Opus 5.5 nuevo): APRUEBA, con 4 menores. Se aplicaron 3 en los docs: una slice que cambia la entidad es una edición (`--edicion --ruta`), el 400 de un `xmin` que no entra en `int` y el 200 del reintento solo con campos. El cuarto (un `Configure` escrito como implementación explícita) quedó en "Pendientes".
+- Decisiones: filas P2 en `docs/decisions.tsv` (versión del dominio en lugar de `xmin`, que reemplaza la fila del 2026-11-16; migraciones de `xmin` y despliegue parando la API vieja; forma de `--alta` y `--edicion`; DUNE0038 y su excepción; `TaskItem.Update` que sube la versión sin cambios, que queda para P7).
+- Evidencia:
+  - Tests de Molde: `PASS`, 133/133. Tests de Dune: `PASS`, 476/476, con 3 nuevos (fixture válida, violaciones y excepción mal ubicada).
+  - Proyecto generado: `PASS`. Creado con `dotnet new fst` y las piezas de `generar-piezas-fst.sh`, los tests de `Customers` dan 13/13: alta con versión 1, primer `PUT` 200 con la 2 y la misma versión otra vez 409.
+  - Violación deliberada con `xmin` en un comando `Atomic` del monolito: en el proyecto generado, `Customer` con `IsRowVersion` hace fallar el test del alta (`Expected: 1, Actual: 0`; `p2-concurrencia/violacion-xmin-tests.txt`). En el repo, `IsRowVersion` en `TaskItemConfiguration` rompe el build con DUNE0038 (`p2-concurrencia/violacion-dune0038.txt`).
+  - check-all con e2e (`p2-concurrencia-check-4/`, sobre `ec62a7a`): `PASS` en build, gates, .NET 989/989, runtime 380/380, launch, doctor y smoke de la API. e2e `FAIL` solo por la falla conocida de `projects.spec.ts` (39 pasan, 2 no corren), la misma de los pasos 25 a 29. La corrida 3 falló una vez en `PerFeatureContextsTransitionTests` (readiness 503 con la PC cargada), que pasó sola (`p2-concurrencia/transition-solo.txt`).
+  - CI del PR #141: verde en el head que se mergeó, con todos los checks (incluido el job del template: proyecto generado con `--edicion`, violación DUNE0038 y sus tests).
 
 ### Paso P1 — 2026-11-30
 - Enseñado: modo autónomo: sin explicación previa.
