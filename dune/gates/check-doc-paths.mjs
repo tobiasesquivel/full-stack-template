@@ -66,7 +66,7 @@ function ignoredByGit(root, target) {
   return [target, `${target}/`].some(candidate => git(root, ['check-ignore', '--quiet', '--no-index', candidate]).status === 0);
 }
 
-function templateRepository(root, isTemplate) {
+export function templateRepository(root, isTemplate) {
   const config = path.join(root, isTemplate ? TEMPLATE_PROJECT : '', 'fst.json');
   if (!existsSync(config)) return null;
   return JSON.parse(readFileSync(config, 'utf8')).repositorio?.replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase() ?? null;
@@ -213,7 +213,7 @@ function resolveLink(target, doc, { paths, folders }) {
   return { resolved, exists: target.endsWith('/') ? folders.has(resolved) : paths.has(resolved), ignoreAs: [resolved] };
 }
 
-function templateLink(url, repository) {
+export function templateLink(url, repository) {
   if (!repository) return null;
   const match = url.match(/^(?:https?:)?\/\/([^?#]+)/i)?.[1]?.match(/^(.+?)\/(blob|tree)\/([^/]+)(?:\/(.*))?$/i);
   if (!match || match[1].toLowerCase() !== repository) return null;

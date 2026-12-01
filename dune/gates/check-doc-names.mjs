@@ -3,7 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { TEMPLATE_CONFIG, TEMPLATE_PROJECT, codePath, projectFiles, sharedDocs } from './check-doc-paths.mjs';
+import { TEMPLATE_CONFIG, TEMPLATE_PROJECT, codePath, projectFiles, sharedDocs, templateLink, templateRepository } from './check-doc-paths.mjs';
 
 const MarkdownIt = createRequire(fileURLToPath(new URL('../package.json', import.meta.url)))('markdown-it');
 const markdownParser = new MarkdownIt({ html: true });
@@ -14,7 +14,6 @@ const CONFIG_FILE = /(?:\.(?:csproj|props|targets|slnx|ya?ml)|(?:^|\/)appsetting
 const CSHARP = /\.cs(?:\.txt)?$/;
 const TOOL_TESTS = /^(?:dune\/Dune\.Analyzers\.Tests|tools\/Molde\.Tests)\//;
 const ABSENT = /<!--\s*nombre-no-existe:\s*([^()]*?)\s*\(\s*([^)\s][^)]*)\)\s*-->/g;
-const EXTERNAL_LINK = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const LABORATORY_BLOCK = /<!--#if \(LABORATORIO\) -->[\s\S]*?<!--#endif -->/g;
 
 function parseArgs(argv) {
@@ -31,10 +30,17 @@ function parseArgs(argv) {
 }
 
 function csharpCode(source, { keepStrings }) {
+  return scanCode(source, 0, { keepStrings, untilBrace: false }).code;
+}
+
+function scanCode(source, from, { keepStrings, untilBrace }) {
   let code = '';
-  let i = 0;
+  let depth = 0;
+  let i = from;
   while (i < source.length) {
     const rest = source.slice(i, i + 2);
+    if (untilBrace && source[i] === '}' && depth === 0) return { code, end: i };
+    if (untilBrace && (source[i] === '{' || source[i] === '}')) depth += source[i] === '{' ? 1 : -1;
     if (rest === '//') {
       while (i < source.length && source[i] !== '\n') i += 1;
       continue;
@@ -51,22 +57,45 @@ function csharpCode(source, { keepStrings }) {
       i += 1;
       continue;
     }
-    const quote = literal[1];
-    const start = i;
-    i += literal[0].length;
-    if (quote.length >= 3) {
-      const end = source.indexOf(quote, i);
-      i = end === -1 ? source.length : end + quote.length;
-    } else if (literal[0].includes('@')) {
-      while (i < source.length && !(source[i] === '"' && source[i + 1] !== '"')) i += source[i] === '"' ? 2 : 1;
-      i += 1;
-    } else {
-      while (i < source.length && source[i] !== quote && source[i] !== '\n') i += source[i] === '\\' ? 2 : 1;
-      i += 1;
-    }
-    code += keepStrings ? ` ${source.slice(start, i)} ` : ' ';
+    const skipped = skipLiteral(source, i, literal, keepStrings);
+    code += skipped.code;
+    i = skipped.end;
   }
-  return code;
+  return { code, end: i };
+}
+
+function skipLiteral(source, start, literal, keepStrings) {
+  const quote = literal[1];
+  const verbatim = literal[0].includes('@');
+  const interpolated = literal[0].includes('$');
+  let holes = '';
+  let i = start + literal[0].length;
+  if (quote.length >= 3) {
+    const end = source.indexOf(quote, i);
+    i = end === -1 ? source.length : end + quote.length;
+  } else {
+    while (i < source.length) {
+      const char = source[i];
+      if (interpolated && char === '{' && source[i + 1] !== '{') {
+        const hole = scanCode(source, i + 1, { keepStrings, untilBrace: true });
+        holes += ` ${hole.code}`;
+        i = hole.end + 1;
+      } else if (interpolated && (char === '{' || char === '}') && source[i + 1] === char) {
+        i += 2;
+      } else if (verbatim && char === '"' && source[i + 1] === '"') {
+        i += 2;
+      } else if (verbatim && char === '"') {
+        i += 1;
+        break;
+      } else if (!verbatim && char === '\\') {
+        i += 2;
+      } else {
+        i += 1;
+        if (!verbatim && (char === quote || char === '\n')) break;
+      }
+    }
+  }
+  return { code: ` ${keepStrings ? source.slice(start, i) : ''} ${holes} `, end: i };
 }
 
 function travelledFiles(root, files) {
@@ -103,7 +132,7 @@ function codeIdentifiers(root, files) {
   return identifiers;
 }
 
-function codeMentions(markdown) {
+function codeMentions(markdown, repository) {
   const lines = markdown.split(/\r?\n/);
   const names = [];
   const declared = [];
@@ -119,7 +148,7 @@ function codeMentions(markdown) {
     const links = [];
     for (const child of block.children) {
       if (child.type === 'html_inline') addDeclarations(child.content, lines.findIndex((line, index) => index >= (block.map?.[0] ?? 0) && line.includes(child.content)));
-      else if (child.type === 'link_open') links.push(EXTERNAL_LINK.test(child.attrGet('href') ?? ''));
+      else if (child.type === 'link_open') links.push(templateLink(child.attrGet('href') ?? '', repository) !== null);
       else if (child.type === 'link_close') links.pop();
       else if (child.type === 'code_inline') {
         const text = child.content.trim();
@@ -137,8 +166,8 @@ function codeMentions(markdown) {
   return { names, declared };
 }
 
-function checkDoc(doc, markdown, { identifiers, templateOnly, pinned, exact }) {
-  const { names, declared } = codeMentions(markdown);
+function checkDoc(doc, markdown, { identifiers, templateOnly, pinned, exact, repository }) {
+  const { names, declared } = codeMentions(markdown, repository);
   const used = new Set();
   const violations = [];
   for (const name of names) {
@@ -172,15 +201,16 @@ function main() {
   const docs = isTemplate
     ? [...sharedDocs(root, files), ...files.filter(file => file.startsWith(`${TEMPLATE_PROJECT}/`) && file.endsWith('.md'))]
     : files.filter(file => file.endsWith('.md'));
+  const repository = templateRepository(root, isTemplate);
   const pinned = isTemplate ? 'tree/main/<ruta>, que dotnet new fija al sha de origen' : 'tree/<sha de origen de fst.json>/<ruta>';
   const violations = docs.flatMap(doc => {
     const markdown = readFileSync(path.join(root, doc), 'utf8');
-    return checkDoc(doc, isTemplate ? markdown.replace(LABORATORY_BLOCK, block => block.replace(/[^\n]/g, '')) : markdown, { identifiers, templateOnly, pinned, exact: !isTemplate });
+    return checkDoc(doc, isTemplate ? markdown.replace(LABORATORY_BLOCK, block => block.replace(/[^\n]/g, '')) : markdown, { identifiers, templateOnly, pinned, exact: !isTemplate, repository });
   });
 
   if (violations.length) {
     for (const violation of violations) console.error(violation);
-    console.error(`check-doc-names: FAIL (${violations.length}). Revisa el código en línea de una sola palabra con forma de nombre de C# (identificadores separados por puntos, con "(...)" opcional al final) que tiene una parte en PascalCase de dos palabras o más. Esa parte tiene que aparecer en el código del proyecto (C# y plantillas .cs.txt de Molde fuera de los comentarios, con los strings salvo en dune/ y sin los tests de Dune y Molde; .csproj, .props, .targets, .slnx, .yml y appsettings*.json), ser el texto de un link a una URL o estar declarada con <!-- nombre-no-existe: ... (motivo) -->. En el repo del template, un nombre que existe en el laboratorio y no viaja solo se acepta como link.`);
+    console.error(`check-doc-names: FAIL (${violations.length}). Revisa el código en línea de una sola palabra con forma de nombre de C# (identificadores separados por puntos, con "(...)" opcional al final) que tiene una parte en PascalCase de dos palabras o más. Esa parte tiene que aparecer en el código del proyecto (C# y plantillas .cs.txt de Molde fuera de los comentarios, con los strings salvo en dune/ y sin los tests de Dune y Molde; .csproj, .props, .targets, .slnx, .yml y appsettings*.json), ser el texto de un link al template (el repositorio de fst.json) o estar declarada con <!-- nombre-no-existe: ... (motivo) -->. En el repo del template, un nombre que existe en el laboratorio y no viaja solo se acepta como link.`);
     process.exit(1);
   }
   console.log(`check-doc-names: OK (${docs.length} docs${isTemplate ? ' que viajan, contra el código que viaja' : ''})`);

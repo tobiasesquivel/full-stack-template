@@ -31,7 +31,19 @@ const PROJECT_FILES = {
   'backend/Hosts/Monolith/appsettings.json': '{ "AccountClosure": { "RemoteParticipants": [] } }\n',
   'backend/Hosts/Monolith/Acme.csproj': '<Project><ItemGroup><PackageReference Include="WolverineFx.RabbitMQ" /></ItemGroup></Project>\n',
   'tools/Molde/Plantillas/feature/Entidad.cs.txt': 'internal sealed class {{Entidad}} { public DateTimeOffset UpdatedAt { get; private set; } }\n',
+  'fst.json': JSON.stringify({ template: 'fst', repositorio: REPO }),
   'dune/Dune.Analyzers/Rules.cs': 'internal static class Rules { public const string Text = "SoloEnUnStringDeDune"; }\n',
+  'dune/Dune.Analyzers/Interpolated.cs': [
+    'internal static class Interpolated',
+    '{',
+    '    public static string A => $"{M("FantasmaSolo")}";',
+    '    public static string B => $"{M("//")}"; public static int HuecoReal => 1;',
+    '    public static string C => $@"{{x}} ""{ HuecoVerbatim }"" ";',
+    '    private static string M(string s) => s;',
+    '}',
+    'internal sealed class TipoDespuesDeLaInterpolacion { }',
+    '',
+  ].join('\n'),
   'dune/Dune.Analyzers.Tests/RulesTests.cs': 'public sealed class RulesTests { private const string FixtureSolo = "x"; }\n',
 };
 
@@ -109,6 +121,18 @@ describe('check-doc-names en el proyecto generado', () => {
     assert.equal(result.code, 0, result.output);
   });
 
+  it('lee como código los huecos de una interpolación, con comillas y // adentro, y no sus strings', async () => {
+    const result = await check(project({ 'docs/c.md': 'Ver `HuecoReal`, `HuecoVerbatim` y `TipoDespuesDeLaInterpolacion`.\n' }));
+    assert.equal(result.code, 0, result.output);
+    await assertFails(project({ 'docs/c.md': 'Ver `FantasmaSolo`.\n' }), '"FantasmaSolo" no aparece');
+  });
+
+  it('solo excusa un link al repositorio del template, no a otro sitio', async () => {
+    for (const href of ['https://example.com/LiveOwner.cs', 'mailto:alguien@example.com', 'https://github.com/otro/repo/tree/main/LiveOwner.cs']) {
+      await assertFails(project({ 'docs/c.md': `Ver [\`LiveOwner\`](${href}).\n` }), '"LiveOwner" no aparece');
+    }
+  });
+
   it('falla con una excepción que no corresponde a ningún nombre que falte', async () => {
     await assertFails(project({ 'docs/c.md': 'Ver `UsersModule`.<!-- nombre-no-existe: UsersModule (de más) -->\n' }), 'docs/c.md:1', 'la excepción de "UsersModule" no corresponde');
   });
@@ -127,6 +151,7 @@ const TEMPLATE_JSON = JSON.stringify({
 });
 
 const TEMPLATE_FILES = {
+  '.template.config/proyecto/fst.json': JSON.stringify({ template: 'fst', origen: 'SHA-DEL-TEMPLATE', repositorio: REPO }),
   '.template.config/template.json': TEMPLATE_JSON,
   'backend/Features/Users/UsersModule.cs': 'internal sealed class UsersModule { }\n',
   'backend/Features/Tasks/Domain/LiveOwner.cs': 'internal readonly record struct LiveOwner(string Id);\n',
