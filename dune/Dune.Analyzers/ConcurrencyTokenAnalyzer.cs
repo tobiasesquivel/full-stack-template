@@ -57,8 +57,12 @@ public sealed class ConcurrencyTokenAnalyzer : DiagnosticAnalyzer
         var version = context.OperationBlocks
             .SelectMany(block => block.DescendantsAndSelf())
             .OfType<IInvocationOperation>()
-            .Select(MarkedVersion)
-            .FirstOrDefault(marked => marked is not null);
+            .Select(invocation => (Invocation: invocation, Property: VersionMarkedBy(invocation)))
+            .Where(mark => mark.Property is not null)
+            .OrderBy(mark => mark.Invocation.Syntax.Span.End)
+            .LastOrDefault() is { Property: { } marked } last && TurnsTheTokenOn(last.Invocation)
+                ? marked
+                : null;
         var problem = version switch
         {
             null => $"configura la entidad con dueño '{entity.Name}' sin marcar su versión: `builder.Property(e => e.Version).IsConcurrencyToken();`",
@@ -112,17 +116,30 @@ public sealed class ConcurrencyTokenAnalyzer : DiagnosticAnalyzer
             "lleva [Timestamp], que la base asigna al guardar: en un comando Atomic del monolito la respuesta sale con la versión vieja; usá la versión del dominio con IsConcurrencyToken()"));
     }
 
-    private static IPropertySymbol? MarkedVersion(IInvocationOperation invocation) =>
-        invocation.TargetMethod.Name.Equals("IsConcurrencyToken", StringComparison.Ordinal)
-        && invocation.Arguments.All(argument => argument.Value.ConstantValue is { HasValue: true, Value: true })
-        && invocation.Instance is IInvocationOperation { TargetMethod.Name: "Property" } property
-        && property.Arguments.Length == 1
+    private static IPropertySymbol? VersionMarkedBy(IInvocationOperation invocation)
+    {
+        if (!invocation.TargetMethod.Name.Equals("IsConcurrencyToken", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var receiver = invocation.Instance;
+        while (receiver is IInvocationOperation call && !call.TargetMethod.Name.Equals("Property", StringComparison.Ordinal))
+        {
+            receiver = call.Instance;
+        }
+
+        return receiver is IInvocationOperation { Arguments.Length: 1 } property
             ? property.Arguments[0].Value
                 .DescendantsAndSelf()
                 .OfType<IPropertyReferenceOperation>()
                 .Select(reference => reference.Property)
                 .FirstOrDefault(candidate => candidate.Name.Equals(VersionName, StringComparison.Ordinal))
             : null;
+    }
+
+    private static bool TurnsTheTokenOn(IInvocationOperation invocation) =>
+        invocation.Arguments.All(argument => argument.Value.ConstantValue is { HasValue: true, Value: true });
 
     private static bool IsDomainVersion(IPropertySymbol version) =>
         version.Type.SpecialType == SpecialType.System_Int32

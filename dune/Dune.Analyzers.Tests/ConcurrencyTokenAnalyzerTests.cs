@@ -38,7 +38,7 @@ public sealed class ConcurrencyTokenAnalyzerTests
     {
         var diagnostics = await AnalyzeAsync(
             ("backend/Features/Notes/Domain/Note.cs", Note),
-            ("backend/Features/Notes/Persistence/NoteConfiguration.cs", Configuration("Note", "builder.Property(n => n.Version).IsConcurrencyToken(true);")),
+            ("backend/Features/Notes/Persistence/NoteConfiguration.cs", Configuration("Note", "builder.Property(n => n.Version).IsConcurrencyToken(false); builder.Property(n => n.Version).IsRequired().IsConcurrencyToken(true);")),
             ("backend/Features/Users/Domain/Profile.cs", Owned("Users", "Profile", "public string Name { get; set; } = \"\";")),
             ("backend/Features/Users/Persistence/ProfileConfiguration.cs", Configuration("Profile", "builder.Property(p => p.Name);", Users: true, Exemption: "[DuneExemption(DuneCheck.ConcurrencyToken, \"El perfil no se edita.\")]")),
             ("backend/Features/Notes/Domain/Tag.cs", """
@@ -71,7 +71,7 @@ public sealed class ConcurrencyTokenAnalyzerTests
             ("backend/Features/Cards/Domain/Card.cs", Owned("Cards", "Card", "public int Version { get; set; }")),
             ("backend/Features/Cards/Persistence/CardConfiguration.cs", Configuration("Card", "builder.Property(c => c.Version).IsConcurrencyToken();", Feature: "Cards")),
             ("backend/Features/Pins/Domain/Pin.cs", Owned("Pins", "Pin", "public int Version { get; private set; }")),
-            ("backend/Features/Pins/Persistence/PinConfiguration.cs", Configuration("Pin", "builder.Property(p => p.Version).IsConcurrencyToken(false);", Feature: "Pins")),
+            ("backend/Features/Pins/Persistence/PinConfiguration.cs", Configuration("Pin", "builder.Property(p => p.Version).IsConcurrencyToken().IsConcurrencyToken(false);", Feature: "Pins")),
             ("backend/Features/Notes/Domain/Stamp.cs", """
                 using System.ComponentModel.DataAnnotations;
                 namespace TemplateApp.Features.Notes.Domain

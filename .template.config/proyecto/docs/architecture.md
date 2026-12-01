@@ -80,7 +80,7 @@ Ninguna feature conoce el contexto ni las entidades internas de otra. El cierre 
 Las migraciones avanzan con expand/contract (agregar primero y retirar después), según las convenciones. No se reinicia la base ni se usa `EnsureCreated`.
 
 Toda edición de una entidad con dueño usa concurrencia optimista con una versión que maneja el dominio: `Version` arranca en 1 y sube en cada transición, y EF la compara en el `UPDATE` (`IsConcurrencyToken`).
-La versión viaja en cada respuesta y vuelve en la edición. Una versión vieja da 409 (DUNE0038). No se usa `xmin`, porque Wolverine guarda después del handler y la respuesta saldría con la versión vieja.
+La versión viaja en cada respuesta y vuelve en la edición. Una versión vieja da 409, salvo que el estado guardado ya sea el pedido: ese reintento responde 200 (DUNE0038 exige el token). No se usa `xmin`, porque Wolverine guarda después del handler y la respuesta saldría con la versión vieja.
 
 ## Contratos entre procesos
 
