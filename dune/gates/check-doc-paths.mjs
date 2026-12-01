@@ -5,8 +5,8 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-const TEMPLATE_CONFIG = '.template.config/template.json';
-const TEMPLATE_PROJECT = '.template.config/proyecto';
+export const TEMPLATE_CONFIG = '.template.config/template.json';
+export const TEMPLATE_PROJECT = '.template.config/proyecto';
 const ORIGIN_PLACEHOLDER = ['SHA', 'DEL', 'TEMPLATE'].join('-');
 const RENAMED_ON_CREATE = new RegExp(['Template', 'App'].join(''), 'i');
 const SKILL_ROOTS = ['.agents/skills', '.claude/skills'];
@@ -38,7 +38,7 @@ function git(root, args) {
   return spawnSync('git', args, { cwd: root, encoding: 'utf8' });
 }
 
-function projectFiles(root) {
+export function projectFiles(root) {
   const listed = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
   if (listed.status === 0) return listed.stdout.split('\0').filter(file => file && existsSync(path.join(root, file)));
   const files = [];
@@ -66,13 +66,13 @@ function ignoredByGit(root, target) {
   return [target, `${target}/`].some(candidate => git(root, ['check-ignore', '--quiet', '--no-index', candidate]).status === 0);
 }
 
-function templateRepository(root, isTemplate) {
+export function templateRepository(root, isTemplate) {
   const config = path.join(root, isTemplate ? TEMPLATE_PROJECT : '', 'fst.json');
   if (!existsSync(config)) return null;
   return JSON.parse(readFileSync(config, 'utf8')).repositorio?.replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase() ?? null;
 }
 
-function sharedDocs(root, files) {
+export function sharedDocs(root, files) {
   const template = JSON.parse(readFileSync(path.join(root, TEMPLATE_CONFIG), 'utf8'));
   const patterns = (template.sources ?? [])
     .flatMap(source => (source.modifiers ?? []).flatMap(modifier => modifier.include ?? []))
@@ -86,7 +86,7 @@ function isMediaType(token) {
   return !subtype.includes('.') || subtype.includes('+') || /^(?:vnd|prs|x)[.-]/.test(subtype);
 }
 
-function codePath(code) {
+export function codePath(code) {
   const token = code.trim();
   if (!PATH_TOKEN.test(token) || !/\p{L}/u.test(token) || token.includes('</') || isMediaType(token)) return null;
   if (token.includes('/')) return token;
@@ -213,7 +213,7 @@ function resolveLink(target, doc, { paths, folders }) {
   return { resolved, exists: target.endsWith('/') ? folders.has(resolved) : paths.has(resolved), ignoreAs: [resolved] };
 }
 
-function templateLink(url, repository) {
+export function templateLink(url, repository) {
   if (!repository) return null;
   const match = url.match(/^(?:https?:)?\/\/([^?#]+)/i)?.[1]?.match(/^(.+?)\/(blob|tree)\/([^/]+)(?:\/(.*))?$/i);
   if (!match || match[1].toLowerCase() !== repository) return null;

@@ -41,6 +41,8 @@ node dune/gates/check-runbooks.mjs
 node --test dune/gates/check-runbooks.test.mjs
 node dune/gates/check-doc-paths.mjs
 node --test dune/gates/check-doc-paths.test.mjs
+node dune/gates/check-doc-names.mjs
+node --test dune/gates/check-doc-names.test.mjs
 docker run --rm --entrypoint promtool --volume "$PWD/deploy/prometheus:/etc/prometheus:ro" prom/prometheus:v3.13.5 check config --lint-fatal /etc/prometheus/prometheus.yml
 docker run --rm --entrypoint promtool --volume "$PWD/deploy/prometheus:/etc/prometheus:ro" prom/prometheus:v3.13.5 test rules /etc/prometheus/rules/slo-api.test.yml
 ```

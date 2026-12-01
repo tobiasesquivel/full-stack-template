@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
+#if (LABORATORIO)
 using Microsoft.Extensions.Options;
 using TemplateApp.Features.Users.OrchestrateAccountClosure;
+#endif
 using TemplateApp.Infrastructure.Messaging.Bus;
 using TemplateApp.Infrastructure.Persistence;
 using TemplateApp.Infrastructure.Persistence.Ownership;
@@ -9,6 +11,7 @@ namespace TemplateApp.Tests.Support.Hosts;
 
 internal static class ClosureParticipation
 {
+#if (LABORATORIO)
     public const string Exchange = "users.closure-participants";
     public const string HoldCommand = "users.hold-owner-data";
     public const string ReleaseCommand = "users.release-owner-data";
@@ -16,21 +19,24 @@ internal static class ClosureParticipation
     public const string ReleasedReply = "users.owner-data-released";
     public const string UserEvents = "users.user-events";
     public const string UserDeleted = "users.user-deleted";
+#endif
     private const string Platform = "TemplateApp.Infrastructure.";
     private static readonly string[] Core = ["Auth", "Users"];
 
     public static IReadOnlyList<string> MissingParticipants(ApiPair pair)
     {
+#if (LABORATORIO)
         IReadOnlyList<string> remote = pair.Monolith.Services.GetRequiredService<IOptions<AccountClosureOptions>>().Value.RemoteParticipants;
         return Missing(FactsOf(pair.Monolith.Services), FactsOf(pair.Tasks.Services), remote);
+#else
+        return [.. MissingInMonolith(FactsOf(pair.Monolith.Services))];
+#endif
     }
 
+#if (LABORATORIO)
     public static IReadOnlyList<string> Missing(HostFacts monolith, HostFacts other, IReadOnlyList<string> remote)
     {
-        List<string> missing = [];
-        missing.AddRange(monolith.ErasingFeatures
-            .Where(feature => !Core.Contains(feature) && !monolith.LocalParticipants.Contains(feature))
-            .Select(feature => $"Monolith: {feature} no implementa IAccountClosureParticipant"));
+        List<string> missing = [.. MissingInMonolith(monolith)];
         foreach (string feature in other.ErasingFeatures)
         {
             if (!remote.Contains(feature))
@@ -53,6 +59,12 @@ internal static class ClosureParticipation
 
         return missing;
     }
+
+#endif
+    private static IEnumerable<string> MissingInMonolith(HostFacts monolith) =>
+        monolith.ErasingFeatures
+            .Where(feature => !Core.Contains(feature) && !monolith.LocalParticipants.Contains(feature))
+            .Select(feature => $"Monolith: {feature} no implementa IAccountClosureParticipant");
 
     private static HostFacts FactsOf(IServiceProvider services)
     {
