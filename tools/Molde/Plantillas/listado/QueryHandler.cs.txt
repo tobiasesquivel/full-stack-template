@@ -1,0 +1,46 @@
+using ErrorOr;
+using Microsoft.EntityFrameworkCore;
+using {{Raiz}}.Features.{{Feature}}.Domain;
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+using {{Raiz}}.Shared.Http;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed partial record {{Slice}}Query
+{
+    public sealed class Handler
+    {
+        private readonly {{Feature}}DbContext _db;
+
+        public Handler({{Feature}}DbContext db)
+        {
+            _db = db;
+        }
+
+        public async Task<ErrorOr<{{Slice}}Response>> Handle({{Slice}}Query query, CancellationToken ct)
+        {
+            IQueryable<{{Entidad}}> owned = _db.{{DbSet}}.Where(e => e.OwnerId == query.CallerId);
+            if (query.Cursor is not null)
+            {
+                KeysetCursor after = KeysetCursor.Parse(query.Cursor);
+                owned = owned.Where(e => EF.Functions.LessThan(
+                    ValueTuple.Create(e.CreatedAt, e.Id),
+                    ValueTuple.Create(after.CreatedAt, after.Id)));
+            }
+
+            List<{{Slice}}Item> items = await owned
+                .OrderByDescending(e => e.CreatedAt)
+                .ThenByDescending(e => e.Id)
+                .Take(query.PageSize + 1)
+                .Select(e => new {{Slice}}Item(e.Id, e.CreatedAt, e.Version))
+                .AsNoTracking()
+                .ToListAsync(ct);
+
+            if (items.Count <= query.PageSize)
+                return new {{Slice}}Response(items, null);
+
+            items.RemoveAt(query.PageSize);
+            return new {{Slice}}Response(items, KeysetCursor.Encode(items[^1].CreatedAt, items[^1].Id));
+        }
+    }
+}

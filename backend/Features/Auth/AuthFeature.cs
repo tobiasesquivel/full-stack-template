@@ -18,9 +18,11 @@ using TemplateApp.Infrastructure.Messaging.Mediator;
 using TemplateApp.Infrastructure.Messaging.Outbox;
 using TemplateApp.Infrastructure.Persistence;
 using TemplateApp.Infrastructure.Persistence.Initialization;
+using TemplateApp.Shared.Architecture;
 
 namespace TemplateApp.Features.Auth;
 
+[DuneExemption(DuneCheck.ClosureParticipant, "Auth hace el cierre de cuenta: es el pivote de la saga y borra la cuenta, con sus roles y sus sesiones, en DecideAccountClosure.")]
 internal sealed class AuthFeature : IFeature
 {
     public const string RateLimitPolicy = "auth";

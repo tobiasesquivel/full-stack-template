@@ -572,6 +572,38 @@ jobs:
             exit 1
           fi
           git checkout -- "$configuration"
+      - name: Una feature con datos de un usuario que no participa del cierre hace fallar a Dune (DUNE0039)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          feature=backend/Features/Customers/CustomersFeature.cs
+          sed -i '/AddScoped<IAccountClosureParticipant,/d' "$feature"
+          if grep -q "IAccountClosureParticipant," "$feature"; then echo "::error::no pude sacar el participante de $feature"; exit 1; fi
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation-erasure.log" 2>&1; then
+            echo "::error::Dune no falló con una feature que borra filas con su dueño y no participa del cierre"
+            exit 1
+          fi
+          if ! grep -q "DUNE0039" "$RUNNER_TEMP/violation-erasure.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation-erasure.log"
+            echo "::error::el build falló, pero no por DUNE0039"
+            exit 1
+          fi
+          git checkout -- "$feature"
+      - name: Un listado que pagina por offset hace fallar al build (RS0030, Queryable.Skip)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          handler=backend/Features/Customers/ListCustomers/ListCustomersQueryHandler.cs
+          sed -i 's/\.Take(query.PageSize + 1)/.Skip(0).Take(query.PageSize + 1)/' "$handler"
+          if ! grep -q "Skip(0)" "$handler"; then echo "::error::no pude plantar el Skip en $handler"; exit 1; fi
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation-offset.log" 2>&1; then
+            echo "::error::el build no falló con un listado que pagina por offset"
+            exit 1
+          fi
+          if ! grep -q "RS0030" "$RUNNER_TEMP/violation-offset.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation-offset.log"
+            echo "::error::el build falló, pero no por RS0030"
+            exit 1
+          fi
+          git checkout -- "$handler"
       - name: Una ruta inexistente a propósito en un doc que viaja hace fallar a check-doc-paths
         working-directory: ${{ runner.temp }}/Acme.Shop
         run: |

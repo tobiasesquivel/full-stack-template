@@ -6,7 +6,7 @@ public static class PiezaSlice
 {
     public static Resultado Planear(Proyecto proyecto, Argumentos argumentos, bool esQuery)
     {
-        argumentos.Admite("feature", "ruta", "alta", "por-id", "edicion", "edición", "permiso", "entidad");
+        argumentos.Admite("feature", "ruta", "alta", "por-id", "edicion", "edición", "listado", "permiso", "entidad");
         string slice = argumentos.Nombre("el nombre de la slice, verbo + sustantivo (CreateInvoice)");
         string feature = argumentos.Requerida("feature");
         proyecto.ExigirFeature(feature);
@@ -14,6 +14,7 @@ public static class PiezaSlice
         bool alta = argumentos.Bandera("alta");
         bool porId = argumentos.Bandera("por-id");
         bool edicion = argumentos.Bandera("edicion", "edición");
+        bool listado = argumentos.Bandera("listado");
         string? permiso = argumentos.Opcional("permiso");
         string? entidad = argumentos.Opcional("entidad");
         if (alta && esQuery)
@@ -24,28 +25,35 @@ public static class PiezaSlice
             throw new MoldeException("--edicion es de un comando: una query no edita");
         if (edicion && (alta || porId))
             throw new MoldeException("--edicion no va con --alta ni con --por-id: ya carga la entidad por su id y la edita con su versión");
+        if (listado && !esQuery)
+            throw new MoldeException("--listado es de una query: un listado lee");
+        if (listado && porId)
+            throw new MoldeException("--listado no va con --por-id: el listado devuelve las entidades de quien llama, de a una página, y --por-id carga una sola");
         if (permiso is not null && !porId && !edicion)
-            throw new MoldeException("--permiso va con --por-id o --edicion: el alta pide siempre el permiso Create de su feature");
-        if (entidad is not null && !alta && !porId && !edicion)
-            throw new MoldeException("--entidad va con --alta, --por-id o --edicion");
+            throw new MoldeException(listado
+                ? "--permiso no va con --listado: el listado filtra por el dueño en la consulta y no pide permiso, así un permiso administrativo no amplía la lista personal"
+                : "--permiso va con --por-id o --edicion: el alta pide siempre el permiso Create de su feature");
+        if (entidad is not null && !alta && !porId && !edicion && !listado)
+            throw new MoldeException("--entidad va con --alta, --por-id, --edicion o --listado");
 
         var plan = new Plan(proyecto);
         Acceso? acceso = alta || porId || edicion
             ? Acceso.Leer(plan, feature, alta, edicion, entidad, alta ? Acceso.PermisoDeAlta : permiso ?? (esQuery ? "Read" : "Update"))
             : null;
-        string ruta = argumentos.Opcional("ruta") ?? ((porId && esQuery) || edicion ? string.Empty : "/" + Nombres.Kebab(slice));
-        PlanearEn(plan, feature, slice, ruta, esQuery, acceso);
+        Listado? lista = listado ? Acceso.Listado(plan, feature, entidad) : null;
+        string ruta = argumentos.Opcional("ruta") ?? ((porId && esQuery) || edicion || listado ? string.Empty : "/" + Nombres.Kebab(slice));
+        PlanearEn(plan, feature, slice, ruta, esQuery, acceso, lista);
 
-        IReadOnlyList<string> entidades = acceso is null ? Acceso.EntidadesConDueño(plan, feature) : [];
+        IReadOnlyList<string> entidades = acceso is null && lista is null ? Acceso.EntidadesConDueño(plan, feature) : [];
         return new Resultado(
             plan,
             [],
             entidades.Count == 0
                 ? []
-                : [$"{feature} tiene una entidad con dueño ({string.Join(", ", entidades)}) y {slice} no chequea el acceso: si la slice da de alta una, generala con --alta; si la edita, con --edicion; si carga una por su id, con --por-id. Si escribís esa carga o esa alta a mano, DUNE0037 no compila sin el chequeo de dueño o permiso."]);
+                : [$"{feature} tiene una entidad con dueño ({string.Join(", ", entidades)}) y {slice} no chequea el acceso: si la slice da de alta una, generala con --alta; si la edita, con --edicion; si carga una por su id, con --por-id; si lista las de quien llama, con --listado. Si escribís esa carga o esa alta a mano, DUNE0037 no compila sin el chequeo de dueño o permiso."]);
     }
 
-    public static void PlanearEn(Plan plan, string feature, string slice, string ruta, bool esQuery, Acceso? acceso = null)
+    public static void PlanearEn(Plan plan, string feature, string slice, string ruta, bool esQuery, Acceso? acceso = null, Listado? listado = null)
     {
         Proyecto proyecto = plan.Proyecto;
         proyecto.ExigirSliceNueva(feature, slice);
@@ -86,11 +94,18 @@ public static class PiezaSlice
             acceso.PlanearErrores(plan, feature);
             acceso.PlanearContratoDeAuth(plan);
         }
+        else if (listado is not null)
+        {
+            variante = "listado";
+            valores
+                .Con("Entidad", listado.Entidad)
+                .Con("DbSet", listado.DbSet);
+        }
 
         string mensaje = slice + (esQuery ? "Query" : "Command");
         string carpeta = Path.Combine(proyecto.Feature(feature), slice);
         string[] piezas = esQuery
-            ? ["Query", "QueryHandler", "QueryValidator", "Endpoint", "Response", "Tests"]
+            ? ["Query", "QueryHandler", "QueryValidator", "Endpoint", "Response", "Item", "Tests"]
             : ["Command", "CommandHandler", "CommandValidator", "Endpoint", "Request", "Response", "Tests"];
         foreach (string pieza in piezas.Where(p => Plantillas.Existe($"{variante}/{p}.cs") || Plantillas.Existe($"{tipo}/{p}.cs")))
         {

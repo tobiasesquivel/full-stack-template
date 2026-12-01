@@ -77,6 +77,8 @@ Cada contexto guarda tablas e historial de migraciones en su schema (espacio de 
 Entre features se guardan identificadores, sin navegaciones ni FK (claves foráneas). Dentro de Auth, las sesiones sí tienen FK y borrado en cascada.
 Auth crea y consulta perfiles por `IUsersModule`. Users consulta cuentas y permisos por `IAuthModule`.
 Ninguna feature conoce el contexto ni las entidades internas de otra. El cierre de cuenta coordina los borrados entre módulos.
+Una feature con datos de un usuario los marca con `ErasedWithOwner` y registra su `IAccountClosureParticipant`; DUNE0039 no compila sin las dos. Auth y Users hacen el cierre y lo declaran con una excepción.
+Para decidir con un dato de otra feature del mismo proceso, el comando lo pide a su puerta dentro de su transacción, con `FOR SHARE`; para mostrarlo, lo pide en un lote por página (regla por proceso, en las convenciones).
 Las migraciones avanzan con expand/contract (agregar primero y retirar después), según las convenciones. No se reinicia la base ni se usa `EnsureCreated`.
 
 Toda edición de una entidad con dueño usa concurrencia optimista con una versión que maneja el dominio: `Version` arranca en 1 y sube en cada transición, y EF la compara en el `UPDATE` (`IsConcurrencyToken`).

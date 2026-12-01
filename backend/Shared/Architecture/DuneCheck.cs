@@ -8,4 +8,5 @@ public enum DuneCheck
     TransactionOwner,
     OwnedResourceAccess,
     ConcurrencyToken,
+    ClosureParticipant,
 }

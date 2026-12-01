@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -39,6 +41,20 @@ internal static class BannedApiHost
         TestReferences.ThrowOnFixtureErrors(compilation);
 
         return await compilationWithAnalyzers.GetAnalyzerDiagnosticsAsync();
+    }
+
+    public static string RealBannedSymbols()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, "dune", "BannedSymbols.txt");
+            if (File.Exists(candidate))
+            {
+                return File.ReadAllText(candidate);
+            }
+        }
+
+        throw new InvalidOperationException("dune/BannedSymbols.txt not found above the test output.");
     }
 
     private sealed class InMemoryAdditionalText : AdditionalText

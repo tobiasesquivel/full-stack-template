@@ -19,9 +19,11 @@ public static class Cli
               (409 si quedó vieja), llama a su transición Update, que sube la versión, y responde la nueva.
               --por-id: POST /{id}/<ruta>; carga la entidad (404 si no existe) y deja pasar al dueño o a quien
               tenga el permiso (403 si no): Update si no pasás --permiso. Sus tests cubren 403, 404 y el rol con el permiso.
-          query <Slice> --feature <Feature> [--ruta /<ruta>] [--por-id [--permiso <Permiso>]] [--entidad <Entidad>]
+          query <Slice> --feature <Feature> [--ruta /<ruta>] [--por-id [--permiso <Permiso>] | --listado] [--entidad <Entidad>]
               Slice que lee: query, handler, validador, endpoint GET, response y test.
               --por-id: GET /{id}, proyecta la entidad con su dueño y chequea dueño o permiso: Read si no pasás --permiso.
+              --listado: GET de la feature con las entidades de quien llama, de la más nueva a la más vieja, paginadas
+              por keyset (cursor y pageSize, responde { items, nextCursor }) y proyectadas sin rastrear. No pide permiso.
           evento <Evento> --feature <Feature>
               Evento de dominio guardado en el outbox de la feature, con su nombre en MessageNames/.
           contract <Evento> --feature <Feature> --para <Otra> [--slice <Slice>]

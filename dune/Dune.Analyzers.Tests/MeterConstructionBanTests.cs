@@ -13,7 +13,7 @@ public sealed class MeterConstructionBanTests
     public async Task EveryMeterConstructorIsBannedInTheRealList()
     {
         var diagnostics = await BannedApiHost.AnalyzeAsync(
-            RealBannedSymbols(),
+            BannedApiHost.RealBannedSymbols(),
             new List<(string, string)>
             {
                 ("backend/Features/Tasks/Telemetry/TaskMetrics.cs", """
@@ -43,7 +43,7 @@ public sealed class MeterConstructionBanTests
     public async Task AMeterFromTheHostFactoryStaysAllowed()
     {
         var diagnostics = await BannedApiHost.AnalyzeAsync(
-            RealBannedSymbols(),
+            BannedApiHost.RealBannedSymbols(),
             new List<(string, string)>
             {
                 ("backend/Features/Tasks/Telemetry/TaskMetrics.cs", """
@@ -65,19 +65,5 @@ public sealed class MeterConstructionBanTests
             });
 
         Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "RS0030");
-    }
-
-    private static string RealBannedSymbols()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            var candidate = Path.Combine(directory.FullName, "dune", "BannedSymbols.txt");
-            if (File.Exists(candidate))
-            {
-                return File.ReadAllText(candidate);
-            }
-        }
-
-        throw new InvalidOperationException("dune/BannedSymbols.txt not found above the test output.");
     }
 }

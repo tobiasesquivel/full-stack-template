@@ -17,6 +17,7 @@ using TemplateApp.Shared.Architecture;
 namespace TemplateApp.Features.Tasks;
 
 [DuneExemption(DuneCheck.TransactionOwner, "Tasks corre en su propio proceso, sin la integración de EF de Wolverine: cada slice abre y confirma su transacción.")]
+[DuneExemption(DuneCheck.ClosureParticipant, "Tasks corre en su propio proceso y participa del cierre por el bus: HoldOwnerTasks, ReleaseOwnerTasks y DeleteOwnedTasks.")]
 internal sealed class TasksFeature : IFeature
 {
     public const string MonolithService = "Monolith";

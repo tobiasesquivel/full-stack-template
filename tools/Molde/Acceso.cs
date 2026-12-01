@@ -21,15 +21,33 @@ public sealed record Acceso(bool Alta, bool Edicion, string Entidad, string DbSe
 
         string rol = alta ? "User" : RolQueLoTiene(proyecto, archivoDePermisos, permisos, permiso);
         string elegida = ElegirEntidad(plan, feature, entidad, opcion);
-        string contexto = plan.Leer(proyecto.ArchivoDeContexto(feature));
-        Match conjunto = Regex.Match(contexto, $@"\bDbSet<{Regex.Escape(elegida)}>\s+(\w+)");
-        if (!conjunto.Success)
-            throw new MoldeException($"{proyecto.Relativa(proyecto.ArchivoDeContexto(feature))} no expone un DbSet<{elegida}>: la slice lo carga o lo da de alta por ahí");
-
+        string conjunto = ConjuntoDe(plan, feature, elegida, "la slice lo carga o lo da de alta por ahí");
         if (edicion)
             ExigirVersion(plan, feature, elegida);
 
-        return new Acceso(alta, edicion, elegida, conjunto.Groups[1].Value, permiso, rol);
+        return new Acceso(alta, edicion, elegida, conjunto, permiso, rol);
+    }
+
+    public static Listado Listado(Plan plan, string feature, string? entidad)
+    {
+        string elegida = ElegirEntidad(plan, feature, entidad, "--listado");
+        string archivo = Path.Combine(plan.Proyecto.Feature(feature), "Domain", $"{elegida}.cs");
+        string texto = plan.Existe(archivo) ? plan.Leer(archivo) : string.Empty;
+        if (!Regex.IsMatch(texto, @"\bGuid\s+Id\s*\{") || !Regex.IsMatch(texto, @"\bDateTimeOffset\s+CreatedAt\s*\{") || !Regex.IsMatch(texto, @"\bint\s+Version\s*\{"))
+            throw new MoldeException($"--listado pagina por keyset con (CreatedAt, Id) y devuelve la versión, y {plan.Proyecto.Relativa(archivo)} no tiene `public Guid Id`, `public DateTimeOffset CreatedAt` o `public int Version`: la entidad que trae `feature --con-dueño` los tiene, con el índice (OwnerId, CreatedAt, Id) en su configuración; agregalos como ahí y volvé a correr el molde");
+
+        return new Listado(elegida, ConjuntoDe(plan, feature, elegida, "el listado la lee por ahí"));
+    }
+
+    private static string ConjuntoDe(Plan plan, string feature, string entidad, string motivo)
+    {
+        Proyecto proyecto = plan.Proyecto;
+        string contexto = plan.Leer(proyecto.ArchivoDeContexto(feature));
+        Match conjunto = Regex.Match(contexto, $@"\bDbSet<{Regex.Escape(entidad)}>\s+(\w+)");
+        if (!conjunto.Success)
+            throw new MoldeException($"{proyecto.Relativa(proyecto.ArchivoDeContexto(feature))} no expone un DbSet<{entidad}>: {motivo}");
+
+        return conjunto.Groups[1].Value;
     }
 
     public static IReadOnlyList<string> EntidadesConDueño(Plan plan, string feature)
@@ -126,7 +144,7 @@ public sealed record Acceso(bool Alta, bool Edicion, string Entidad, string DbSe
         return entidades.Count switch
         {
             1 => entidades[0],
-            0 => throw new MoldeException($"{opcion} chequea el acceso a una entidad con dueño y {feature}/Domain no tiene ninguna clase que implemente IOwnedResource: generá la feature con `feature {feature} --con-dueño`"),
+            0 => throw new MoldeException($"{opcion} {(opcion == "--listado" ? "lista las entidades con dueño de quien llama" : "chequea el acceso a una entidad con dueño")} y {feature}/Domain no tiene ninguna clase que implemente IOwnedResource: generá la feature con `feature {feature} --con-dueño`"),
             _ => throw new MoldeException($"{feature}/Domain tiene varias entidades con dueño ({string.Join(", ", entidades)}): elegí una con --entidad"),
         };
     }

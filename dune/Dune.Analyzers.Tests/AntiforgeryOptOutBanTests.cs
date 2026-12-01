@@ -40,7 +40,7 @@ public sealed class AntiforgeryOptOutBanTests
     public async Task EveryWayToSkipTheAntiforgeryCheckIsBannedInTheRealList()
     {
         var diagnostics = await BannedApiHost.AnalyzeAsync(
-            RealBannedSymbols(),
+            BannedApiHost.RealBannedSymbols(),
             new List<(string, string)>
             {
                 ("stubs/AspNetCore.cs", AspNetStub),
@@ -75,7 +75,7 @@ public sealed class AntiforgeryOptOutBanTests
     public async Task RequiringTheTokenStaysAllowed()
     {
         var diagnostics = await BannedApiHost.AnalyzeAsync(
-            RealBannedSymbols(),
+            BannedApiHost.RealBannedSymbols(),
             new List<(string, string)>
             {
                 ("stubs/AspNetCore.cs", AspNetStub),
@@ -93,17 +93,4 @@ public sealed class AntiforgeryOptOutBanTests
         Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "RS0030");
     }
 
-    private static string RealBannedSymbols()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            var candidate = Path.Combine(directory.FullName, "dune", "BannedSymbols.txt");
-            if (File.Exists(candidate))
-            {
-                return File.ReadAllText(candidate);
-            }
-        }
-
-        throw new InvalidOperationException("dune/BannedSymbols.txt not found above the test output.");
-    }
 }

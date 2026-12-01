@@ -21,6 +21,18 @@ El proyecto nació del template `fst` de [full-stack-template](https://github.co
 
 Auth y Users son el ejemplo vivo de cada patrón: comando, query, evento, contract, consumidor y saga. El índice está en la skill `agregar-feature`.
 
+## Qué cumple cada feature
+
+Cada patrón del proyecto es el estándar, aunque la feature sea chica. Cada uno tiene una condición objetiva y un mecanismo que lo garantiza; el detalle está en la skill `agregar-feature` ([SKILL.md](.agents/skills/agregar-feature/SKILL.md), "Qué cumple cada feature").
+
+- **Toda feature:** comandos y consultas separados (DUNE0031, DUNE0019), entidad con invariantes (la de `feature --con-dueño`) y permisos declarados y chequeados (DUNE0035, DUNE0037).
+- **Si expone un alta, una edición o un listado:** alta idempotente (DUNE0016), edición con concurrencia optimista (DUNE0038), listado con paginación keyset (`feature --con-dueño` lo trae; `Queryable.Skip` está prohibido) y consulta que proyecta sin rastrear (DUNE0019).
+- **Si guarda datos de un usuario:** se borra con su dueño y participa del cierre de cuenta (`feature --con-dueño`, DUNE0039).
+- **Si reacciona a otra feature:** por eventos y contracts, nunca leyendo su base (DUNE0004).
+- **Si usa un dato de otra feature,** nunca lee su base, y la forma depende de dónde corre la otra:
+  - En este proceso, la pide a su contrato `I<Feature>Module`: para decidir, dentro de la misma transacción y con candado; para mostrar, en un lote por página.
+  - En otro proceso, para decidir la pide por su endpoint interno, y para mostrar lee una proyección propia que alimentan sus eventos (DUNE0024).
+
 ## Reglas
 
 1. **No hay merge autónomo de PRs.** Un agente puede abrir un PR y dejarlo listo; lo mergea una persona.
