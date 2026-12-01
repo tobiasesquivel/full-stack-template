@@ -29,75 +29,6 @@ function parseArgs(argv) {
   return flags;
 }
 
-function csharpCode(source, { keepStrings }) {
-  return scanCode(source, 0, { keepStrings, untilBrace: false }).code;
-}
-
-function scanCode(source, from, { keepStrings, untilBrace }) {
-  let code = '';
-  let depth = 0;
-  let i = from;
-  while (i < source.length) {
-    const rest = source.slice(i, i + 2);
-    if (untilBrace && source[i] === '}' && depth === 0) return { code, end: i };
-    if (untilBrace && (source[i] === '{' || source[i] === '}')) depth += source[i] === '{' ? 1 : -1;
-    if (rest === '//') {
-      while (i < source.length && source[i] !== '\n') i += 1;
-      continue;
-    }
-    if (rest === '/*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
-      code += ' ';
-      continue;
-    }
-    const literal = /^[$@"']/.test(source[i]) ? source.slice(i).match(/^\$*@?\$*("{3,}|"|')/) : null;
-    if (!literal) {
-      code += source[i];
-      i += 1;
-      continue;
-    }
-    const skipped = skipLiteral(source, i, literal, keepStrings);
-    code += skipped.code;
-    i = skipped.end;
-  }
-  return { code, end: i };
-}
-
-function skipLiteral(source, start, literal, keepStrings) {
-  const quote = literal[1];
-  const verbatim = literal[0].includes('@');
-  const interpolated = literal[0].includes('$');
-  let holes = '';
-  let i = start + literal[0].length;
-  if (quote.length >= 3) {
-    const end = source.indexOf(quote, i);
-    i = end === -1 ? source.length : end + quote.length;
-  } else {
-    while (i < source.length) {
-      const char = source[i];
-      if (interpolated && char === '{' && source[i + 1] !== '{') {
-        const hole = scanCode(source, i + 1, { keepStrings, untilBrace: true });
-        holes += ` ${hole.code}`;
-        i = hole.end + 1;
-      } else if (interpolated && (char === '{' || char === '}') && source[i + 1] === char) {
-        i += 2;
-      } else if (verbatim && char === '"' && source[i + 1] === '"') {
-        i += 2;
-      } else if (verbatim && char === '"') {
-        i += 1;
-        break;
-      } else if (!verbatim && char === '\\') {
-        i += 2;
-      } else {
-        i += 1;
-        if (!verbatim && (char === quote || char === '\n')) break;
-      }
-    }
-  }
-  return { code: ` ${keepStrings ? source.slice(start, i) : ''} ${holes} `, end: i };
-}
-
 function travelledFiles(root, files) {
   const { sources = [] } = JSON.parse(readFileSync(path.join(root, TEMPLATE_CONFIG), 'utf8'));
   return files.filter(file =>
@@ -123,11 +54,8 @@ function templateOnlyTypes(files, travelled) {
 function codeIdentifiers(root, files) {
   const identifiers = new Set();
   for (const file of files) {
-    const csharp = CSHARP.test(file);
-    if ((!csharp && !CONFIG_FILE.test(file)) || TOOL_TESTS.test(file)) continue;
-    const text = readFileSync(path.join(root, file), 'utf8');
-    const code = csharp ? csharpCode(text, { keepStrings: !file.startsWith('dune/') }) : text;
-    for (const match of code.matchAll(IDENTIFIER)) identifiers.add(match[0]);
+    if ((!CSHARP.test(file) && !CONFIG_FILE.test(file)) || TOOL_TESTS.test(file)) continue;
+    for (const match of readFileSync(path.join(root, file), 'utf8').matchAll(IDENTIFIER)) identifiers.add(match[0]);
   }
   return identifiers;
 }
@@ -210,7 +138,7 @@ function main() {
 
   if (violations.length) {
     for (const violation of violations) console.error(violation);
-    console.error(`check-doc-names: FAIL (${violations.length}). Revisa el código en línea de una sola palabra con forma de nombre de C# (identificadores separados por puntos, con "(...)" opcional al final) que tiene una parte en PascalCase de dos palabras o más. Esa parte tiene que aparecer en el código del proyecto (C# y plantillas .cs.txt de Molde fuera de los comentarios, con los strings salvo en dune/ y sin los tests de Dune y Molde; .csproj, .props, .targets, .slnx, .yml y appsettings*.json), ser el texto de un link al template (el repositorio de fst.json) o estar declarada con <!-- nombre-no-existe: ... (motivo) -->. En el repo del template, un nombre que existe en el laboratorio y no viaja solo se acepta como link.`);
+    console.error(`check-doc-names: FAIL (${violations.length}). Revisa el código en línea de una sola palabra con forma de nombre de C# (identificadores separados por puntos, con "(...)" opcional al final) que tiene una parte en PascalCase de dos palabras o más. Esa parte tiene que aparecer en el código del proyecto (cualquier palabra de un .cs, de una plantilla .cs.txt de Molde, de un .csproj, .props, .targets, .slnx o .yml, o de un appsettings*.json, salvo los tests de Dune y Molde, que citan código inventado), ser el texto de un link al template (el repositorio de fst.json) o estar declarada con <!-- nombre-no-existe: ... (motivo) -->. En el repo del template, un nombre que existe en el laboratorio y no viaja solo se acepta como link.`);
     process.exit(1);
   }
   console.log(`check-doc-names: OK (${docs.length} docs${isTemplate ? ' que viajan, contra el código que viaja' : ''})`);

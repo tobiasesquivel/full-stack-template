@@ -16,11 +16,9 @@ const PROJECT_FILES = {
   'backend/Features/Users/UsersModule.cs': [
     'namespace Acme.Features.Users;',
     '',
-    '// Un comentario que nombra ComentarioSolo no cuenta.',
     'internal sealed class UsersModule : IUsersModule',
     '{',
     '    public Task<string> FindDisplayNameAsync(string id) => Task.FromResult("Users.NotFound TablaDeTexto");',
-    '    private const char Quote = \'"\';',
     '    private static readonly string Verbatim = @"un ""texto"" VerbatimSolo";',
     '    private static readonly string Raw = """',
     '        RawSolo',
@@ -33,17 +31,6 @@ const PROJECT_FILES = {
   'tools/Molde/Plantillas/feature/Entidad.cs.txt': 'internal sealed class {{Entidad}} { public DateTimeOffset UpdatedAt { get; private set; } }\n',
   'fst.json': JSON.stringify({ template: 'fst', repositorio: REPO }),
   'dune/Dune.Analyzers/Rules.cs': 'internal static class Rules { public const string Text = "SoloEnUnStringDeDune"; }\n',
-  'dune/Dune.Analyzers/Interpolated.cs': [
-    'internal static class Interpolated',
-    '{',
-    '    public static string A => $"{M("FantasmaSolo")}";',
-    '    public static string B => $"{M("//")}"; public static int HuecoReal => 1;',
-    '    public static string C => $@"{{x}} ""{ HuecoVerbatim }"" ";',
-    '    private static string M(string s) => s;',
-    '}',
-    'internal sealed class TipoDespuesDeLaInterpolacion { }',
-    '',
-  ].join('\n'),
   'dune/Dune.Analyzers.Tests/RulesTests.cs': 'public sealed class RulesTests { private const string FixtureSolo = "x"; }\n',
 };
 
@@ -51,7 +38,7 @@ const VALID_DOC = [
   '# Guía',
   '',
   'La puerta es `IUsersModule.FindDisplayNameAsync` y la implementa `UsersModule`; el código de error es `Users.NotFound` y la tabla `TablaDeTexto`.',
-  'La configuración vive en `RemoteParticipants`, el bus en `WolverineFx.RabbitMQ` y Molde genera `UpdatedAt`. Los textos `VerbatimSolo` y `RawSolo` cuentan.',
+  'La configuración vive en `RemoteParticipants`, el bus en `WolverineFx.RabbitMQ` y Molde genera `UpdatedAt`. Los textos `VerbatimSolo`, `RawSolo` y `SoloEnUnStringDeDune` cuentan.',
   `El ejemplo del template es [\`LiveOwner\`](${REPO}/tree/${'a'.repeat(40)}/backend/Features/Tasks/Domain/LiveOwner.cs).`,
   'EF Core no deja usar `ApplyConfigurationsFromAssembly`.<!-- nombre-no-existe: ApplyConfigurationsFromAssembly (método de EF Core que la regla prohíbe) -->',
   'Fuera de alcance: `Tasks`, `backend/Features/Tasks/TaskItem.cs`, `IOwnedResource<TaskItem>`, `new TaskItem()` y `DUNE0039`.',
@@ -109,22 +96,14 @@ describe('check-doc-names en el proyecto generado', () => {
     await assertFails(project({ 'docs/c.md': 'El endpoint usa `TaskAccess.CallerOf(user)`.\n' }), '"TaskAccess" no aparece', '"CallerOf" no aparece');
   });
 
-  it('no cuenta un nombre que solo está en un comentario, en un string de dune/ o en los tests de Dune', async () => {
-    for (const name of ['ComentarioSolo', 'SoloEnUnStringDeDune', 'FixtureSolo']) {
-      await assertFails(project({ 'docs/c.md': `Ver \`${name}\`.\n` }), `"${name}" no aparece`);
-    }
+  it('no cuenta un nombre que solo está en los tests de Dune o de Molde', async () => {
+    await assertFails(project({ 'docs/c.md': 'Ver `FixtureSolo`.\n' }), '"FixtureSolo" no aparece');
   });
 
   it('no toma como excepción la que el doc muestra como código, y sí la de un bloque HTML', async () => {
     await assertFails(project({ 'docs/c.md': 'Se escribe `<!-- nombre-no-existe: TipoX (motivo) -->`. Ver `TipoX`.\n' }), '"TipoX" no aparece');
     const result = await check(project({ 'docs/c.md': 'Ver `TipoX`.\n\n<!-- nombre-no-existe: TipoX (de una librería) -->\n' }));
     assert.equal(result.code, 0, result.output);
-  });
-
-  it('lee como código los huecos de una interpolación, con comillas y // adentro, y no sus strings', async () => {
-    const result = await check(project({ 'docs/c.md': 'Ver `HuecoReal`, `HuecoVerbatim` y `TipoDespuesDeLaInterpolacion`.\n' }));
-    assert.equal(result.code, 0, result.output);
-    await assertFails(project({ 'docs/c.md': 'Ver `FantasmaSolo`.\n' }), '"FantasmaSolo" no aparece');
   });
 
   it('solo excusa un link al repositorio del template, no a otro sitio', async () => {

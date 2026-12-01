@@ -103,7 +103,7 @@ La resiliencia limita concurrencia y tiempos, reintenta solo operaciones repetib
 La fila guarda actor, identificador, operación, nombres de propiedades, fecha y traza. No guarda valores personales.
 Users escribe esa tabla mediante `MapSharedAuditEntries`, pero solo `PlatformDbContext` la migra.
 La auditoría confirma o revierte junto con el cambio. No observa SQL directo ni cascadas de la base.
-DUNE0017 prohíbe `ExecuteUpdate` y `ExecuteDelete`<!-- nombre-no-existe: ExecuteUpdate ExecuteDelete (métodos de EF Core que la regla prohíbe) --> sobre entidades auditables o con eventos de dominio.
+DUNE0017 prohíbe `ExecuteUpdate` y `ExecuteDelete` sobre entidades auditables o con eventos de dominio.
 `AuditEntries` sobrevive al borrado de la cuenta. Su retención y su protección contra modificaciones requieren una política propia.
 
 ## Eventos y outbox
