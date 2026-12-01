@@ -1,6 +1,8 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using TemplateApp.Features.Tasks.Persistence;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Hosts;
@@ -87,6 +89,34 @@ public sealed class UpdateTaskTests : IClassFixture<ApiFixture>
             Assert.Equal(2, updated.Payload.RootElement.GetProperty("version").GetInt32());
 
         var stale = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan", isCompleted = true, version });
+        ProblemAssert.Problem(stale, HttpStatusCode.Conflict, "Task.Conflict");
+    }
+
+    [Fact]
+    public async Task Update_AfterAWriteOfThePreviousReleaseThatLeavesTheVersionAsItWas_Returns409()
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+        SessionResponse created = await alice.SendAsync(HttpMethod.Post, "api/v1/tasks", new { title = "Comprar pan" });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        Assert.NotNull(created.Payload);
+        Guid id;
+        int version;
+        using (created.Payload)
+        {
+            id = created.Payload.RootElement.GetProperty("id").GetGuid();
+            version = created.Payload.RootElement.GetProperty("version").GetInt32();
+        }
+
+        using (IServiceScope scope = _fixture.TasksServices.CreateScope())
+        {
+            TasksDbContext db = scope.ServiceProvider.GetRequiredService<TasksDbContext>();
+            await db.Database.ExecuteSqlAsync(
+                $"""UPDATE tasks."TaskItems" SET "Title" = 'Del release anterior' WHERE "Id" = {id}""",
+                TestContext.Current.CancellationToken);
+        }
+
+        var stale = await alice.SendAsync(HttpMethod.Put, $"api/v1/tasks/{id}", new { title = "Comprar pan integral", isCompleted = false, version });
         ProblemAssert.Problem(stale, HttpStatusCode.Conflict, "Task.Conflict");
     }
 

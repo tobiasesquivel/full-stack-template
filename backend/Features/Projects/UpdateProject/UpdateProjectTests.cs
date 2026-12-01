@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TemplateApp.Features.Projects.Persistence;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Hosts;
 using TemplateApp.Tests.Support.Rows;
@@ -60,6 +63,33 @@ public sealed class UpdateProjectTests : IClassFixture<ApiFixture>
             Assert.Equal(2, Version(renamed.Payload.RootElement));
 
         var stale = await alice.SendAsync(HttpMethod.Put, $"api/v1/projects/{id}", new { name = "Mudanza", isArchived = true, version });
+        ProblemAssert.Problem(stale, HttpStatusCode.Conflict, "Project.Conflict");
+    }
+
+    [Fact]
+    public async Task Update_AfterAWriteOfThePreviousReleaseThatLeavesTheVersionAsItWas_Returns409()
+    {
+        var alice = await RegisteredAsync();
+        SessionResponse created = await alice.SendAsync(HttpMethod.Post, "api/v1/projects", new { name = "Mudanza" });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        Assert.NotNull(created.Payload);
+        Guid id;
+        int version;
+        using (created.Payload)
+        {
+            id = created.Payload.RootElement.GetProperty("id").GetGuid();
+            version = Version(created.Payload.RootElement);
+        }
+
+        using (IServiceScope scope = _fixture.Services.CreateScope())
+        {
+            ProjectsDbContext db = scope.ServiceProvider.GetRequiredService<ProjectsDbContext>();
+            await db.Database.ExecuteSqlAsync(
+                $"""UPDATE projects."Projects" SET "Name" = 'Del release anterior', "NormalizedName" = 'DEL RELEASE ANTERIOR' WHERE "Id" = {id}""",
+                TestContext.Current.CancellationToken);
+        }
+
+        var stale = await alice.SendAsync(HttpMethod.Put, $"api/v1/projects/{id}", new { name = "Mudanza 2026", isArchived = false, version });
         ProblemAssert.Problem(stale, HttpStatusCode.Conflict, "Project.Conflict");
     }
 

@@ -114,6 +114,7 @@ public sealed class ConcurrencyTokenAnalyzer : DiagnosticAnalyzer
 
     private static IPropertySymbol? MarkedVersion(IInvocationOperation invocation) =>
         invocation.TargetMethod.Name.Equals("IsConcurrencyToken", StringComparison.Ordinal)
+        && invocation.Arguments.All(argument => argument.Value.ConstantValue is { HasValue: true, Value: true })
         && invocation.Instance is IInvocationOperation { TargetMethod.Name: "Property" } property
         && property.Arguments.Length == 1
             ? property.Arguments[0].Value

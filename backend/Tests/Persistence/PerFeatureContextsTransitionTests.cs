@@ -21,11 +21,11 @@ public sealed class PerFeatureContextsTransitionTests : IClassFixture<ApiFixture
     [
         ("auth", ["_InitialCreate", "_MoveAuthToSchema", "_AddAccountClosures"]),
         ("users", ["_InitialCreate", "_MoveUsersToSchema", "_AddOutboxMessages", "_AddAccountClosure", "_AddAccountClosureSagas", "_AddAccountClosureGracePeriods", "_ProtectAccountClosureHistory", "_AddAccountClosureParticipants", "_TranslateAccountClosureStates"]),
-        ("tasks", ["_InitialCreate", "_MoveTasksToSchema", "_AddTaskProjectId", "_AddTaskProjectIdIndex", "_AddOutboxMessages", "_AddInboxMessages", "_AddDeletedOwners", "_AddOwnerHolds", "_AddReleasedClosures"]),
+        ("tasks", ["_InitialCreate", "_MoveTasksToSchema", "_AddTaskProjectId", "_AddTaskProjectIdIndex", "_AddOutboxMessages", "_AddInboxMessages", "_AddDeletedOwners", "_AddOwnerHolds", "_AddReleasedClosures", "_ContractXminTaskVersion", "_AddTaskVersion", "_BumpTaskVersionOnLegacyWrites"]),
         ("platform", ["_InitialCreate", "_MovePlatformToSchema"]),
-        ("projects", ["_InitialCreate", "_AddProjectTaskCounters"]),
+        ("projects", ["_InitialCreate", "_AddProjectTaskCounters", "_ContractXminProjectVersion", "_AddProjectVersion", "_BumpProjectVersionOnLegacyWrites"]),
     ];
-    private static readonly string[] ColumnsAddedAfterTheMove = ["ProjectId", "ClosureStatus", "ClosureId", "ClosureReason", "ClosureChangedAt", "ClosesAt"];
+    private static readonly string[] ColumnsAddedAfterTheMove = ["ProjectId", "ClosureStatus", "ClosureId", "ClosureReason", "ClosureChangedAt", "ClosesAt", "Version"];
     private static readonly string[] DataTables =
         ["AspNetUsers", "AspNetUserRoles", "Sessions", "UserProfiles", "TaskItems", "IdempotencyKeys", "AuditEntries"];
     private static readonly string[] TablesBornInTheirFeatureSchema = ["projects.Projects"];

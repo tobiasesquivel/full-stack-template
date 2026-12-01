@@ -147,6 +147,7 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 
 Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
+- Retirar los triggers de transición de P2 (`TaskItems_BumpVersionOnLegacyWrite` y `Projects_BumpVersionOnLegacyWrite`) en una migración `Contract` de un release posterior al de P2, cuando ya no quede código con `xmin` vivo. Hasta entonces cubren la convivencia de los dos releases. Visto en P2. Sin paso asignado.
 - `UserProfile` no tiene versión: `PUT /users/me` edita el perfil sin concurrencia optimista, aunque es una edición de una entidad con dueño. DUNE0038 lo exime con `[DuneExemption(DuneCheck.ConcurrencyToken, ...)]` en `UserProfileConfiguration`. Darle versión cambia el contrato HTTP de Users (backend, frontend y tests, regla 3). Visto en P2. Sin paso asignado.
 - No está escrito si un PUT de proyecto puede restaurar y renombrar a la vez: la referencia lo acepta y el agente A de la prueba lo rechaza (visto en la ronda 1, pedido 2)
 - Las métricas no tienen condición en "Para qué existe" de `AGENTS.md`: `Tasks`, `Auth` y `Users` tienen `Telemetry/*Metrics` y `Projects` no (visto en P0). Falta decidir qué feature lleva métricas propias, o dárselas a `Projects`

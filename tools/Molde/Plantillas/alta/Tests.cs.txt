@@ -37,7 +37,8 @@ public sealed class {{Slice}}Tests : IClassFixture<ApiFixture>
 
         using IServiceScope scope = _fixture.Services.CreateScope();
         {{Feature}}DbContext db = scope.ServiceProvider.GetRequiredService<{{Feature}}DbContext>();
-        Assert.Equal(alice.AuthId, await db.{{DbSet}}.Where(e => e.Id == id).Select(e => e.OwnerId).SingleAsync(TestContext.Current.CancellationToken));
+        var saved = await db.{{DbSet}}.Where(e => e.Id == id).Select(e => new { e.OwnerId, e.Version }).SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((alice.AuthId, 1), (saved.OwnerId, saved.Version));
     }
 
     [Fact]
