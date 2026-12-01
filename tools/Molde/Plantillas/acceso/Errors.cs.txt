@@ -1,0 +1,14 @@
+using ErrorOr;
+
+namespace {{Raiz}}.Features.{{Feature}};
+
+internal static class {{Entidad}}Errors
+{
+    public static Error NotFound(Guid id) => Error.NotFound(
+        code: "{{Entidad}}.NotFound",
+        description: $"{{Entidad}} with ID '{id}' not found.");
+
+    public static readonly Error Forbidden = Error.Forbidden(
+        code: "{{Entidad}}.Forbidden",
+        description: "Access denied.");
+}

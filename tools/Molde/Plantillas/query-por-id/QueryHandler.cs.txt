@@ -1,0 +1,40 @@
+using ErrorOr;
+using Microsoft.EntityFrameworkCore;
+using {{Raiz}}.Features.Auth.Contracts;
+using {{Raiz}}.Features.{{Feature}}.Access;
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+using {{Raiz}}.Shared.Domain;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+internal sealed partial record {{Slice}}Query
+{
+    public sealed class Handler
+    {
+        private readonly {{Feature}}DbContext _db;
+        private readonly IAuthModule _auth;
+
+        public Handler({{Feature}}DbContext db, IAuthModule auth)
+        {
+            _db = db;
+            _auth = auth;
+        }
+
+        public async Task<ErrorOr<{{Slice}}Response>> Handle({{Slice}}Query query, CancellationToken ct)
+        {
+            Owned? found = await _db.{{DbSet}}
+                .Where(e => e.Id == query.Id)
+                .Select(e => new Owned(e.OwnerId, new {{Slice}}Response(e.Id)))
+                .SingleOrDefaultAsync(ct);
+            if (found is null)
+                return {{Entidad}}Errors.NotFound(query.Id);
+
+            if (!await _auth.CanAccessAsync(query.CallerId, found, {{Feature}}Permissions.{{Permiso}}, ct))
+                return {{Entidad}}Errors.Forbidden;
+
+            return found.Response;
+        }
+
+        private sealed record Owned(string OwnerId, {{Slice}}Response Response) : IOwnedResource;
+    }
+}

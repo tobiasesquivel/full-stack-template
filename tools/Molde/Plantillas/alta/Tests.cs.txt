@@ -1,0 +1,59 @@
+using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+using {{Raiz}}.Infrastructure.Access;
+using {{Raiz}}.Tests.Support.Clients;
+using {{Raiz}}.Tests.Support.Hosts;
+using Xunit;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+public sealed class {{Slice}}Tests : IClassFixture<ApiFixture>
+{
+    private readonly ApiFixture _fixture;
+
+    public {{Slice}}Tests(ApiFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task {{Slice}}_Returns204AndSavesTheCallerAsOwner_ForASignedInUser()
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+
+        SessionResponse response = await alice.SendAsync(HttpMethod.Post, "{{RutaDePrueba}}", new { });
+        response.Payload?.Dispose();
+
+        Assert.Equal(HttpStatusCode.NoContent, response.Status);
+        using IServiceScope scope = _fixture.Services.CreateScope();
+        {{Feature}}DbContext db = scope.ServiceProvider.GetRequiredService<{{Feature}}DbContext>();
+        Assert.Equal(1, await db.{{DbSet}}.CountAsync(e => e.OwnerId == alice.AuthId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task {{Slice}}_Returns403_WithoutThePermissionToCreate()
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+        await _fixture.SetRoleAsync(alice.UserName, AppRoles.User, member: false);
+
+        SessionResponse response = await alice.SendAsync(HttpMethod.Post, "{{RutaDePrueba}}", new { });
+        response.Payload?.Dispose();
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.Status);
+    }
+
+    [Fact]
+    public async Task {{Slice}}_Returns401_WithoutASession()
+    {
+        var anonymous = new TestSession(_fixture.CreateClient());
+
+        SessionResponse response = await anonymous.SendAsync(HttpMethod.Post, "{{RutaDePrueba}}", new { });
+        response.Payload?.Dispose();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.Status);
+    }
+}

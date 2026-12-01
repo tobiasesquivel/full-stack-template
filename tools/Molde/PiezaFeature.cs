@@ -65,6 +65,6 @@ public static class PiezaFeature
         return new Resultado(
             plan,
             [new Migracion(feature, "InitialCreate", Inicial: true)],
-            [$"{feature} nace con la query {primera} (GET {"/" + Nombres.Kebab(feature)}), así check-structure ve una slice con su test; reemplazá su respuesta por la lista de verdad o borrala cuando sumes otra slice."]);
+            [$"{feature} nace con la query {primera} (GET {"/" + Nombres.Kebab(feature)}), así check-structure ve una slice con su test; reemplazá su respuesta por la lista de verdad o borrala cuando sumes otra slice." + (conDueño ? $" El alta de la entidad se genera con `comando <Slice> --feature {feature} --alta` y cada slice que la carga por su id con `--por-id`: así chequean el acceso (DUNE0037)." : string.Empty)]);
     }
 }

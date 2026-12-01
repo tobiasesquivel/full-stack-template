@@ -1,0 +1,70 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using {{Raiz}}.Features.{{Feature}}.Domain;
+using {{Raiz}}.Features.{{Feature}}.Persistence;
+using {{Raiz}}.Infrastructure.Access;
+using {{Raiz}}.Tests.Support.Clients;
+using {{Raiz}}.Tests.Support.Hosts;
+using Xunit;
+
+namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
+
+public sealed class {{Slice}}Tests : IClassFixture<ApiFixture>
+{
+    private readonly ApiFixture _fixture;
+
+    public {{Slice}}Tests(ApiFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task {{Slice}}_LetsTheOwnerAndARoleWithThePermissionIn_AndForbidsAnotherUser()
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+        Guid id = await SeedAsync(alice.AuthId);
+        var bob = new TestSession(_fixture.CreateClient());
+        await bob.RegisterAsync(TestAccounts.UniqueName("bob"));
+
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(alice, id));
+        Assert.Equal(HttpStatusCode.Forbidden, await SendAsync(bob, id));
+
+        await _fixture.SetRoleAsync(bob.UserName, AppRoles.{{Rol}}, member: true);
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(bob, id));
+    }
+
+    [Fact]
+    public async Task {{Slice}}_Returns404_ForAnIdThatDoesNotExist()
+    {
+        var alice = new TestSession(_fixture.CreateClient());
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+
+        Assert.Equal(HttpStatusCode.NotFound, await SendAsync(alice, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task {{Slice}}_Returns401_WithoutASession()
+    {
+        var anonymous = new TestSession(_fixture.CreateClient());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(anonymous, Guid.NewGuid()));
+    }
+
+    private static async Task<HttpStatusCode> SendAsync(TestSession session, Guid id)
+    {
+        SessionResponse response = await session.SendAsync(HttpMethod.Get, $"{{RutaDePrueba}}", csrf: false);
+        response.Payload?.Dispose();
+        return response.Status;
+    }
+
+    private async Task<Guid> SeedAsync(string ownerId)
+    {
+        using IServiceScope scope = _fixture.Services.CreateScope();
+        {{Feature}}DbContext db = scope.ServiceProvider.GetRequiredService<{{Feature}}DbContext>();
+        {{Entidad}} entity = {{Entidad}}.Create(ownerId, TimeProvider.System.GetUtcNow());
+        db.{{DbSet}}.Add(entity);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return entity.Id;
+    }
+}

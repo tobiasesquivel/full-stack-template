@@ -6,8 +6,10 @@ molde() { dotnet run --project tools/Molde -- "$@"; }
 
 molde feature Customers --con-dueño
 molde feature Orders
-molde comando RegisterCustomer --feature Customers
-molde query GetCustomer --feature Customers
+molde comando RegisterCustomer --feature Customers --alta
+molde query GetCustomer --feature Customers --por-id
+molde comando ArchiveCustomer --feature Customers --por-id
+molde query GetCustomerStatus --feature Customers
 molde comando PlaceOrder --feature Orders
 molde evento CustomerRegistered --feature Customers
 molde contract CustomerRegistered --feature Customers --para Orders

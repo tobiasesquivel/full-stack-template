@@ -24,6 +24,16 @@ public sealed class Proyecto
 
     public string CarpetaDelMonolito => Path.GetDirectoryName(Monolito)!;
 
+    public string? Pruebas
+    {
+        get
+        {
+            string carpeta = Path.Combine(Backend, "Tests");
+            string[] proyectos = Directory.Exists(carpeta) ? Directory.GetFiles(carpeta, "*.csproj") : [];
+            return proyectos.Length == 1 ? proyectos[0] : null;
+        }
+    }
+
     public static Proyecto Encontrar(string desde)
     {
         for (DirectoryInfo? carpeta = new(desde); carpeta is not null; carpeta = carpeta.Parent)
