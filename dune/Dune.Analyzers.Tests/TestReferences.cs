@@ -9,7 +9,11 @@ namespace Dune.Analyzers.Tests;
 
 internal static class TestReferences
 {
-    public static List<MetadataReference> All()
+    private static readonly Lazy<IReadOnlyList<MetadataReference>> Loaded = new(Load);
+
+    public static IReadOnlyList<MetadataReference> All() => Loaded.Value;
+
+    private static IReadOnlyList<MetadataReference> Load()
     {
         _ = typeof(Microsoft.EntityFrameworkCore.DbContext).Assembly;
         _ = typeof(Microsoft.EntityFrameworkCore.RelationalQueryableExtensions).Assembly;
