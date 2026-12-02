@@ -26,7 +26,7 @@ public static partial class Inicializar
         dotnet.RestaurarHerramientas();
         dotnet.Compilar();
         RehacerMigraciones(proyecto, dotnet, salida);
-        dotnet.RegenerarWolverine();
+        dotnet.RegenerarWolverine(compilar: true);
 
         try
         {

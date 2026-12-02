@@ -21,7 +21,7 @@ async function makeRoot(files) {
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
-describe('check-comments', () => {
+describe('check-comments', { concurrency: true }, () => {
   it('ignores comment shapes inside strings templates regex and urls', () => {
     const ts = `const a = "http://x//y";\nconst r = /a\\/\\/b/;\nconst t = \`hello // not /* x */ \${1 + 2}\`;\nconst u = a + r + t;\nconsole.log(u);\n`;
     const inspected = inspectSource('frontend/src/app/core/sample.ts', ts);

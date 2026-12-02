@@ -2,6 +2,24 @@
 
 Cómo se comprueba que un cambio no rompe nada. Esta es la lista única de comandos de verificación: `AGENTS.md`, la plantilla de PR y `check-all.mjs` apuntan acá.
 
+## Verificar mientras desarrollás
+
+Mientras desarrollás, se verifica con un solo comando, desde la raíz:
+
+```sh
+node tools/verify.mjs
+```
+
+`verify` corre solo los pasos cuyas entradas cambiaron desde la última vez que pasaron en esta carpeta y recuerda lo que pasó en `.verify/`. Compila una vez (sin nodos de MSBuild residentes), corre los tests sin volver a pasar por MSBuild y, si el cambio toca una sola feature, corre solo los tests de esa feature (el namespace `TemplateApp.Features.<Feature>`). Imprime cada paso como `PASS`, `FAIL`, `NOT_RUN` o `CACHED` (pasó antes con este mismo código, cuenta como `PASS`), y deja el log completo de cada uno en `.verify/logs/`.
+
+1. **Verificá con `verify`.** No encadenes `dotnet build`, `dotnet test`, los gates y `node --test` a mano: cada comando suelto vuelve a hacer restore y build, y repite lo que ya pasó.
+2. **No repitas lo que pasó.** Si no cambiaste código, `verify` responde `CACHED` en segundos; `--all` lo fuerza todo y `--fresh` además olvida lo recordado.
+3. **Para iterar sobre un test, corré el ejecutable.** Después de que `verify` compiló: `dotnet backend/Tests/bin/Release/net10.0/TemplateApp.Tests.dll --filter-class <Clase>`. Para un paso solo: `node tools/verify.mjs --only backend-tests`.
+
+Cubre los comandos de [Ejecutar gates](#ejecutar-gates) que dependen del código: el build, las tres suites de .NET (`--max-threads 4`, o lo que diga `TEMPLATEAPP_TEST_THREADS`), `check-codegen` sobre ese build (`--no-build`), `check-host-items`, el verificador de comentarios, los gates de Node con sus tests, `check-secrets`, los dos `promtool` y, del frontend, el build, `format:check`, Vitest y `check-frontend` con su test. La auditoría NuGet corre cuando cambia un proyecto (el restore falla ante un aviso alto o crítico); `npm audit`, el runtime de `verify-template` y las e2e quedan para `check-all` y el CI.
+
+En local, los tests reusan los contenedores de PostgreSQL (sin `fsync`) y RabbitMQ entre corridas: quedan levantados y, al arrancar, la corrida borra las bases y colas que dejaron corridas viejas. `TEMPLATEAPP_TEST_FRESH_CONTAINERS=1` los arranca de cero, como el CI.
+
 ## Ejecutar gates
 
 Esta es la lista única de comandos de verificación. Ejecutalos sin desactivar analyzers ni omitir tests.

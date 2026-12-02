@@ -2,12 +2,14 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-const root = process.cwd();
-const backend = path.join(root, 'backend');
-const failures = [];
-const notes = [];
+let root;
+let backend;
+let failures;
+let notes;
+let listTracked;
 
 function fail(message) {
   failures.push(message);
@@ -371,7 +373,7 @@ function isTrackedArtifact(rel) {
 }
 
 async function checkTrackedArtifacts() {
-  const tracked = await listTrackedPaths();
+  const tracked = await listTracked();
   if (tracked === null) {
     fail('no se pudo inventariar archivos versionados: git ls-files falló (¿repo git disponible?)');
     return;
@@ -490,24 +492,33 @@ async function checkGatewayIsTheOnlyEntrance() {
   }
 }
 
-await checkSlicesHaveTests();
-await checkTestsReferenceTheProduct();
-await checkInternalsOnlyForTests();
-await checkNoBus();
-await checkResiliencePackages();
-await checkNoCrossRequestCache();
-await checkRateLimitExemptionOnlyInHealth();
-await checkEditorconfigSeverities();
-await checkNoToggleAlias();
-await checkTrackedArtifacts();
-await checkNoNestedGit();
-await checkGatewayIsTheOnlyEntrance();
-
-if (failures.length > 0) {
-  console.error('check-structure: FAIL');
-  for (const failure of failures) console.error(`- ${failure}`);
-  process.exit(1);
+export async function checkStructure({ root: target = process.cwd(), tracked } = {}) {
+  root = target;
+  backend = path.join(root, 'backend');
+  failures = [];
+  notes = [];
+  listTracked = tracked ? async () => tracked : listTrackedPaths;
+  await checkSlicesHaveTests();
+  await checkTestsReferenceTheProduct();
+  await checkInternalsOnlyForTests();
+  await checkNoBus();
+  await checkResiliencePackages();
+  await checkNoCrossRequestCache();
+  await checkRateLimitExemptionOnlyInHealth();
+  await checkEditorconfigSeverities();
+  await checkNoToggleAlias();
+  await checkTrackedArtifacts();
+  await checkNoNestedGit();
+  await checkGatewayIsTheOnlyEntrance();
+  if (failures.length > 0) {
+    return { code: 1, output: ['check-structure: FAIL', ...failures.map((failure) => `- ${failure}`)].join('\n') };
+  }
+  return { code: 0, output: ['check-structure: OK', ...notes.map((note) => `- ${note}`)].join('\n') };
 }
 
-console.log('check-structure: OK');
-for (const note of notes) console.log(`- ${note}`);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { code, output } = await checkStructure();
+  if (code === 0) console.log(output);
+  else console.error(output);
+  process.exitCode = code;
+}

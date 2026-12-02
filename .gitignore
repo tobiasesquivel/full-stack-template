@@ -32,3 +32,6 @@ otel-export/
 **/appsettings.*.local.json
 .DS_Store
 Thumbs.db
+
+# Estado local de tools/verify.mjs
+.verify/

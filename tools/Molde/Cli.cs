@@ -33,6 +33,8 @@ public static class Cli
 
         Cada pieza registra lo suyo en <Feature>Feature.cs, compila el monolito y los tests, crea la migración si el modelo
         cambió y corre `codegen write`. --alta, --por-id y --edicion crean la entidad con <Entidad>.Create(ownerId, now).
+        Varias piezas separadas por `+` se escriben en orden y compilan, migran y regeneran una sola vez:
+          feature Pagos --con-dueño + comando CrearPago --feature Pagos --alta + query GetPago --feature Pagos --por-id
         No genera sagas ni procesos propios: Auth y Users son el ejemplo vivo.
         """;
 
@@ -46,26 +48,35 @@ public static class Cli
 
         try
         {
-            Argumentos argumentos = Argumentos.Leer(args);
+            List<Argumentos> piezas = [.. Piezas(args).Select(Argumentos.Leer)];
             Proyecto proyecto = Proyecto.Encontrar(carpeta);
             var procesos = new Procesos(salida);
-            if (argumentos.Comando == "inicializar")
+            if (piezas[0].Comando == "inicializar")
             {
-                Inicializar.Ejecutar(proyecto, argumentos, procesos, salida);
+                if (piezas.Count > 1)
+                    throw new MoldeException("inicializar va solo, sin otras piezas");
+
+                Inicializar.Ejecutar(proyecto, piezas[0], procesos, salida);
                 return 0;
             }
 
-            Resultado resultado = Planear(proyecto, argumentos);
+            var resultados = new List<Resultado>();
             var respaldo = new Respaldo(proyecto);
             try
             {
-                resultado.Plan.Escribir(salida);
-                Terminar(proyecto, resultado, new Dotnet(proyecto, procesos), respaldo);
+                foreach (Argumentos pieza in piezas)
+                {
+                    Resultado resultado = Planear(proyecto, pieza);
+                    resultados.Add(resultado);
+                    resultado.Plan.Escribir(salida);
+                }
+
+                Terminar(resultados, new Dotnet(proyecto, procesos), respaldo, proyecto);
             }
-            catch (Exception error) when (error is MoldeException or IOException or UnauthorizedAccessException)
+            catch (Exception error) when (resultados.Count > 0 && error is MoldeException or IOException or UnauthorizedAccessException)
             {
                 IReadOnlyList<string> sinVolver = respaldo.Restaurar();
-                IReadOnlyList<string> tocados = resultado.Plan.Deshacer();
+                List<string> tocados = [.. resultados.AsEnumerable().Reverse().SelectMany(resultado => resultado.Plan.Deshacer())];
                 string aviso = tocados.Count == 0
                     ? string.Empty
                     : $"; no toqué {string.Join(", ", tocados.Select(proyecto.Relativa))}, que cambiaron mientras corría el molde";
@@ -73,7 +84,7 @@ public static class Cli
                     aviso += $"; no pude devolver {string.Join(", ", sinVolver.Select(proyecto.Relativa))} (¿abiertos por otro programa?): revisalos con git";
                 throw new MoldeException($"{error.Message}\nel molde deshizo lo que escribió (sus archivos y, si llegó a correrlas, la migración de la pieza y el código generado de Wolverine){aviso}; el error del compilador está arriba");
             }
-            foreach (string aviso in resultado.Avisos)
+            foreach (string aviso in resultados.SelectMany(resultado => resultado.Avisos))
                 salida.WriteLine(aviso);
 
             return 0;
@@ -96,11 +107,36 @@ public static class Cli
         _ => throw new MoldeException($"no conozco el comando '{argumentos.Comando}'\n{Uso}"),
     };
 
-    private static void Terminar(Proyecto proyecto, Resultado resultado, Dotnet dotnet, Respaldo respaldo)
+    private static IEnumerable<IReadOnlyList<string>> Piezas(IReadOnlyList<string> args)
+    {
+        var pieza = new List<string>();
+        foreach (string arg in args)
+        {
+            if (arg != "+")
+            {
+                pieza.Add(arg);
+                continue;
+            }
+
+            if (pieza.Count == 0)
+                throw new MoldeException("hay un `+` sin pieza antes");
+
+            yield return pieza;
+            pieza = [];
+        }
+
+        if (pieza.Count == 0)
+            throw new MoldeException("hay un `+` sin pieza después");
+
+        yield return pieza;
+    }
+
+    private static void Terminar(IReadOnlyList<Resultado> resultados, Dotnet dotnet, Respaldo respaldo, Proyecto proyecto)
     {
         dotnet.RestaurarHerramientas();
         dotnet.CompilarConPruebas();
-        foreach (Migracion migracion in resultado.Migraciones)
+        bool migro = false;
+        foreach (Migracion migracion in resultados.SelectMany(resultado => resultado.Migraciones).DistinctBy(migracion => migracion.Feature))
         {
             string contexto = $"{migracion.Feature}DbContext";
             if (!migracion.Inicial && !dotnet.TieneCambiosPendientes(contexto))
@@ -109,9 +145,10 @@ public static class Cli
             string carpeta = Path.Combine(proyecto.Feature(migracion.Feature), "Persistence", "Migrations");
             respaldo.AntesDeMigrar(carpeta, migracion.Nombre, contexto);
             dotnet.AgregarMigracion(migracion.Nombre, contexto, carpeta, $"{proyecto.Nombre}.Features.{migracion.Feature}.Persistence.Migrations");
+            migro = true;
         }
 
         respaldo.AntesDeRegenerarWolverine();
-        dotnet.RegenerarWolverine();
+        dotnet.RegenerarWolverine(compilar: migro);
     }
 }

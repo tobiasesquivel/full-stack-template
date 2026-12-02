@@ -6,20 +6,29 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { checkStructure } from './check-structure.mjs';
 
 const run = promisify(execFile);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(scriptDir, 'check-structure.mjs');
+const indexes = new Map();
 
 async function makeRepo() {
   const dir = await mkdtemp(path.join(tmpdir(), 'dune-structure-'));
+  const written = new Set();
+  const index = new Set();
+  indexes.set(dir, index);
   async function write(rel, content = '') {
     const full = path.join(dir, rel);
     await mkdir(path.dirname(full), { recursive: true });
     await writeFile(full, content);
+    written.add(rel);
   }
   async function git(args) {
-    await run('git', args, { cwd: dir });
+    if (args[0] === 'init') return;
+    if (args[0] !== 'add') throw new Error(`git ${args.join(' ')} no está simulado`);
+    const paths = args.slice(1).filter((arg) => arg !== '-f');
+    for (const rel of paths.includes('.') ? written : paths) index.add(rel);
   }
   return { dir, write, git, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
@@ -115,7 +124,15 @@ async function seedValid(repo) {
   await repo.git(['add', '.']);
 }
 
-async function runGate(dir) {
+let gateTurn = Promise.resolve();
+
+function runGate(dir) {
+  const result = gateTurn.then(() => checkStructure({ root: dir, tracked: [...indexes.get(dir)] }));
+  gateTurn = result.catch(() => {});
+  return result;
+}
+
+async function runCli(dir) {
   try {
     const { stdout } = await run(process.execPath, [script], { cwd: dir });
     return { code: 0, output: stdout };
@@ -124,7 +141,24 @@ async function runGate(dir) {
   }
 }
 
-describe('check-structure', () => {
+describe('check-structure', { concurrency: true }, () => {
+  it('el CLI lee los archivos versionados con git ls-files', async () => {
+    const repo = await makeRepo();
+    try {
+      await seedValid(repo);
+      await run('git', ['init', '-q'], { cwd: repo.dir });
+      await run('git', ['add', '.'], { cwd: repo.dir });
+      assert.equal((await runCli(repo.dir)).code, 0);
+      await repo.write('backend/Features/Tasks/bundle.nupkg', 'x');
+      await run('git', ['add', 'backend/Features/Tasks/bundle.nupkg'], { cwd: repo.dir });
+      const result = await runCli(repo.dir);
+      assert.equal(result.code, 1);
+      assert.match(result.output, /artefactos versionados: backend\/Features\/Tasks\/bundle\.nupkg/);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
   it('acepta un repo colocado y sin residuos', async () => {
     const repo = await makeRepo();
     try {

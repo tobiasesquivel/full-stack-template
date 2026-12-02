@@ -60,26 +60,19 @@ Una feature o una slice nueva nace con `tools/Molde`, no a mano. Seguí la skill
 
 ## Verificación
 
-El CI (`.github/workflows/ci.yml`) corre todo. Los mismos comandos, a mano:
+El CI (`.github/workflows/ci.yml`) corre todo. A mano se verifica con un solo comando:
 
 ```sh
-dotnet build TemplateApp.slnx --configuration Release
-dotnet test TemplateApp.slnx --configuration Release
-node dune/gates/check-codegen.mjs --release
-node dune/gates/check-host-items.mjs
-dotnet run --project dune/Dune.CommentVerifier -- --root .
-npm ci --prefix dune
-node dune/gates/check-comments.mjs --root .
-node dune/gates/check-structure.mjs
-node dune/gates/check-runbooks.mjs
-node dune/gates/check-doc-paths.mjs
-node --test dune/gates/check-doc-paths.test.mjs
-node dune/gates/check-doc-names.mjs
-node --test dune/gates/check-doc-names.test.mjs
-node dune/gates/check-secrets.mjs
+node tools/verify.mjs
 ```
 
-Los tests necesitan Docker (PostgreSQL y RabbitMQ reales). `check-secrets` necesita gitleaks en el `PATH`. Para probar el sistema entero a través del gateway, la primera vez creá `.env` y cambiá en él `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD` (los valores de `.env.example` son de ejemplo y compose publica el puerto de PostgreSQL):
+`verify` corre solo los pasos cuyas entradas cambiaron desde la última vez que pasaron en esta carpeta y recuerda lo que pasó en `.verify/`. Compila una vez, corre los tests sin volver a pasar por MSBuild y, si el cambio toca una sola feature, corre solo los tests de esa feature. Imprime cada paso como `PASS`, `FAIL`, `NOT_RUN` o `CACHED` (pasó antes con este mismo código, cuenta como `PASS`), y deja el log completo de cada uno en `.verify/logs/`.
+
+1. **Verificá solo con `verify`.** No encadenes `dotnet build`, `dotnet test`, los gates y `node --test` a mano: cada comando suelto vuelve a hacer restore y build, y repite lo que ya pasó.
+2. **No repitas lo que pasó.** Si no cambiaste código, `verify` responde `CACHED` en segundos; `--all` lo fuerza todo y `--fresh` además olvida lo recordado.
+3. **Para iterar sobre un test, corré el ejecutable.** Después de que `verify` compiló: `dotnet backend/Tests/bin/Release/net10.0/TemplateApp.Tests.dll --filter-class <Clase>`. Para un paso solo: `node tools/verify.mjs --only backend-tests`.
+
+Los tests necesitan Docker (PostgreSQL y RabbitMQ reales). En local los contenedores quedan levantados y se reusan entre corridas; `TEMPLATEAPP_TEST_FRESH_CONTAINERS=1` los arranca de cero. `check-secrets` necesita gitleaks en el `PATH`. Para probar el sistema entero a través del gateway, la primera vez creá `.env` y cambiá en él `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD` (los valores de `.env.example` son de ejemplo y compose publica el puerto de PostgreSQL):
 
 ```sh
 cp .env.example .env
