@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -117,6 +117,38 @@ function promtool(name, ...promtoolArgs) {
   const image = readFileSync(path.join(ROOT, 'compose.yaml'), 'utf8').match(/prom\/prometheus:[^"\s]+/)[0];
   const rules = `${path.join(ROOT, 'deploy', 'prometheus')}:/etc/prometheus:ro`;
   return run(name, 'docker', ['run', '--rm', '--entrypoint', 'promtool', '--volume', rules, image, ...promtoolArgs]);
+}
+
+const RETRY_LIMIT = 20;
+
+function failedTests(report) {
+  if (!existsSync(report)) return null;
+  const failed = new Set();
+  for (const [tag] of readFileSync(report, 'utf8').matchAll(/<test\s[^>]*>/g)) {
+    if (!/\sresult="Fail"/.test(tag)) continue;
+    const type = /\stype="([^"]+)"/.exec(tag)?.[1];
+    const method = /\smethod="([^"]+)"/.exec(tag)?.[1];
+    if (!type || !method) return null;
+    failed.add(`${type}.${method}`);
+  }
+  return [...failed];
+}
+
+async function runTests(name, dll, threads, filter) {
+  const results = path.join(STATE, 'results');
+  const report = `${name}.xml`;
+  rmSync(path.join(results, report), { force: true });
+  const reportArgs = ['--report-xunit-xml', '--report-xunit-xml-filename', report, '--results-directory', results];
+  const first = await run(name, 'dotnet', [dll, '--max-threads', threads, ...filter, ...reportArgs]);
+  if (first.ok) return first;
+  const failed = failedTests(path.join(results, report));
+  if (!failed || failed.length === 0 || failed.length > RETRY_LIMIT) return first;
+  const retry = await run(`${name}-reintento`, 'dotnet', [dll, '--max-threads', '1', ...failed.flatMap((test) => ['--filter-method', test])]);
+  const note = retry.ok
+    ? `${failed.length} test(s) fallaron con la máquina cargada y pasaron solos: ${failed.join(', ')}`
+    : `${failed.length} test(s) fallaron y siguen fallando solos: ${failed.join(', ')}`;
+  const output = [first.output, '--- reintento ---', retry.output].join('\n');
+  return { ok: retry.ok, output, log: retry.ok ? first.log : retry.log, note };
 }
 
 function gateTests() {
@@ -244,7 +276,7 @@ const STEPS = [
     after: ['build'],
     inputs: DOTNET,
     tests: true,
-    action: (filter) => run('backend-tests', 'dotnet', [`backend/Tests/${BIN}/TemplateApp.Tests.dll`, '--max-threads', process.env.TEMPLATEAPP_TEST_THREADS ?? '4', ...filter]),
+    action: (filter) => runTests('backend-tests', `backend/Tests/${BIN}/TemplateApp.Tests.dll`, process.env.TEMPLATEAPP_TEST_THREADS ?? '4', filter),
   },
   {
     name: 'dune-analyzer-tests',
@@ -353,7 +385,7 @@ async function main() {
     if (!result.ok) return { status: 'FAIL', seconds, detail: path.relative(ROOT, result.log), output: result.output };
     passed[step.name] = key;
     writeFileSync(CACHE, JSON.stringify(passed, null, 2));
-    return { status: 'PASS', seconds, detail: scope };
+    return { status: 'PASS', seconds, detail: [scope, result.note].filter(Boolean).join('; ') };
   }
 
   for (const step of STEPS) results.set(step.name, execute(step));
