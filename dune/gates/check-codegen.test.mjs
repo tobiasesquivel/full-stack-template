@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coverage, targetsFor, verdict } from './check-codegen.mjs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { coverage, targetsFor, toLf, verdict } from './check-codegen.mjs';
 import { discoverHosts } from './hosts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -54,4 +56,20 @@ describe('check-codegen', () => {
       assert.ok(result.message.includes(target.project), result.message);
     });
   }
+});
+
+describe('toLf', () => {
+  it('deja en LF lo que codegen write escribió con CRLF, también en subcarpetas', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'codegen-lf-'));
+    try {
+      mkdirSync(path.join(dir, 'WolverineHandlers'));
+      writeFileSync(path.join(dir, 'WolverineHandlers', 'Handler.cs'), 'a\r\nb\r\n');
+      writeFileSync(path.join(dir, 'Lf.cs'), 'a\nb\n');
+      toLf(dir);
+      assert.equal(readFileSync(path.join(dir, 'WolverineHandlers', 'Handler.cs'), 'utf8'), 'a\nb\n');
+      assert.equal(readFileSync(path.join(dir, 'Lf.cs'), 'utf8'), 'a\nb\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

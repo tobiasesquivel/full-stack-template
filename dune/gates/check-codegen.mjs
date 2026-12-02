@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +41,15 @@ function run(root, cmd, args, env) {
   return result.stdout;
 }
 
+export function toLf(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile()) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    const text = readFileSync(file, 'utf8');
+    if (text.includes('\r\n')) writeFileSync(file, text.replaceAll('\r\n', '\n'));
+  }
+}
+
 function check(root, configuration, target, build) {
   const tracked = coverage(target, run(root, 'git', ['ls-files', '--', target.generated]));
   if (!tracked.ok) return tracked;
@@ -47,6 +57,7 @@ function check(root, configuration, target, build) {
     ConnectionStrings__DefaultConnection: 'Host=localhost;Database=codegen;Username=codegen;Password=codegen',
     Messaging__RabbitMqUri: 'amqp://localhost:5672/',
   });
+  toLf(path.join(root, target.generated));
   const lines = (args, status) => run(root, 'git', args).split(/\r?\n/).filter(Boolean).map((file) => `${status} ${file}`);
   return verdict(target, [
     ...lines(['diff', '--name-only', '--', target.generated], ' M'),
