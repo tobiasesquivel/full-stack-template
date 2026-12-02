@@ -186,6 +186,7 @@
         "**/[Aa][Pp][Pp][Ss][Ee][Tt][Tt][Ii][Nn][Gg][Ss].*.[Ll][Oo][Cc][Aa][Ll].[Jj][Ss][Oo][Nn]/**",
         "**/.[Dd][Ss]_[Ss][Tt][Oo][Rr][Ee]/**",
         "**/[Tt][Hh][Uu][Mm][Bb][Ss].[Dd][Bb]/**",
+        "**/.[Vv][Ee][Rr][Ii][Ff][Yy]/**",
         "docs/**",
         "frontend/**",
         "backend/Features/Tasks/**",

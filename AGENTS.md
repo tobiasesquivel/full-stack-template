@@ -117,7 +117,7 @@ Si Tobi dice "enseñame", "quiero entender" o "explicámelo", seguí este métod
 
 La lista única de comandos está en [docs/verificacion.md](docs/verificacion.md#ejecutar-gates). Las pruebas backend necesitan Docker (PostgreSQL real). El frontend tiene una suite de Vitest con jsdom (`npm test -- --watch=false` en `frontend/`) para funciones puras y componentes de presentación. El recorrido completo se prueba en el navegador con la skill `verify-template`.
 
-Mientras desarrollás un paso, corré `node .agents/skills/verify-template/scripts/check-all.mjs --run-id <id> --no-e2e`. Las e2e de Playwright tardan unos 7 minutos: corren una sola vez, al cerrar un paso que cambia el frontend o un contrato HTTP. En los demás pasos quedan `NOT_RUN`, y el cierre lo dice.
+Mientras desarrollás un paso, verificá solo con `node tools/verify.mjs` ([cómo](docs/verificacion.md#verificar-mientras-desarrollás)): corre lo que cambió desde la última vez que pasó y responde `CACHED` para el resto. No encadenes a mano `dotnet build`, `dotnet test` y los gates, y no repitas lo que ya pasó. Al cerrar un paso, corré `node .agents/skills/verify-template/scripts/check-all.mjs --run-id <id> --no-e2e`, que suma el runtime de `verify-template`. Las e2e de Playwright tardan unos 7 minutos: corren una sola vez, al cerrar un paso que cambia el frontend o un contrato HTTP. En los demás pasos quedan `NOT_RUN`, y el cierre lo dice.
 
 `.mcp.json` declara el MCP del CLI de Angular en solo lectura (`ng mcp --read-only --root frontend`, con el CLI instalado en `frontend/node_modules`). Da `search_documentation` y `get_best_practices` de la versión instalada y `list_projects`; no ejecuta builds ni el dev server. Claude Code lo pide aprobar la primera vez. Necesita `npm ci` en `frontend/`.
 

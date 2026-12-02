@@ -56,7 +56,7 @@ Un solo comando corre todos los gates, levanta una instancia aislada y prueba la
 E2E_CHANNEL=msedge node .agents/skills/verify-template/scripts/check-all.mjs --run-id <id>
 ```
 
-La lista completa de comandos, qué revisa cada gate y cómo probar observabilidad y SLOs está en [verificación](docs/verificacion.md).
+Mientras desarrollás, `node tools/verify.mjs` corre solo lo que cambió desde la última vez que pasó. La lista completa de comandos, qué revisa cada gate y cómo probar observabilidad y SLOs está en [verificación](docs/verificacion.md).
 
 ## Stack
 
