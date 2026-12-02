@@ -44,6 +44,12 @@
       "replaces": "templateapp",
       "fileRename": "templateapp"
     },
+    "nombreEnMayusculas": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "soloMayusculasYDigitos",
+      "replaces": "TEMPLATEAPP"
+    },
     "baseDeDesarrollo": {
       "type": "derived",
       "valueSource": "name",
@@ -82,6 +88,21 @@
         "minusculas",
         "sinSeparadores"
       ]
+    },
+    "soloMayusculasYDigitos": {
+      "identifier": "chain",
+      "steps": [
+        "mayusculas",
+        "sinSeparadoresEnMayusculas"
+      ]
+    },
+    "mayusculas": {
+      "identifier": "upperCaseInvariant"
+    },
+    "sinSeparadoresEnMayusculas": {
+      "identifier": "replace",
+      "pattern": "[^A-Z0-9]",
+      "replacement": ""
     },
     "minusculas": {
       "identifier": "lowerCaseInvariant"
