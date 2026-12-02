@@ -40,10 +40,10 @@ function run(root, cmd, args, env) {
   return result.stdout;
 }
 
-function check(root, configuration, target) {
+function check(root, configuration, target, build) {
   const tracked = coverage(target, run(root, 'git', ['ls-files', '--', target.generated]));
   if (!tracked.ok) return tracked;
-  run(root, 'dotnet', ['run', '--project', target.project, '--configuration', configuration, '--', 'codegen', 'write'], {
+  run(root, 'dotnet', ['run', '--project', target.project, '--configuration', configuration, ...(build ? [] : ['--no-build']), '--', 'codegen', 'write'], {
     ConnectionStrings__DefaultConnection: 'Host=localhost;Database=codegen;Username=codegen;Password=codegen',
     Messaging__RabbitMqUri: 'amqp://localhost:5672/',
   });
@@ -57,10 +57,11 @@ function check(root, configuration, target) {
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const configuration = process.argv.includes('--release') ? 'Release' : 'Debug';
+  const build = !process.argv.includes('--no-build');
   const { projects, problems } = discoverHosts(root);
   const failures = [
     ...problems.map((message) => ({ ok: false, message })),
-    ...targetsFor(projects).map((target) => check(root, configuration, target)).filter((result) => !result.ok),
+    ...targetsFor(projects).map((target) => check(root, configuration, target, build)).filter((result) => !result.ok),
   ];
   console.log(`check-codegen: ${failures.length === 0 ? 'PASS' : 'FAIL'} (${projects.join(', ')})`);
   for (const result of failures) console.log(`- ${result.message}`);
