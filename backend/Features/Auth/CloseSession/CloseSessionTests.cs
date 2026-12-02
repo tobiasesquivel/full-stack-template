@@ -69,7 +69,7 @@ public sealed class CloseSessionTests : IClassFixture<ApiFixture>
     {
         TestSession expired = new(_fixture.CreateClient());
         await expired.RegisterAsync(TestAccounts.UniqueName("expired"));
-        await _fixture.SqlAsync($"UPDATE \"Sessions\" SET \"ExpiresAt\" = now() - interval '1 second' WHERE \"UserId\" = {expired.AuthId}");
+        await _fixture.SqlAsync($"UPDATE \"Sessions\" SET \"ExpiresAt\" = now() - interval '1 hour' WHERE \"UserId\" = {expired.AuthId}");
 
         SessionResponse afterExpiry = await expired.SendAsync(HttpMethod.Get, "api/v1/users/me", csrf: false);
         afterExpiry.Payload?.Dispose();
