@@ -15,6 +15,7 @@ node tools/verify.mjs
 1. **Verificá con `verify`.** No encadenes `dotnet build`, `dotnet test`, los gates y `node --test` a mano: cada comando suelto vuelve a hacer restore y build, y repite lo que ya pasó.
 2. **No repitas lo que pasó.** Si no cambiaste código, `verify` responde `CACHED` en segundos; `--all` lo fuerza todo y `--fresh` además olvida lo recordado.
 3. **Para iterar sobre un test, corré el ejecutable.** Después de que `verify` compiló: `dotnet backend/Tests/bin/Release/net10.0/TemplateApp.Tests.dll --filter-class <Clase>`. Para un paso solo: `node tools/verify.mjs --only backend-tests`.
+4. **Un test que falla se repite una vez, solo.** Con la máquina cargada, un test puede fallar por tiempo. `verify` repite cada test de `backend-tests` que falló (hasta 20) con un hilo. Si pasa, el paso queda `PASS` y la línea nombra el test; si vuelve a fallar, es un fallo real. No lo repitas a mano.
 
 Cubre los comandos de [Ejecutar gates](#ejecutar-gates) que dependen del código: el build, las tres suites de .NET (`--max-threads 4`, o lo que diga `TEMPLATEAPP_TEST_THREADS`), `check-codegen` sobre ese build (`--no-build`), `check-host-items`, el verificador de comentarios, los gates de Node con sus tests, `check-secrets`, los dos `promtool` y, del frontend, el build, `format:check`, Vitest y `check-frontend` con su test. La auditoría NuGet corre cuando cambia un proyecto (el restore falla ante un aviso alto o crítico); `npm audit`, el runtime de `verify-template` y las e2e quedan para `check-all` y el CI.
 
