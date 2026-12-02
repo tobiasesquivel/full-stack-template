@@ -39,8 +39,10 @@ public sealed class Dotnet
         MoverSnapshot(contexto, carpeta, carpetaDelDestino);
     }
 
-    public void RegenerarWolverine() =>
-        _procesos.Correr(_proyecto.Raiz, "dotnet", "run", "--project", _proyecto.Monolito, "--", "codegen", "write");
+    public void RegenerarWolverine(bool compilar) =>
+        _procesos.Correr(_proyecto.Raiz, "dotnet", compilar
+            ? ["run", "--project", _proyecto.Monolito, "--", "codegen", "write"]
+            : ["run", "--project", _proyecto.Monolito, "--no-build", "--", "codegen", "write"]);
 
     private IEnumerable<string> Ef(string accion, string contexto, string destino, params string[] nombre) =>
     [
