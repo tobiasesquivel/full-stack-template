@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -57,7 +57,7 @@ async function makeProject(files) {
     await mkdir(path.dirname(full), { recursive: true });
     await writeFile(full, content);
   }
-  execFileSync('git', ['init', '-q'], { cwd: dir });
+  await run('git', ['init', '-q'], { cwd: dir });
   return dir;
 }
 
@@ -81,7 +81,7 @@ async function assertFails(files, ...expected) {
 
 const project = (extra = {}) => ({ ...PROJECT_FILES, 'AGENTS.md': VALID_DOC, ...extra });
 
-describe('check-doc-names en el proyecto generado', () => {
+describe('check-doc-names en el proyecto generado', { concurrency: true }, () => {
   it('pasa con nombres del código, de la configuración y de Molde, un link al template, una excepción declarada y lo que queda fuera de alcance', async () => {
     const result = await check(project());
     assert.equal(result.code, 0, result.output);
@@ -154,7 +154,7 @@ const template = (extra = {}) => ({
   ...extra,
 });
 
-describe('check-doc-names en el repo del template', () => {
+describe('check-doc-names en el repo del template', { concurrency: true }, () => {
   it('pasa: revisa solo los docs que viajan, sin los bloques LABORATORIO, contra el código que viaja', async () => {
     const result = await check(template());
     assert.equal(result.code, 0, result.output);

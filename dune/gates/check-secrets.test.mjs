@@ -48,7 +48,7 @@ async function check(repo) {
   }
 }
 
-describe('check-secrets', () => {
+describe('check-secrets', { concurrency: true }, () => {
   it('passes on a clean history', async () => {
     const repo = await makeRepo();
     try {

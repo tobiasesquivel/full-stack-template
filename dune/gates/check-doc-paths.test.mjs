@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -51,7 +51,7 @@ async function makeProject(files) {
     await mkdir(path.dirname(full), { recursive: true });
     await writeFile(full, content);
   }
-  execFileSync('git', ['init', '-q'], { cwd: dir });
+  await run('git', ['init', '-q'], { cwd: dir });
   return dir;
 }
 
@@ -75,7 +75,7 @@ async function assertFails(files, ...expected) {
   for (const text of expected) assert.ok(result.output.includes(text), `falta "${text}" en:\n${result.output}`);
 }
 
-describe('check-doc-paths en el proyecto generado', () => {
+describe('check-doc-paths en el proyecto generado', { concurrency: true }, () => {
   it('pasa con links, rutas, placeholders, ignorados, rutas HTTP, links fijados y excepciones declaradas', async () => {
     const result = await check(project());
     assert.equal(result.code, 0, result.output);
@@ -282,7 +282,7 @@ const template = (extra = {}) => ({
   ...extra,
 });
 
-describe('check-doc-paths en el repo del template', () => {
+describe('check-doc-paths en el repo del template', { concurrency: true }, () => {
   it('pasa: revisa solo los docs que el template copia tal cual y los links al template de proyecto/', async () => {
     const result = await check(template());
     assert.equal(result.code, 0, result.output);

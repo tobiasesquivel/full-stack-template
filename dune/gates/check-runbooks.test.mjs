@@ -55,7 +55,7 @@ async function assertViolation(options, ruleId) {
   assert.match(result.output, new RegExp(`\\b${ruleId}\\b`), result.output);
 }
 
-describe('check-runbooks', () => {
+describe('check-runbooks', { concurrency: true }, () => {
   it('passes when every alert links its runbook with every section', async () => {
     const result = await check();
     assert.equal(result.code, 0, result.output);
