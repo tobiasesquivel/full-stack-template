@@ -98,7 +98,7 @@ function run(name, command, commandArgs, { cwd = ROOT, env = {} } = {}) {
   return new Promise((resolve) => {
     const log = path.join(LOGS, `${name}.log`);
     const chunks = [];
-    const child = spawn(command, commandArgs, { cwd, env: { ...process.env, ...env }, shell: process.platform === 'win32' });
+    const child = spawn(command, commandArgs, { cwd, env: { ...process.env, MSBUILDDISABLENODEREUSE: '1', ...env }, shell: process.platform === 'win32' });
     child.stdout.on('data', (data) => chunks.push(data));
     child.stderr.on('data', (data) => chunks.push(data));
     child.on('close', (code) => {
@@ -256,7 +256,7 @@ const STEPS = [
   {
     name: 'restore',
     inputs: PROJECT_FILES,
-    action: () => run('restore', 'dotnet', ['restore', 'TemplateApp.slnx', '-nologo', '-warnaserror:NU1903;NU1904']),
+    action: () => run('restore', 'dotnet', ['restore', 'TemplateApp.slnx', '-nodeReuse:false', '-nologo', '-warnaserror:NU1903;NU1904']),
   },
   ...CHEAP_GATES.map((gate) => ({
     name: gate,
@@ -358,11 +358,11 @@ async function main() {
 
   async function execute(step) {
     for (const waited of step.waits ?? []) await results.get(waited);
+    if (!selected.has(step.name)) return { status: 'SKIP', detail: 'no pedido' };
     for (const dependency of step.after ?? []) {
       const before = await results.get(dependency);
-      if (before && before.status === 'FAIL') return { status: 'NOT_RUN', detail: `falló ${dependency}` };
+      if (before && (before.status === 'FAIL' || before.status === 'NOT_RUN')) return { status: 'NOT_RUN', detail: `${before.status === 'FAIL' ? 'falló' : 'no corrió'} ${dependency}` };
     }
-    if (!selected.has(step.name)) return { status: 'SKIP', detail: 'no pedido' };
     const unavailable = step.unavailable?.();
     if (unavailable) return { status: 'NOT_RUN', detail: unavailable };
 
