@@ -115,6 +115,35 @@ public sealed class RespaldoTests : IDisposable
     }
 
     [Fact]
+    public void Restaurar_SiElSnapshotNoEstabaAlMoverlo_BorraElQueDejoElMolde()
+    {
+        var respaldo = new Respaldo(_proyecto);
+        string snapshot = Path.Combine(_migraciones, "InvoicesDbContextModelSnapshot.cs");
+        respaldo.AntesDeMigrar(_migraciones, "AddInvoicePaid", "InvoicesDbContext");
+        File.Delete(snapshot);
+        respaldo.AntesDeMoverSnapshot(_migraciones, "InvoicesDbContext");
+        File.WriteAllText(snapshot, "del molde");
+
+        respaldo.Restaurar();
+
+        Assert.False(File.Exists(snapshot));
+    }
+
+    [Fact]
+    public void Restaurar_SiElSnapshotAparecioYElMoldeNoLoMovio_NoLoBorra()
+    {
+        var respaldo = new Respaldo(_proyecto);
+        string snapshot = Path.Combine(_migraciones, "InvoicesDbContextModelSnapshot.cs");
+        File.Delete(snapshot);
+        respaldo.AntesDeMigrar(_migraciones, "AddInvoicePaid", "InvoicesDbContext");
+        File.WriteAllText(snapshot, "de otra persona");
+
+        respaldo.Restaurar();
+
+        Assert.Equal("de otra persona", File.ReadAllText(snapshot));
+    }
+
+    [Fact]
     public void Restaurar_AntesDeQueSeCreeLaCarpetaDeMigraciones_NoInformaArchivosSinDevolver()
     {
         var respaldo = new Respaldo(_proyecto);

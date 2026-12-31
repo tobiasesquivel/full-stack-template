@@ -3,8 +3,8 @@ namespace Molde;
 public sealed class Respaldo
 {
     private readonly Proyecto _proyecto;
-    private readonly List<(string Carpeta, string Nombre, string Contexto, bool TeniaSnapshot, HashSet<string> Sueltos, HashSet<string> Previas)> _migraciones = [];
-    private readonly Dictionary<string, byte[]> _snapshots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(string Carpeta, string Nombre, string Contexto, HashSet<string> Sueltos, HashSet<string> Previas)> _migraciones = [];
+    private readonly Dictionary<string, byte[]?> _snapshots = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, byte[]>? _generado;
 
     public Respaldo(Proyecto proyecto)
@@ -16,14 +16,13 @@ public sealed class Respaldo
 
     public void AntesDeMigrar(string carpeta, string nombre, string contexto)
     {
-        _migraciones.Add((carpeta, nombre, contexto, File.Exists(Snapshot(carpeta, contexto)), [.. Sueltos(contexto)], [.. Migraciones(carpeta, nombre)]));
+        _migraciones.Add((carpeta, nombre, contexto, [.. Sueltos(contexto)], [.. Migraciones(carpeta, nombre)]));
     }
 
     public void AntesDeMoverSnapshot(string carpeta, string contexto)
     {
         string snapshot = Snapshot(carpeta, contexto);
-        if (File.Exists(snapshot))
-            _snapshots[snapshot] = File.ReadAllBytes(snapshot);
+        _snapshots[snapshot] = File.Exists(snapshot) ? File.ReadAllBytes(snapshot) : null;
     }
 
     public void AntesDeRegenerarWolverine()
@@ -48,21 +47,24 @@ public sealed class Respaldo
             }
         }
 
-        foreach ((string carpeta, string nombre, string contexto, bool teniaSnapshot, HashSet<string> sueltos, HashSet<string> previas) in Enumerable.Reverse(_migraciones))
+        foreach ((string carpeta, string nombre, string contexto, HashSet<string> sueltos, HashSet<string> previas) in Enumerable.Reverse(_migraciones))
         {
             foreach (string creada in Migraciones(carpeta, nombre).Where(m => !previas.Contains(m)).ToList())
                 Intentar(creada, () => File.Delete(creada));
 
             string archivo = Snapshot(carpeta, contexto);
-            Intentar(archivo, () =>
+            if (_snapshots.TryGetValue(archivo, out byte[]? snapshot))
             {
-                if (teniaSnapshot && _snapshots.TryGetValue(archivo, out byte[]? snapshot))
-                    File.WriteAllBytes(archivo, snapshot);
-                else if (!teniaSnapshot && File.Exists(archivo))
-                    File.Delete(archivo);
-            });
+                Intentar(archivo, () =>
+                {
+                    if (snapshot is not null)
+                        File.WriteAllBytes(archivo, snapshot);
+                    else if (File.Exists(archivo))
+                        File.Delete(archivo);
+                });
+            }
 
-            if (!teniaSnapshot && previas.Count == 0 && Directory.Exists(carpeta) && !Directory.EnumerateFileSystemEntries(carpeta).Any())
+            if (previas.Count == 0 && Directory.Exists(carpeta) && !Directory.EnumerateFileSystemEntries(carpeta).Any())
                 Intentar(carpeta, () => Directory.Delete(carpeta));
 
             foreach (string suelto in Sueltos(contexto).Where(s => !sueltos.Contains(s)).ToList())
