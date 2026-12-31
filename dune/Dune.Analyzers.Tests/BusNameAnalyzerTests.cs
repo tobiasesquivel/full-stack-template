@@ -160,7 +160,7 @@ public sealed class BusNameAnalyzerTests
                     {
                         services.AddOutboxEvent<TaskCreated>("tasks.task-created", LocalVersion);
                         services.AddIntegrationEventPublication<TaskCreatedIntegrationEvent>(LegacyEvents.Deleted, 1);
-                        services.AddIntegrationCommand<HoldOwnerTasksIntegrationCommand>(TaskEvents.Reopened, unchecked((byte)TaskEvents.Version), TaskEvents.Exchange);
+                        services.AddIntegrationCommand<HoldOwnerTasksIntegrationCommand>(TaskEvents.Reopened, unchecked((byte)TaskEvents.Version));
                         services.AddSagaMessage<TaskCreatedIntegrationEvent>(TemplateApp.Features.Users.MessageNames.UserEvents.Deleted, TaskEvents.Version, OwnerTombstones.Consumer);
                         services.AddSingleton(new IntegrationEventType(typeof(TaskCreated), "tasks.task-created", TaskEvents.Version));
                         return services.AddSingleton(new IntegrationEventType(ClrType: typeof(TaskCreated), Name: TaskEvents.Created + "-v2", Version: TaskEvents.Version));

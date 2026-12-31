@@ -15,9 +15,18 @@ internal static class QueueListener
 
     public static ValueTask StopAsync(IsolatedApi api, string queue = TaskCounters) => Circuit(api, queue).PauseAsync(UntilStarted);
 
-    public static ValueTask StartAsync(IsolatedApi api, string queue = TaskCounters) => Circuit(api, queue).StartAsync();
+    public static async Task StartAsync(IsolatedApi api, string queue = TaskCounters)
+    {
+        IWolverineRuntime runtime = Runtime(api);
+        await runtime.Storage.Inbox.ReleaseIncomingAsync(runtime.DurabilitySettings.AssignedNodeNumber, Address(queue));
+        await Circuit(api, queue).StartAsync();
+    }
 
     private static IListenerCircuit Circuit(IsolatedApi api, string queue) =>
-        api.Services.GetRequiredService<IWolverineRuntime>().Endpoints.AgentForLocalQueue(new Uri($"local://{queue}")) as IListenerCircuit
+        Runtime(api).Endpoints.AgentForLocalQueue(Address(queue)) as IListenerCircuit
         ?? throw new InvalidOperationException($"{queue} is not a durable local queue.");
+
+    private static IWolverineRuntime Runtime(IsolatedApi api) => api.Services.GetRequiredService<IWolverineRuntime>();
+
+    private static Uri Address(string queue) => new($"local://{queue}");
 }
