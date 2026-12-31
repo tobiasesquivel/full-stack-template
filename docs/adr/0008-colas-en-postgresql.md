@@ -1,0 +1,41 @@
+# ADR-0008: Los mensajes entre features viajan por colas en PostgreSQL
+
+- Estado: aceptada
+- Fecha: 2026-12-31
+- Decide: Tobi (sacar RabbitMQ del template); el diseño lo eligió el agente que hizo el cambio
+- Cambia: el transporte del punto 9 de [ADR-0004](0004-vertical-slices-deep-modules.md)
+
+## Contexto
+
+Los eventos entre features viajaban por RabbitMQ porque una de ellas corría en otro proceso. Con un solo proceso ([ADR-0007](0007-un-solo-proceso.md)), quien publica y quien consume están en el mismo lugar, y PostgreSQL ya guarda el outbox, el inbox y los plazos de las sagas.
+
+## Decisión
+
+1. **Colas locales durables de Wolverine.** Cada consumidor tiene una cola con su nombre estable. Los mensajes se guardan en el schema `wolverine` de la misma base. No entra ningún paquete nuevo: sale el transporte de RabbitMQ.
+2. **El outbox y el inbox de cada feature no cambian.** El evento se guarda con el cambio, el relay lo pasa a la cola, y el consumidor aplica el efecto una sola vez.
+3. **Un mensaje, una cola.** `MessageQueues` une al que publica con el que consume por el nombre del mensaje. Si los dos lados usan otro tipo de C# u otra versión, el host no arranca. Un evento sin consumidor se publica y no va a ninguna cola.
+4. **El tipo del evento vive en `Contracts/` de quien lo publica.** Wolverine acepta un solo tipo por nombre dentro de un proceso.
+5. **Una falla de la base reprograma el mensaje cada minuto, y no pausa la cola.** Wolverine 6.64 deja sin entregar, hasta el próximo arranque, un mensaje que una saga manda a una cola local en pausa.
+6. **Un consumidor no depende del orden.** Con dos copias del monolito, cada una procesa los mensajes que ella publicó.
+
+## Consecuencias
+
+- Una pieza menos para instalar, vigilar y respaldar. Las colas entran en el mismo respaldo que los datos.
+- PostgreSQL recibe más escrituras: cada mensaje es una fila que se inserta y se borra.
+- Si hace falta que dos features consuman el mismo evento, o que un mensaje salga a otro proceso, hay que ampliar `MessageQueues` o elegir un transporte, con su ADR.
+
+## Actualizar una instalación que usaba RabbitMQ
+
+Los mensajes que quedan en el broker no pasan a la base. El orden es:
+
+1. Cortar el tráfico y dejar corriendo la versión vieja hasta que todas las colas de RabbitMQ y las filas pendientes de cada `OutboxMessages` lleguen a cero. Las colas de mensajes fallidos se revisan a mano.
+2. Parar todos los procesos viejos.
+3. Arrancar la versión nueva. Migra la base y retoma los cierres de cuenta que esperaban a un participante que ya no está configurado.
+4. Borrar el contenedor y el volumen de RabbitMQ.
+
+Volver a la versión vieja también pide vaciar antes las colas, que ahora están en `wolverine.wolverine_incoming_envelopes`.
+
+## Alternativas descartadas
+
+- **El transporte de PostgreSQL de Wolverine (colas en tablas propias).** Sirve para varios procesos. Con uno solo agrega tablas y sondeo sin darnos nada.
+- **Llamar al consumidor en la misma transacción.** Uniría las bases de dos features y perdería el reintento.

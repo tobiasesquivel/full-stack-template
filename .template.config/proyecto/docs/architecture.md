@@ -10,7 +10,7 @@ El backend (servidor de la aplicación) usa ASP.NET Core 10 y el namespace (espa
 El host (proyecto que arranca el proceso) es `backend/Hosts/Monolith/TemplateApp.csproj`.
 Compila el código de producción de todo `backend/Features/`: Auth, Users y Health.
 La biblioteca `backend/Platform/TemplateApp.Platform.csproj` compila `backend/Infrastructure/` y `backend/Shared/`.
-El gateway (puerta de entrada) es un proceso YARP separado que recibe toda llamada pública a la API (interfaz HTTP).
+La API (interfaz HTTP) es la única entrada: es el único proceso que publica un puerto.
 
 ```text
 backend/
@@ -64,7 +64,7 @@ Las lecturas proyectan sin rastrear (DUNE0019) y no llaman a otro proceso (DUNE0
 ## Estado actual frente al objetivo
 
 La instalación contiene un solo proceso de negocio y una sola base PostgreSQL. Los límites entre features ya existen dentro del monolito.
-Extraer una feature a otro proceso es un cambio separado. La entrada única está en [ADR-0005](adr/0005-gateway-y-procesos-propios.md) y el procedimiento, en [extraer-servicio.md](../.agents/skills/agregar-feature/extraer-servicio.md).
+Extraer una feature a otro proceso es un cambio separado. La decisión de tener uno solo está en [ADR-0007](adr/0007-un-solo-proceso.md) y el procedimiento, en [extraer-servicio.md](../.agents/skills/agregar-feature/extraer-servicio.md).
 
 ## Perfil y propiedad
 
@@ -88,7 +88,7 @@ La versión viaja en cada respuesta y vuelve en la edición. Una versión vieja 
 
 Auth y Users se llaman por contratos C# dentro del monolito. Sus rutas internas quedan preparadas para consumidores de otro proceso.
 Una llamada remota usa HTTP bajo `/internal/v1/`. El consumidor posee sus datos de intercambio y su cliente tipado, sin biblioteca compartida de contratos.
-El gateway no publica esas rutas. La red privada es su límite de acceso; `X-On-Behalf-Of` identifica al usuario solo en ese grupo interno.
+La API mapea esas rutas solo en el entorno `Testing`: como publica su propio puerto, en cualquier otro entorno responden 404. La primera extracción decide cómo se llega a ellas sin abrirlas a internet. `X-On-Behalf-Of` identifica al usuario solo en ese grupo interno.
 Auth ofrece comprobación de sesión y declaración sellada de permisos. Data Protection (protección criptográfica de ASP.NET Core) protege esas declaraciones.
 
 Cada feature declara permisos y roles en su carpeta Access. `UsersPermissions` implementa `IFeaturePermissions`.
@@ -115,16 +115,17 @@ Auth y Users tienen su propio outbox. El relay (servicio que entrega mensajes co
 Dos instancias no toman la misma fila al mismo tiempo. Solo el relay llama a los consumidores de eventos (DUNE0023).
 La entrega es al menos una vez: un fallo después del efecto puede repetir un mensaje.
 Un inbox (registro de mensajes recibidos) deduplica por mensaje y consumidor en la misma transacción que el efecto.
-`AuthEventPublisher` y `UserEventPublisher` publican en RabbitMQ. El relay marca procesado solo después de la confirmación del servidor de mensajes.
-Si RabbitMQ está caído, el evento espera sin agotar intentos. Otros errores usan espera creciente y pueden dejar la fila fallida.
+`AuthEventPublisher` y `UserEventPublisher` publican en el bus. El relay marca procesado solo después de que el mensaje quedó guardado en su cola.
+Si la cola no se puede escribir, el evento espera sin agotar intentos. Otros errores usan espera creciente y pueden dejar la fila fallida.
 El medidor `TemplateApp.Outbox` expone `templateapp.outbox.pending`, `templateapp.outbox.oldest_pending.age` y `templateapp.outbox.delivery.lag`.
 
 ## Bus
 
-El bus (transporte de mensajes) usa Wolverine sobre RabbitMQ. Auth recibe decisiones de cierre y Users recibe sus respuestas.
-Cada feature conserva nombres estables y versiones en MessageNames. El contrato de transporte es ese texto, no el nombre del tipo C# (DUNE0030).
-Los eventos usan el outbox e inbox propios. Las sagas usan el almacenamiento durable de Wolverine en el schema `wolverine`.
-Las colas usan un consumidor activo. Los mensajes ilegibles van a una DLQ (cola de mensajes fallidos); las fallas transitorias se reintentan.
+El bus (transporte de mensajes) usa Wolverine con colas guardadas en PostgreSQL ([ADR-0008](adr/0008-colas-en-postgresql.md)). Auth recibe decisiones de cierre y Users recibe sus respuestas.
+Cada feature conserva nombres estables y versiones en MessageNames. Lo que queda guardado en la cola es ese texto, no el nombre del tipo C# (DUNE0030).
+Un mensaje tiene una sola cola. Si quien publica y quien consume usan otro tipo u otra versión, el host no arranca. Un evento sin consumidor no se guarda en ninguna cola.
+Los eventos usan el outbox e inbox propios. Las colas y las sagas usan el almacenamiento durable de Wolverine en el schema `wolverine`.
+Cada cola procesa de a un mensaje. Con varias copias del proceso no hay orden entre ellas. Los mensajes ilegibles van a una DLQ (cola de mensajes fallidos); las fallas transitorias se reintentan.
 Fuera del mecanismo de mensajería, Wolverine solo aparece en orquestadores y como `IMessageBus` en endpoints (DUNE0025).
 
 ### Mediator
@@ -158,7 +159,7 @@ Al vencer, `AccountClosureSaga` espera a los participantes remotos configurados 
 Auth rechaza el cierre del último SuperAdmin. Si acepta, borra la identidad; ese es el pivote irreversible.
 Después, Users llama a los participantes locales `IAccountClosureParticipant`, borra claves y perfil, y publica `users.user-deleted`.
 Cada participante local confirma con su contexto. Su borrado debe ser idempotente porque un reintento puede volver a llamarlo.
-Un participante remoto implementa retención y liberación por mensajes y figura en `AccountClosure:RemoteParticipants`, vacío en la instalación inicial.
+Un participante de otro proceso implementa retención y liberación por mensajes y figura en `AccountClosure:RemoteParticipants`, vacío en la instalación inicial.
 La saga guarda participantes pendientes e intento. Ignora respuestas repetidas o viejas y reenvía comandos a quienes faltan.
 Si Auth rechaza, primero libera participantes y después reactiva el perfil. Una falla técnica se reintenta; no dispara compensación de negocio.
 El estado y los plazos sobreviven a reinicios. Un plazo excedido marca el cierre atrasado y permite seguir observándolo.
@@ -178,19 +179,16 @@ Abrir y cerrar sesión crea o borra fila y cookie. `GET /api/v1/users/me` devuel
 Toda escritura pública valida antiforgery (protección contra peticiones enviadas desde otro sitio), incluso el acceso anónimo. Un token inválido produce 400.
 El límite global separa lecturas y escrituras por usuario, o por dirección IP sin sesión. Auth agrega un límite por IP para operaciones de credenciales.
 El rechazo produce 429 con `Retry-After`. Los contadores son locales a cada instancia. Health queda exento.
-API y gateway escriben cabeceras de seguridad también en errores, evitan caché y ocultan `Server`. HTTPS debe terminar en la entrada del despliegue.
+La API escribe cabeceras de seguridad también en errores, evita caché y oculta `Server`. HTTPS debe terminar en la entrada del despliegue.
 
-## Gateway
+## Entrada HTTP
 
-`gateway/` contiene `TemplateApp.Gateway`, sin referencia al monolito ni conocimiento de features. Es la entrada única definida en ADR-0005.
-La ruta pública `/api/{**rest}` reenvía al monolito. El gateway rechaza `/internal/` y solo él publica el puerto de acceso en Compose.
-Sus comprobaciones de vida y preparación miran su propia configuración. YARP comprueba la vida del destino y lo retira después de fallas consecutivas.
-El límite de actividad del destino es 15 segundos. Los errores propios usan `ProblemDetails` (cuerpo de error HTTP) con `code`.
-Los errores que ya devuelve la API conservan su cuerpo. La traza enlaza la entrada del gateway, el reenvío y la entrada del monolito.
+La API es el único proceso que publica un puerto en Compose (`API_PORT`). No hay un gateway delante ([ADR-0007](adr/0007-un-solo-proceso.md)).
+`check-structure.mjs` lo hace cumplir. Una request que tarda más de 15 segundos se cancela y responde 504 con `ProblemDetails` (cuerpo de error HTTP).
 
 ## Operación
 
-`compose.yaml` levanta `db`, `rabbitmq`, `otel`, `prometheus`, `api` y `gateway`. La API espera a que RabbitMQ acepte conexiones.
+`compose.yaml` levanta `db`, `otel`, `prometheus` y `api`.
 `deploy/` contiene configuración de observabilidad. Serilog envía registros y OpenTelemetry envía métricas y trazas por OTLP (protocolo de telemetría).
 La preparación de la API comprueba base y migraciones; una falla responde 503. Las fallas del bus quedan degradadas y no retiran la API del servicio.
 La comprobación de vida no depende de la base. Health traduce los resultados del framework sin conocer cada dependencia.
@@ -199,7 +197,7 @@ Prometheus evalúa disponibilidad y latencia con SLOs (objetivos de nivel de ser
 ## Dune
 
 `dune/` hace cumplir la arquitectura con analizadores Roslyn y comprobaciones de Node. Sus comprobaciones y pruebas viven en `dune/gates/`.
-`Directory.Build.props` importa `dune/Dune.props`, que carga las reglas en proyectos de backend y gateway. `TemplateApp.slnx` y la integración continua las ejecutan.
+`Directory.Build.props` importa `dune/Dune.props`, que carga las reglas en los proyectos de backend. `TemplateApp.slnx` y la integración continua las ejecutan.
 Las reglas descubren features, slices y hosts sin listas de nombres. Las excepciones usan `DuneExemption` con motivo obligatorio (DUNE0033).
 DUNE0034 exige el registro descubrible de cada feature. DUNE0036 exige registrar rutas y manejadores de cada slice. DUNE0037 exige chequear dueño o permiso al cargar un recurso con dueño, y el permiso al darlo de alta.
 DUNE0032 comprueba el límite de despliegue según los archivos y referencias del host. Cada regla tiene un caso válido y una violación deliberada.

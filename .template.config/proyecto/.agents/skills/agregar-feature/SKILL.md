@@ -22,7 +22,6 @@ Cada pieza nace de `node tools/molde.mjs <comando>`, desde la raíz del proyecto
 | Otra slice que lee | `query <Slice> --feature <Feature>` |
 | Un hecho del dominio | `evento <Evento> --feature <Feature>` |
 | Que otra feature del proceso reciba ese hecho | `contract <Evento> --feature <Feature> --para <Otra>` |
-| Consumir un evento de otro proceso | `consumidor <Slice> --feature <Feature> --de <Proceso> --evento <Evento>` |
 
 `node tools/molde.mjs ayuda` da las opciones exactas. El molde registra la pieza en `<Feature>Feature.cs`, crea la migración si el modelo cambió y regenera el código de Wolverine. Para varias piezas, encadenalas con `+` en una sola tanda. La primera corrida en una carpeta, y la siguiente a cambiar un `.csproj`, `global.json` o Dune, tarda más: Molde le vuelve a preguntar a MSBuild cómo compila cada proyecto. Si algo no compila, deshace lo que escribió y deja el error a la vista: corregí la causa y volvé a correrlo.
 
@@ -63,7 +62,7 @@ Cada condición es objetiva: si se da, el patrón entra aunque la feature sea ch
 ## 3. Escribí lo que pide criterio
 
 - **Dominio.** La entidad protege sus reglas: setters privados, un constructor privado y un método de creación por caso, que registra su evento, como `backend/Features/Auth/Domain/AccountClosure.cs`. El handler llama a esos métodos; no cambia campos sueltos.
-- **Eventos.** Publicá un hecho cuando otra feature tiene que reaccionar, no para avisar a quien ya llamó. Si la otra feature corre en este proceso, usá `contract`. Si corre en otro proceso, el evento viaja por el bus y cada lado tiene su copia del tipo; el contrato es el nombre y la versión de `MessageNames/`.
+- **Eventos.** Publicá un hecho cuando otra feature tiene que reaccionar, no para avisar a quien ya llamó. Si la otra feature corre en este proceso, usá `contract`. Si corre en otro proceso, el ADR de su extracción dice cómo viaja: cada lado tiene su copia del tipo, y el contrato es el nombre y la versión de `MessageNames/`.
 - **Dueño de cada dato.** Cada tabla es de una sola feature. Las otras guardan su id, sin navegación ni clave foránea, y piden lo demás como dice la regla por proceso (arriba). Si los datos son de un usuario, la feature nace con `--con-dueño`: así participa del cierre de cuenta y borra lo suyo. Una entidad con dueño escrita a mano implementa `IOwnedResource` (sin eso, DUNE0037, DUNE0038 y DUNE0039 no la ven), declara `builder.ErasedWithOwner(e => e.OwnerId)` en su configuración, y la feature registra su `IAccountClosureParticipant`: DUNE0039 no compila sin las dos últimas.
 - **Permisos.** Los declara la feature dueña, en `Access/<Feature>Permissions.cs`, y toda slice los chequea:
   - El alta pide `<Feature>Permissions.Create` con `IAuthModule.HasPermissionAsync` antes de crear.

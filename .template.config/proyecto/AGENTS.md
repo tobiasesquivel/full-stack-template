@@ -4,7 +4,7 @@ Instrucciones para agentes que trabajan en este repo. `CLAUDE.md` importa este a
 
 ## Qué es
 
-Backend ASP.NET Core 10 con PostgreSQL y RabbitMQ, organizado como monolito modular: vertical slices dentro de features que funcionan como módulos profundos ([ADR-0004](docs/adr/0004-vertical-slices-deep-modules.md)). Un gateway YARP es la única entrada ([ADR-0005](docs/adr/0005-gateway-y-procesos-propios.md)). Dune (`dune/`) hace cumplir la arquitectura con analyzers Roslyn y gates de Node.
+Backend ASP.NET Core 10 con PostgreSQL, organizado como monolito modular: vertical slices dentro de features que funcionan como módulos profundos ([ADR-0004](docs/adr/0004-vertical-slices-deep-modules.md)). Corre en un solo proceso ([ADR-0007](docs/adr/0007-un-solo-proceso.md)), y los mensajes entre features viajan por colas guardadas en PostgreSQL ([ADR-0008](docs/adr/0008-colas-en-postgresql.md)). Dune (`dune/`) hace cumplir la arquitectura con analyzers Roslyn y gates de Node.
 
 El proyecto nació del template `fst` de [full-stack-template](https://github.com/tobiasesquivel/full-stack-template). `fst.json` guarda el commit de origen.
 
@@ -72,16 +72,16 @@ node tools/verify.mjs
 2. **No repitas lo que pasó.** Si no cambiaste código, `verify` responde `CACHED` en segundos; `--all` lo fuerza todo y `--fresh` además olvida lo recordado.
 3. **Para iterar sobre un test, corré el ejecutable.** Después de que `verify` compiló: `dotnet backend/Tests/bin/Release/net10.0/TemplateApp.Tests.dll --filter-class <Clase>`. Para un paso solo: `node tools/verify.mjs --only backend-tests`.
 
-Los tests necesitan Docker (PostgreSQL y RabbitMQ reales). En local los contenedores quedan levantados y se reusan entre corridas; `TEMPLATEAPP_TEST_FRESH_CONTAINERS=1` los arranca de cero. `check-secrets` necesita gitleaks en el `PATH`. Para probar el sistema entero a través del gateway, la primera vez creá `.env` y cambiá en él `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD` (los valores de `.env.example` son de ejemplo y compose publica el puerto de PostgreSQL):
+Los tests necesitan Docker (PostgreSQL real). En local los contenedores quedan levantados y se reusan entre corridas; `TEMPLATEAPP_TEST_FRESH_CONTAINERS=1` los arranca de cero. `check-secrets` necesita gitleaks en el `PATH`. Para probar el sistema entero, la primera vez creá `.env` y cambiá en él `POSTGRES_PASSWORD` (el valor de `.env.example` es de ejemplo y compose publica el puerto de PostgreSQL):
 
 ```sh
 cp .env.example .env
 mkdir -p otel-export && chmod 777 otel-export
 ```
 
-Con las contraseñas cambiadas:
+Con la contraseña cambiada:
 
 ```sh
 docker compose up --build --wait
-node .github/scripts/smoke-gateway.mjs
+node .github/scripts/smoke-api.mjs
 ```

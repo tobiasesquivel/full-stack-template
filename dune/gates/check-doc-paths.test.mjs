@@ -300,6 +300,14 @@ describe('check-doc-paths en el repo del template', { concurrency: true }, () =>
 
   it('falla con un link al template que dotnet new no fija', async () => {
     await assertFails(template({ 'docs/conventions.md': `Ver [x](${REPO}/blob/main/backend/Features/Tasks/Access/AuthSessionClient.cs).\n` }), 'docs/conventions.md:1', '"blob/main"');
+    await assertFails(template({ 'docs/conventions.md': `Ver [x](${REPO}/tree/0a1b2c3/backend/Features/Tasks).\n` }), 'docs/conventions.md:1', '"tree/0a1b2c3"');
+  });
+
+  it('acepta un link a código que ya no está, fijado a un sha de 40 caracteres, salvo que dotnet new lo renombre', async () => {
+    const removed = 'a'.repeat(40);
+    const result = await check(template({ 'docs/conventions.md': `Ver [x](${REPO}/tree/${removed}/backend/Hosts/Viejo).\n` }));
+    assert.equal(result.code, 0, result.output);
+    await assertFails(template({ 'docs/conventions.md': `Ver [x](${REPO}/blob/${removed}/backend/Hosts/Viejo/${RENAMED}.Viejo.csproj).\n` }), 'reescribe ese nombre (sourceName)');
   });
 
   it('falla con un link al template que nombra una ruta inexistente o un archivo que dotnet new renombra', async () => {

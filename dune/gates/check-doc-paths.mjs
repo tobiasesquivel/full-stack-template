@@ -220,14 +220,17 @@ export function templateLink(url, repository) {
   return { kind: match[2], ref: match[3], path: match[4]?.replace(/\/+$/, '') ?? '' };
 }
 
+const FULL_SHA = /^[0-9a-f]{40}$/;
+
 function templateLinkProblem(link, { isTemplate, paths }) {
   if (!isTemplate) {
-    return /^[0-9a-f]{40}$/.test(link.ref) ? null : `el link al template usa "${link.ref}" y no un sha de 40 caracteres: fijalo al origen de fst.json`;
+    return FULL_SHA.test(link.ref) ? null : `el link al template usa "${link.ref}" y no un sha de 40 caracteres: fijalo al origen de fst.json`;
   }
+  const removedCode = FULL_SHA.test(link.ref);
   const pinnedOnCreate = link.ref === ORIGIN_PLACEHOLDER || (link.kind === 'tree' && link.ref === 'main');
-  if (!pinnedOnCreate) return `el link al template usa "${link.kind}/${link.ref}", que dotnet new no fija al sha de origen: usá "tree/main/" o "${ORIGIN_PLACEHOLDER}"`;
+  if (!pinnedOnCreate && !removedCode) return `el link al template usa "${link.kind}/${link.ref}", que dotnet new no fija al sha de origen: usá "tree/main/", "${ORIGIN_PLACEHOLDER}" o, si el código ya no está en el template, el sha de 40 caracteres del último commit que lo tuvo`;
   if (RENAMED_ON_CREATE.test(link.path)) return `el link al template nombra "${link.path}", y dotnet new reescribe ese nombre (sourceName) al crear el proyecto: enlazá la carpeta que lo contiene`;
-  if (link.path && !paths.has(link.path)) return `el link al template nombra "${link.path}", que no existe en este commit del template`;
+  if (!removedCode && link.path && !paths.has(link.path)) return `el link al template nombra "${link.path}", que no existe en este commit del template`;
   return null;
 }
 
