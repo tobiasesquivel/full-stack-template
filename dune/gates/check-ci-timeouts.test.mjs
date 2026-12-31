@@ -28,7 +28,7 @@ function job(name, ...lines) {
 const workflow = (...jobs) => `on: push\njobs:\n${jobs.join('')}`;
 
 describe('check-ci-timeouts', () => {
-  it('acepta jobs con un límite de hasta 8 minutos y uno que llama a otro workflow', () => {
+  it('acepta jobs con un límite de hasta 8 minutos y uno que llama a otro workflow del repo', () => {
     const result = check({
       'ci.yml': workflow(job('build', 'timeout-minutes: 1'), job('test', 'timeout-minutes: 8')),
       'otro.yaml': 'on: push\njobs:\n  llama:\n    uses: ./.github/workflows/ci.yml\n',
@@ -55,6 +55,12 @@ describe('check-ci-timeouts', () => {
       assert.equal(result.code, 1, value);
       assert.match(result.output, /timeout-not-a-number/);
     }
+  });
+
+  it('rechaza un job que llama a un workflow de otro repo', () => {
+    const result = check({ 'ci.yml': 'on: push\njobs:\n  llama:\n    uses: acme/ci/.github/workflows/build.yml@v1\n' });
+    assert.equal(result.code, 1);
+    assert.match(result.output, /timeout-external: .*job llama: llama a acme\/ci/);
   });
 
   it('rechaza un repo sin workflows', () => {
