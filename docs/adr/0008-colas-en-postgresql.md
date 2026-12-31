@@ -27,6 +27,8 @@ Los eventos entre features viajaban por RabbitMQ porque una de ellas corría en 
 
 ## Actualizar una instalación que usaba RabbitMQ
 
+Esta guía es para una instalación del repo de referencia, que tiene la feature `Tasks`. Un proyecto creado desde el template después del 2026-12-31 nunca usó RabbitMQ y no la necesita. Uno creado antes sigue el mismo orden, sin las partes que nombran `tasks`: esas tablas no existen ahí.
+
 Los mensajes que quedan en el broker no pasan a la base. El orden es:
 
 1. Cortar el tráfico y dejar corriendo la versión vieja hasta que no quede nada pendiente.
@@ -62,6 +64,12 @@ WHERE status = 'Scheduled' AND message_type ~ '^(auth|users|tasks)\.';
 ```
 
 Los demás `Scheduled` son los plazos del cierre de cuenta, y se quedan. Si alguna no da cero, volver a arrancar la nueva sin tráfico, esperar y repetir.
+
+Los mensajes fallidos no entran en esas cuentas. Se miran aparte, y cada fila se resuelve a mano antes de volver:
+
+```sql
+SELECT id, message_type, exception_type FROM wolverine.wolverine_dead_letters;
+```
 
 ## Alternativas descartadas
 

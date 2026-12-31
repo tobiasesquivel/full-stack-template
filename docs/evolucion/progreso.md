@@ -473,6 +473,7 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 - Ronda 5 (Codex `gpt-6.3-astra`): los dos hallazgos anteriores, resueltos; no aprobó, con 1 medio y 1 bajo, los dos en la guía de ADR-0008.
   - Medio: al actualizar por segunda vez, después de volver atrás, la migración no vacía de nuevo las marcas de cierre. Ahora es un paso de la guía.
   - Bajo: para volver atrás no se miraban los mensajes que esperan un reintento. Ahora hay una consulta.
+- Ronda 6 (Codex `gpt-6.3-astra`, sobre `5adc1a2`): APROBADO, con 3 bajos en documentos, corregidos: la consulta de los mensajes fallidos para volver atrás, a qué instalación le sirve la guía de ADR-0008 y cuándo borra Wolverine un mensaje procesado.
 - Evidencia: el CI del PR #151 (pruebas del backend en cuatro partes, Dune, gates de Node, Compose con smoke y SLOs, y el proyecto que genera el template). `verify-template` local y e2e: `NOT_RUN`, por la memoria de la máquina.
 
 ### Mejoras traídas de un proyecto creado desde el template — 2026-12-31
