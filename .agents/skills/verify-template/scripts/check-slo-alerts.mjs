@@ -84,9 +84,11 @@ async function waitReady() {
 }
 
 async function checkRules() {
-  const { groups } = await until('reglas de SLO cargadas', async () => {
+  const { groups } = await until('reglas de SLO cargadas y evaluadas al menos una vez', async () => {
     const data = await prom('rules');
-    return data.groups.some(group => group.name === 'slo-api-alerts') ? data : null;
+    const loaded = data.groups.some(group => group.name === 'slo-api-alerts');
+    const pending = data.groups.some(group => group.rules.some(rule => rule.health === 'unknown'));
+    return loaded && !pending ? data : null;
   }, 60_000);
   const rules = groups.flatMap(group => group.rules);
   const unhealthy = rules.filter(rule => rule.health !== 'ok');
