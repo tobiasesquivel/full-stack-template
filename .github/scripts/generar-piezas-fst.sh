@@ -3,7 +3,7 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 cd "$1"
-molde() { dotnet run --project tools/Molde -- "$@"; }
+molde() { node tools/molde.mjs "$@"; }
 
 molde feature Customers --con-dueño
 molde feature Orders

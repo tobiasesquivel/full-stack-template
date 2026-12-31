@@ -100,6 +100,15 @@ public sealed class RespaldoTests : IDisposable
         Assert.False(File.Exists(nuevoGenerado));
     }
 
+    [Fact]
+    public void Restaurar_AntesDeQueSeCreeLaCarpetaDeMigraciones_NoInformaArchivosSinDevolver()
+    {
+        var respaldo = new Respaldo(_proyecto);
+        respaldo.AntesDeMigrar(Path.Combine(_proyecto.Feature("Orders"), "Persistence", "Migrations"), "InitialCreate", "OrdersDbContext");
+
+        Assert.Empty(respaldo.Restaurar());
+    }
+
     public void Dispose()
     {
         Directory.Delete(_raiz, recursive: true);

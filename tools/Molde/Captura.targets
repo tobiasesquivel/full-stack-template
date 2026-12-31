@@ -1,0 +1,16 @@
+<Project>
+  <Target Name="MoldeCapturar" AfterTargets="CoreCompile" Condition="'$(IsRoslynComponent)' != 'true' And '@(CscCommandLineArgs)' != ''">
+    <ItemGroup>
+      <MoldePropiedad Include="Proyecto=$(MSBuildProjectFullPath)" />
+      <MoldePropiedad Include="Compilado=$(MSBuildProjectDirectory)/$(IntermediateOutputPath)$(TargetFileName)" />
+      <MoldePropiedad Include="Salida=$(TargetPath)" />
+      <MoldePropiedad Include="Referencia=$(TargetRefPath)" />
+      <MoldePropiedad Include="Roslyn=$(RoslynTargetsPath)" />
+      <MoldePropiedad Include="Espacio=$(RootNamespace)" />
+      <MoldePropiedad Include="Dependencias=$(ProjectDepsFilePath)" />
+      <MoldePropiedad Include="Arranque=$(ProjectRuntimeConfigFilePath)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(MoldeCaptura)/$(MSBuildProjectName)/propiedades" Lines="@(MoldePropiedad)" Overwrite="true" />
+    <WriteLinesToFile File="$(MoldeCaptura)/$(MSBuildProjectName)/argumentos" Lines="@(CscCommandLineArgs)" Overwrite="true" />
+  </Target>
+</Project>

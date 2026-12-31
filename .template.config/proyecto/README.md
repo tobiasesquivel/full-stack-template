@@ -4,7 +4,7 @@ Backend ASP.NET Core 10 organizado como monolito modular, con PostgreSQL, Rabbit
 
 ## Levantarlo
 
-Necesita el SDK de .NET de `global.json`, Node 26 y Docker. Si el proyecto recién sale de `dotnet new fst`, corré primero `dotnet run --project tools/Molde -- inicializar` (los pasos completos están en [AGENTS.md](AGENTS.md), "Crear el proyecto"). La primera vez, creá `.env`:
+Necesita el SDK de .NET de `global.json`, Node 26 y Docker. Si el proyecto recién sale de `dotnet new fst`, corré primero `node tools/molde.mjs inicializar` (los pasos completos están en [AGENTS.md](AGENTS.md), "Crear el proyecto"). La primera vez, creá `.env`:
 
 ```sh
 cp .env.example .env

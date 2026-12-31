@@ -1,9 +1,11 @@
+using System.Diagnostics;
+
 namespace Molde;
 
 public static class Cli
 {
     public const string Uso = """
-        Uso: dotnet run --project tools/Molde -- <comando> [opciones]
+        Uso: node tools/molde.mjs <comando> [opciones]
 
           inicializar
               Una sola vez, después de `dotnet new fst`: rehace las migraciones de cada contexto sin la historia
@@ -46,6 +48,9 @@ public static class Cli
             return args.Count == 0 ? 1 : 0;
         }
 
+        if (args[0] == Motor.Comando && args.Count == 3)
+            return DentroDelMonolito.Atender(args[1], args[2]);
+
         try
         {
             List<Argumentos> piezas = [.. Piezas(args).Select(Argumentos.Leer)];
@@ -71,9 +76,9 @@ public static class Cli
                     resultado.Plan.Escribir(salida);
                 }
 
-                Terminar(resultados, new Dotnet(proyecto, procesos), respaldo, proyecto);
+                Terminar(resultados, procesos, respaldo, proyecto, salida);
             }
-            catch (Exception error) when (resultados.Count > 0 && error is MoldeException or IOException or UnauthorizedAccessException)
+            catch (Exception error) when (resultados.Count > 0)
             {
                 IReadOnlyList<string> sinVolver = respaldo.Restaurar();
                 List<string> tocados = [.. resultados.AsEnumerable().Reverse().SelectMany(resultado => resultado.Plan.Deshacer())];
@@ -131,24 +136,63 @@ public static class Cli
         yield return pieza;
     }
 
-    private static void Terminar(IReadOnlyList<Resultado> resultados, Dotnet dotnet, Respaldo respaldo, Proyecto proyecto)
+    private static void Terminar(IReadOnlyList<Resultado> resultados, Procesos procesos, Respaldo respaldo, Proyecto proyecto, TextWriter salida)
     {
-        dotnet.RestaurarHerramientas();
-        dotnet.CompilarConPruebas();
-        bool migro = false;
+        var reloj = Stopwatch.StartNew();
+        void Contar(string hecho)
+        {
+            salida.WriteLine($"{hecho} ({reloj.Elapsed.TotalSeconds:0.0} s)");
+            reloj.Restart();
+        }
+
+        var compilador = Compilador.Preparar(proyecto, procesos);
+        Contar("preparada la compilación");
+        using var motor = Motor.Arrancar(proyecto, procesos, compilador, migra: resultados.Any(resultado => resultado.Migraciones.Any()));
+        List<PedidoDeMigracion> pedidas = [];
         foreach (Migracion migracion in resultados.SelectMany(resultado => resultado.Migraciones).DistinctBy(migracion => migracion.Feature))
         {
             string contexto = $"{migracion.Feature}DbContext";
-            if (!migracion.Inicial && !dotnet.TieneCambiosPendientes(contexto))
-                continue;
-
             string carpeta = Path.Combine(proyecto.Feature(migracion.Feature), "Persistence", "Migrations");
-            respaldo.AntesDeMigrar(carpeta, migracion.Nombre, contexto);
-            dotnet.AgregarMigracion(migracion.Nombre, contexto, carpeta, $"{proyecto.Nombre}.Features.{migracion.Feature}.Persistence.Migrations");
-            migro = true;
+            pedidas.Add(new PedidoDeMigracion(
+                contexto,
+                migracion.Nombre,
+                migracion.Inicial,
+                Path.GetRelativePath(proyecto.CarpetaDelMonolito, carpeta),
+                $"{proyecto.Nombre}.Features.{migracion.Feature}.Persistence.Migrations"));
         }
 
+        if (pedidas.Count == 0)
+            compilador.CompilarMonolito();
+        else
+            compilador.CompilarMonolitoSinAnalizar();
+
+        Contar("compilado el monolito");
+        foreach (PedidoDeMigracion pedida in pedidas)
+            respaldo.AntesDeMigrar(Path.GetFullPath(Path.Combine(proyecto.CarpetaDelMonolito, pedida.Destino)), pedida.Nombre, pedida.Contexto);
+
+        var pruebas = Task.Run(compilador.CompilarPruebas);
+        IReadOnlyList<string> migrados;
+        try
+        {
+            migrados = motor.Correr(pedidas);
+        }
+        finally
+        {
+            Task.WaitAny(pruebas);
+        }
+
+        pruebas.GetAwaiter().GetResult();
+        var dotnet = new Dotnet(proyecto, procesos);
+        foreach (PedidoDeMigracion migrada in pedidas.Where(pedida => migrados.Contains(pedida.Contexto)))
+            dotnet.MoverSnapshot(migrada.Contexto, Path.GetFullPath(Path.Combine(proyecto.CarpetaDelMonolito, migrada.Destino)), proyecto.CarpetaDelMonolito);
+
         respaldo.AntesDeRegenerarWolverine();
-        dotnet.RegenerarWolverine(compilar: migro);
+        motor.GuardarWolverine();
+        Contar("compilados los tests y regenerado el código de Wolverine");
+        if (pedidas.Count == 0)
+            return;
+
+        compilador.CompilarMonolito();
+        Contar(migrados.Count == 0 ? "revisado el monolito: el modelo no cambió" : $"creada y compilada la migración de {string.Join(", ", migrados)}");
     }
 }

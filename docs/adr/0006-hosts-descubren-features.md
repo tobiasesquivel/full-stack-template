@@ -19,7 +19,7 @@ Las features no tienen ensamblado propio: cada host compila `Features/**` dentro
 4. **DUNE0034 cierra la falla silenciosa.** Si una compilación tiene archivos de `backend/Features/<F>/`, tiene que existir `<F>Feature`, una clase no estática ni abstracta que implementa `IFeature` y tiene un constructor público sin parámetros. Ningún otro tipo implementa `IFeature` fuera de los tests.
 
 Descartadas:
-- **Miembros `static abstract`.** Igual hacen falta reflexión y `MethodInfo` para llamarlos,<!-- nombre-no-existe: MethodInfo IHostingStartup ApplicationPart RequiresUnreferencedCode (tipos y atributos de .NET que se descartaron) --> y no hay `List<IFeature>` (CS8920).
+- **Miembros `static abstract`.** Igual hacen falta reflexión y `MethodInfo` para llamarlos,<!-- nombre-no-existe: IHostingStartup ApplicationPart RequiresUnreferencedCode (tipos y atributos de .NET que se descartaron) --> y no hay `List<IFeature>` (CS8920).
 - **Un source generator.** Es una pieza de build nueva, con sus tests, para una lista de cinco. Sin trimming ni AOT en el repo, no gana nada.
 - **`IHostingStartup`, `ApplicationPart` y los módulos de Wolverine.** Trabajan por ensamblado o por controller, y no mapean rutas de minimal API.
 - **Un chequeo al arrancar.** DUNE0034 ya ve la carpeta de una feature sin su `<F>Feature`, porque recorre todos los archivos de la compilación.

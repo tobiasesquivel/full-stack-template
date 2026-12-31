@@ -49,10 +49,10 @@ public sealed class Respaldo
             string archivo = Path.Combine(carpeta, $"{contexto}ModelSnapshot.cs");
             Intentar(archivo, () =>
             {
-                if (snapshot is null)
-                    File.Delete(archivo);
-                else
+                if (snapshot is not null)
                     File.WriteAllBytes(archivo, snapshot);
+                else if (File.Exists(archivo))
+                    File.Delete(archivo);
             });
 
             if (snapshot is null && previas.Count == 0 && Directory.Exists(carpeta) && !Directory.EnumerateFileSystemEntries(carpeta).Any())

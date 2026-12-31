@@ -9,7 +9,7 @@ El molde escribe la forma y la registra; vos escribís el dominio. Seguí los pa
 
 ## 1. Generá la forma con tools/Molde
 
-Cada pieza nace de `dotnet run --project tools/Molde -- <comando>`, nunca a mano:
+Cada pieza nace de `node tools/molde.mjs <comando>`, desde la raíz del proyecto, nunca a mano:
 
 | Querés | Comando |
 |---|---|
@@ -24,7 +24,7 @@ Cada pieza nace de `dotnet run --project tools/Molde -- <comando>`, nunca a mano
 | Que otra feature del proceso reciba ese hecho | `contract <Evento> --feature <Feature> --para <Otra>` |
 | Consumir un evento de otro proceso | `consumidor <Slice> --feature <Feature> --de <Proceso> --evento <Evento>` |
 
-`dotnet run --project tools/Molde -- ayuda` da las opciones exactas. El molde registra la pieza en `<Feature>Feature.cs`, crea la migración si el modelo cambió y corre `codegen write`. Si algo no compila, deshace lo que escribió y deja el error a la vista: corregí la causa y volvé a correrlo.
+`node tools/molde.mjs ayuda` da las opciones exactas. El molde registra la pieza en `<Feature>Feature.cs`, crea la migración si el modelo cambió y regenera el código de Wolverine. Para varias piezas, encadenalas con `+` en una sola tanda. La primera corrida en una carpeta, y la siguiente a cambiar un `.csproj`, `global.json` o Dune, tarda más: Molde le vuelve a preguntar a MSBuild cómo compila cada proyecto. Si algo no compila, deshace lo que escribió y deja el error a la vista: corregí la causa y volvé a correrlo.
 
 El molde no escribe sagas, procesos propios ni parámetros de ruta (`--ruta` acepta solo segmentos literales; `--por-id` suma `{id:guid}` adelante). Esas piezas se escriben a mano, copiando el caso real de [patrones.md](patrones.md).
 
