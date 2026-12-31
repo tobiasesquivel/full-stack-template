@@ -55,6 +55,7 @@ public static class Cli
         {
             List<Argumentos> piezas = [.. Piezas(args).Select(Argumentos.Leer)];
             Proyecto proyecto = Proyecto.Encontrar(carpeta);
+            using FileStream turno = TomarTurno(proyecto);
             var procesos = new Procesos(salida);
             if (piezas[0].Comando == "inicializar")
             {
@@ -111,6 +112,19 @@ public static class Cli
         "consumidor" => PiezaConsumidor.Planear(proyecto, argumentos),
         _ => throw new MoldeException($"no conozco el comando '{argumentos.Comando}'\n{Uso}"),
     };
+
+    private static FileStream TomarTurno(Proyecto proyecto)
+    {
+        string archivo = Path.Combine(Directory.CreateDirectory(Path.Combine(proyecto.Backend, "obj")).FullName, "molde.turno");
+        try
+        {
+            return new FileStream(archivo, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            throw new MoldeException("ya hay otro molde corriendo en este proyecto: esperá a que termine, o encadená las piezas con `+`");
+        }
+    }
 
     private static IEnumerable<IReadOnlyList<string>> Piezas(IReadOnlyList<string> args)
     {
@@ -184,7 +198,11 @@ public static class Cli
         pruebas.GetAwaiter().GetResult();
         var dotnet = new Dotnet(proyecto, procesos);
         foreach (PedidoDeMigracion migrada in pedidas.Where(pedida => migrados.Contains(pedida.Contexto)))
-            dotnet.MoverSnapshot(migrada.Contexto, Path.GetFullPath(Path.Combine(proyecto.CarpetaDelMonolito, migrada.Destino)), proyecto.CarpetaDelMonolito);
+        {
+            string carpeta = Path.GetFullPath(Path.Combine(proyecto.CarpetaDelMonolito, migrada.Destino));
+            respaldo.AntesDeMoverSnapshot(carpeta, migrada.Contexto);
+            dotnet.MoverSnapshot(migrada.Contexto, carpeta, proyecto.CarpetaDelMonolito);
+        }
 
         respaldo.AntesDeRegenerarWolverine();
         motor.GuardarWolverine();
