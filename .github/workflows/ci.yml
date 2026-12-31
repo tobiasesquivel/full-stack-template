@@ -301,6 +301,12 @@ jobs:
       - name: Toda alerta tiene su runbook
         if: ${{ !cancelled() }}
         run: node dune/gates/check-runbooks.mjs
+      - name: Tests del gate de límites de tiempo del CI
+        if: ${{ !cancelled() }}
+        run: node --test dune/gates/check-ci-timeouts.test.mjs
+      - name: Cada job del CI tiene un límite de tiempo dentro del tope
+        if: ${{ !cancelled() }}
+        run: node dune/gates/check-ci-timeouts.mjs
       - name: Tests del gate de rutas en los docs
         if: ${{ !cancelled() }}
         run: node --test dune/gates/check-doc-paths.test.mjs
