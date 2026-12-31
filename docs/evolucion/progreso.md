@@ -447,13 +447,16 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 ## Cierres
 
 ### CI más rápido — 2026-12-31
-- Estado: un PR por cambio. No es un paso del plan: Tobi pidió comparar el CI con una lista de trucos y aprobó arreglar `main` y hacer tres cambios.
+- Estado: PR #152 (arreglo de `main`), #153, #154 y #156. No es un paso del plan: Tobi pidió comparar el CI con una lista de trucos y aprobó arreglar `main` y hacer tres cambios.
 - Enseñado: la comparación del CI con los 14 trucos, antes del código.
 - Preguntas: ninguna.
 - Arreglo de `main` (PR #152): `check-slo-alerts.mjs` leía las reglas antes de que Prometheus las evaluara por primera vez.
 - Cambio 1, pruebas lentas de noche: las alertas en vivo y el proyecto creado desde el template salen de `ci.yml` a `slos.yml` y `template.yml`. Marcaban el tiempo total, con unos 250 s cada una.
 - Cambio 2, PRs que solo tocan docs: el job `changes` de `ci.yml` saltea el build, los tests, el frontend y Compose.
 - Cambio 3, límites de tiempo: `check-ci-timeouts` exige un límite en cada job, con un tope de 8 minutos. Los dos de 30 minutos bajan a 8 y 7; el máximo real en 29 corridas fue 394 s y 255 s.
+- Tiempos de `ci.yml` en un PR: entre 265 s y 348 s en las corridas en verde del 2026-12-31 antes del cambio, y entre 136 s y 202 s en las 6 de los PRs del cambio. Un PR que toca las rutas de `template.yml` espera además esa corrida (294 s a 330 s).
+- Lo que marca el tiempo ahora: build de tests más el shard más lento, el build con analyzers y el smoke con Compose, de 100 s a 150 s cada camino. Llegar a 60 s pide máquinas propias con la caché adentro: es decisión de Tobi y no está pedida.
+- Evidencia: arreglo reproducido contra Prometheus real (script viejo `FAIL`, nuevo `PASS`, regla rota `FAIL`). CI de los cuatro PRs y de `main` después del #152: `PASS`. Corrida nocturna: `NOT_RUN` hasta la primera noche. `tools/verify.mjs`, `check-all` y e2e: `NOT_RUN`, ningún cambio toca el producto.
 
 ### Un solo proceso, sin gateway ni RabbitMQ — 2026-12-31
 - Estado: PR #151.
