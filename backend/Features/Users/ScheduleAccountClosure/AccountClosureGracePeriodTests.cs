@@ -36,11 +36,13 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
         IsolatedApi api = await StartAsync(AccountClosures.GracePeriod(6, 2, 4));
         using RecordedMeasurements reminders = new(api.Services, "TemplateApp.Users", "templateapp.account_closures.reminders");
         TestSession bob = await api.SignUpAsync("bob");
+        await QueueListener.StopAsync(api, QueueListener.Decisions);
         Stopwatch elapsed = Stopwatch.StartNew();
 
         (_, Guid closure, _) = await AccountClosures.ScheduleClosureAsync(bob, "api/v1/users/me");
         List<(string Fact, TimeSpan At)> seen = await WatchAsync(api, closure, AccountClosureFacts.ClosureStarted, elapsed);
         JsonElement closing = await AccountClosures.MeAsync(bob, "api/v1/users/me");
+        await QueueListener.StartAsync(api, QueueListener.Decisions);
         await api.DrainAsync();
 
         Assert.Equal(["reminder-sent:1", "reminder-sent:2", "grace-expired", "closure-started"], seen.Select(s => s.Fact));
