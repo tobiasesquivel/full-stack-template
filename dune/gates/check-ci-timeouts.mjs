@@ -25,7 +25,12 @@ function parseArgs(argv) {
 }
 
 function checkJob(where, job, violations) {
-  if (job?.uses) return;
+  if (job?.uses) {
+    if (!String(job.uses).startsWith('./')) {
+      violations.push(['timeout-external', `${where}: llama a ${job.uses}, un workflow de otro repo, y acá no se puede ver su límite de tiempo`]);
+    }
+    return;
+  }
   const minutes = job?.['timeout-minutes'];
   if (minutes === undefined) {
     violations.push(['timeout-missing', `${where}: falta timeout-minutes (sin él, GitHub espera 6 horas)`]);

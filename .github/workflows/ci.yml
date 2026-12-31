@@ -34,7 +34,7 @@ jobs:
           if [ "${{ github.event_name }}" = pull_request ]; then
             pr="${GITHUB_REF#refs/pull/}"
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/${pr%/merge}/files" --jq '.[] | .filename, (.previous_filename // empty)')
-            if ! grep -qvE '^docs/|\.md$' <<< "$files"; then code=false; fi
+            if [ "$(wc -l <<< "$files")" -lt 3000 ] && ! grep -qvE '^docs/|\.md$' <<< "$files"; then code=false; fi
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
         env:
