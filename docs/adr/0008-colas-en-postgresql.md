@@ -16,7 +16,8 @@ Los eventos entre features viajaban por RabbitMQ porque una de ellas corría en 
 3. **Un mensaje, una cola.** `MessageQueues` une al que publica con el que consume por el nombre del mensaje. Si los dos lados usan otro tipo de C# u otra versión, el host no arranca. Un evento sin consumidor se publica y no va a ninguna cola.
 4. **El tipo del evento vive en `Contracts/` de quien lo publica.** Wolverine acepta un solo tipo por nombre dentro de un proceso.
 5. **Una falla de la base reprograma el mensaje cada minuto, y no pausa la cola.** Wolverine 6.64 deja sin entregar, hasta el próximo arranque, un mensaje que una saga manda a una cola local en pausa.
-6. **Un consumidor no depende del orden.** Con dos copias del monolito, cada una procesa los mensajes que ella publicó.
+6. **Un mensaje guardado que no llegó a su cola se recupera solo.** Si la conexión se corta justo después de guardar la fila, la fila queda a nombre de un proceso que no la tiene en memoria. Con `InboxStaleTime` en 5 minutos, Wolverine la suelta y la vuelve a entregar. Un handler que tarda más no se repite: el proceso renueva la marca de lo que tiene en memoria.
+7. **Un consumidor no depende del orden.** Con dos copias del monolito, cada una procesa los mensajes que ella publicó.
 
 ## Consecuencias
 
@@ -28,9 +29,9 @@ Los eventos entre features viajaban por RabbitMQ porque una de ellas corría en 
 
 Los mensajes que quedan en el broker no pasan a la base. El orden es:
 
-1. Cortar el tráfico y dejar corriendo la versión vieja hasta que todas las colas de RabbitMQ y las filas pendientes de cada `OutboxMessages` lleguen a cero. Las colas de mensajes fallidos se revisan a mano.
+1. Cortar el tráfico y dejar corriendo la versión vieja hasta que lleguen a cero las colas de RabbitMQ, las filas pendientes de cada `OutboxMessages` y las de `wolverine.wolverine_outgoing_envelopes` (los comandos de las sagas que todavía no salieron). Las colas de mensajes fallidos se revisan a mano.
 2. Parar todos los procesos viejos.
-3. Arrancar la versión nueva. Migra la base y retoma los cierres de cuenta que esperaban a un participante que ya no está configurado.
+3. Arrancar la versión nueva. Migra la base, vacía las marcas de cierre de Tasks y retoma los cierres de cuenta en curso: los que esperaban a un participante que ya no está configurado y los que esperaban la decisión de Auth.
 4. Borrar el contenedor y el volumen de RabbitMQ.
 
 Volver a la versión vieja también pide vaciar antes las colas, que ahora están en `wolverine.wolverine_incoming_envelopes`.

@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using TemplateApp.Features.Users.Persistence;
+using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Bus;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Closures;
@@ -74,6 +76,28 @@ public sealed class AccountClosureUpgradeTests : IDisposable
         await again.CreateTaskAsync("Después de actualizar");
     }
 
+    [Fact]
+    public async Task AClosureWhoseDecisionCommandWasLost_AsksAuthAgainAfterARestart_WithTheParticipantsOfToday()
+    {
+        IsolatedApi before = await StartAsync();
+        TestSession alice = await before.SignUpAsync("alice");
+        await before.Services.SetRoleAsync(alice.UserName, "SuperAdmin", member: true);
+        await QueueListener.StopAsync(before, QueueListener.Decisions);
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(before, alice, "api/v1/users/me");
+        ParticipantCommand hold = await _probe.NextAsync(before);
+        await before.PublishAsync(Guid.NewGuid(), new OwnerDataHeldIntegrationEvent(closure, alice.AuthId, RemoteParticipantProbe.Name, hold.Attempt, DateTimeOffset.UtcNow));
+        string? saved = await Eventually.Async(() => AccountClosures.SagaStateAsync(before, closure), state => state == "Deciding", TimeSpan.FromSeconds(30));
+        before.Dispose();
+        int lost = await DeleteDecisionCommandsAsync(before.Database);
+
+        IsolatedApi after = Restart(before);
+        await after.DrainAsync();
+
+        Assert.Equal(("Deciding", 1), (saved, lost));
+        Assert.Equal("Rejected", await AccountClosures.SagaStateAsync(after, closure));
+        Assert.Equal("Rejected", await AccountClosures.DecisionAsync(after, closure));
+    }
+
     public void Dispose()
     {
         foreach (IsolatedApi api in _apis)
@@ -86,6 +110,15 @@ public sealed class AccountClosureUpgradeTests : IDisposable
             await scope.ServiceProvider.GetRequiredService<UsersDbContext>().GetService<IMigrator>().MigrateAsync(LastMigrationBeforeParticipants, TestContext.Current.CancellationToken);
 
         return await AccountClosures.SagaStateAsync(api, closureId);
+    }
+
+    private static async Task<int> DeleteDecisionCommandsAsync(string database)
+    {
+        await using NpgsqlConnection connection = await TestDatabases.OpenAsync(database);
+        await using NpgsqlCommand delete = new(
+            "DELETE FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Incoming' AND message_type = 'auth.decide-account-closure'",
+            connection);
+        return await delete.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<IsolatedApi> StartAsync()

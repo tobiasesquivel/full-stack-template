@@ -156,7 +156,9 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
 - El mapa visual (`docs/diagramas/arquitectura.excalidraw` y su PNG) es una foto del 2026-11-25: muestra el gateway, RabbitMQ y `Tasks` en su propio proceso, con un aviso arriba. Falta redibujar contenedores, mensajería, crear tarea y cierre de cuenta. Visto el 2026-12-31. Sin paso asignado.
 - `EmailIndex`, el índice no único que Identity crea sobre `NormalizedEmail`, quedó de más desde que existe `UniqueEmailIndex`: cada alta mantiene los dos. Se borra con una migración `Contract` en el release siguiente al que crea el único. Visto en la revisión del 2026-12-31. Sin paso asignado.
-- `tasks."OwnerHolds"`, `tasks."ReleasedClosures"` y `tasks."InboxMessages"` quedaron sin uso cuando `Tasks` volvió al monolito. La migración `StopMappingOwnerHolds` deja de mapearlas sin borrarlas; una migración `Contract` las borra en el release siguiente. Visto el 2026-12-31. Sin paso asignado.
+- `tasks."OwnerHolds"`, `tasks."ReleasedClosures"` y `tasks."InboxMessages"` quedaron sin uso cuando `Tasks` volvió al monolito. La migración `StopMappingOwnerHolds` vacía las dos primeras y deja de mapear las tres; una migración `Contract` las borra en el release siguiente. Visto el 2026-12-31. Sin paso asignado.
+- El participante del cierre que genera Molde borra lo que ve en ese momento: un alta del mismo dueño que se guarda justo después sobrevive. `Tasks` lo cierra con una lápida y un candado (`OwnerTombstones`); `Projects` y el código generado, no. Visto en la revisión del 2026-12-31; ya pasaba antes. Sin paso asignado.
+- Una `NpgsqlException` que llega envuelta en `DbUpdateException` cae en la regla general de `QueueFailureRules`: dos reintentos y a la DLQ, en vez de reprogramarse. Visto en la revisión del 2026-12-31; ya pasaba antes. Sin paso asignado.
 - El contrato de la API no tiene una copia versionada que avise cuando cambia. Un proyecto creado desde el template ya lo tiene (documento OpenAPI de `v1` y un test que lo compara). Traerlo toca cada endpoint, las plantillas de Molde y `inicializar`, que tendría que regenerar la copia en cada proyecto nuevo. Sin paso asignado.
 - Un mensaje tiene una sola cola: `MessageQueues` no deja que dos features consuman el mismo evento. Un proyecto creado desde el template lo resolvió con una cola por consumidor. Hace falta el primer caso real para elegir la forma. Sin paso asignado.
 - Ninguna prueba ejerce el caso de una falla de la base más larga que los reintentos (36 s) en una cola: el mensaje se reprograma cada minuto (`QueueFailureRules`). La regla está leída contra el código de Wolverine 6.64.2, no medida. Visto el 2026-12-31. Sin paso asignado.
@@ -456,6 +458,12 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
   - **Proyecto generado.** Nace con un contenedor de API y PostgreSQL. La guía para extraer una feature empieza con un ADR que elige las rutas y el transporte.
 - Decisiones: filas `un-proceso` del 2026-12-31 en `docs/decisions.tsv`, ADR-0007 y ADR-0008.
 - Falla encontrada con las pruebas: la regla vieja pausaba la cola un minuto ante una falla de la base, y Wolverine dejaba trabado lo que una saga le mandaba en ese rato. Ahora el mensaje se reprograma y la cola sigue.
+- Revisión, ronda 1 (Codex `gpt-6-luna`): aprobó sin hallazgos, con límites declarados. Ronda 2 (Codex `gpt-6.3-astra`): no aprobó, con 3 altos, 1 medio y 3 bajos.
+  - Alto: `DeleteOwnedTasks` había perdido su transacción, así que el candado del dueño se soltaba antes de borrar. La recupera, con una prueba de la carrera.
+  - Alto: un cierre en `Deciding` se trababa si su comando a Auth se perdía con RabbitMQ. Ahora se retoma al arrancar.
+  - Alto: un mensaje guardado que no llegó a su cola esperaba hasta el próximo arranque. Ahora se recupera a los 5 minutos.
+  - Medio: quedaban ids de usuarios en las tablas viejas de Tasks. La migración las vacía.
+  - Bajos: se corrigen la guía de extracción y los nombres de auxiliares borrados. La métrica de altas que cuenta antes de confirmar sigue pendiente (paso 24).
 - Evidencia: el CI del PR #151 (pruebas del backend en cuatro partes, Dune, gates de Node, Compose con smoke y SLOs, y el proyecto que genera el template). `verify-template` local y e2e: `NOT_RUN`, por la memoria de la máquina.
 
 ### Mejoras traídas de un proyecto creado desde el template — 2026-12-31

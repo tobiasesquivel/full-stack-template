@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using TemplateApp.Features.Tasks.Domain;
 using TemplateApp.Features.Tasks.Persistence;
 using TemplateApp.Infrastructure.Persistence.Ownership;
@@ -18,6 +19,7 @@ internal sealed class DeleteOwnedTasks : IAccountClosureParticipant
 
     public async Task EraseOwnerDataAsync(string userId, CancellationToken ct)
     {
+        await using IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct);
         await OwnerTombstones.LockExclusiveAsync(_db, userId, ct);
         await OwnerTombstones.BuryAsync(_db, userId, _clock.GetUtcNow(), ct);
 
@@ -27,5 +29,6 @@ internal sealed class DeleteOwnedTasks : IAccountClosureParticipant
 
         _db.TaskItems.RemoveRange(owned);
         await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 }

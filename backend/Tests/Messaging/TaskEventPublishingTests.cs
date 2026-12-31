@@ -68,6 +68,34 @@ public sealed class TaskEventPublishingTests : IDisposable
         Assert.Equal((1, 0), await _api.Services.TaskCountersAsync(project));
     }
 
+    [Fact]
+    public async Task AMessageSavedForThisProcess_ThatNeverReachedItsQueue_IsDeliveredWithoutARestart()
+    {
+        _api = await IsolatedApi.StartAsync(_server, FastScheduledMessages.Install);
+        TestSession alice = await _api.SignUpAsync("alice");
+        string project = await alice.CreateProjectAsync("Casa");
+        await QueueListener.StopAsync(_api);
+        await alice.CreateTaskAsync("Comprar pan", project);
+        await _api.PublishOutboxAsync<TasksDbContext>();
+        await ExecuteAsync(
+            """
+            CREATE TABLE wolverine.never_queued AS SELECT * FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Incoming';
+            DELETE FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Incoming';
+            """);
+        await QueueListener.StartAsync(_api);
+
+        await ExecuteAsync(
+            """
+            INSERT INTO wolverine.wolverine_incoming_envelopes SELECT * FROM wolverine.never_queued;
+            UPDATE wolverine.wolverine_incoming_envelopes SET "timestamp" = now() - interval '10 minutes' WHERE status = 'Incoming';
+            """);
+        long owned = await _api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM wolverine.never_queued WHERE owner_id <> 0""");
+        await _api.UntilHandledAsync();
+
+        Assert.Equal(1, owned);
+        Assert.Equal((1, 0), await _api.Services.TaskCountersAsync(project));
+    }
+
     public void Dispose() => _api?.Dispose();
 
     private async Task ExecuteAsync(string sql)

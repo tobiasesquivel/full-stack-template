@@ -13,6 +13,8 @@ namespace TemplateApp.Infrastructure.Messaging;
 
 internal sealed class MessagingExtension : IWolverineExtension
 {
+    private static readonly TimeSpan AbandonedMessageAge = TimeSpan.FromMinutes(5);
+
     private readonly IReadOnlyList<IntegrationEventType> _published;
     private readonly IReadOnlyList<IntegrationEventSubscription> _subscriptions;
     private readonly IReadOnlyList<IntegrationCommandType> _commands;
@@ -43,6 +45,7 @@ internal sealed class MessagingExtension : IWolverineExtension
         options.Discovery.DisableConventionalDiscovery();
         options.ServiceLocationPolicy = ServiceLocationPolicy.AlwaysAllowed;
         options.Durability.UseSyncRetryBlock = true;
+        options.Durability.InboxStaleTime = AbandonedMessageAge;
         options.UseSystemTextJsonForSerialization(json => json.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
         QueueFailureRules.Apply(options.Policies);
         options.Policies.Add(new MessagingChainPolicy(_mediatorHandlers.Select(handler => handler.ClrType).ToHashSet()));

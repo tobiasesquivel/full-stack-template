@@ -1,4 +1,8 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TemplateApp.Features.Tasks.Domain;
+using TemplateApp.Features.Tasks.Persistence;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Faults;
@@ -70,6 +74,30 @@ public sealed class DeleteOwnedTasksTests : IClassFixture<ApiFixture>
         Assert.True(waited, "The deletion did not wait for the task being created.");
         Assert.Equal(0, (await _fixture.OwnedRowsAsync(alice.AuthId))["tasks.TaskItems"]);
         Assert.Equal("tasks.task-deleted", (await _fixture.Services.OutboxRowsAsync(late.ToString())).Last().Type);
+    }
+
+    [Fact]
+    public async Task ATaskCreatedWhileTheDeletionRuns_WaitsForIt_AndIsRejected()
+    {
+        PauseBeforeSaving<TaskItem> pause = new(EntityState.Deleted);
+        HttpClient client = _fixture.CreateIsolatedClient(
+            collection => collection.ConfigureDbContext<TasksDbContext>((_, options) => options.AddInterceptors(pause)),
+            out IServiceProvider services);
+        TestSession alice = new(client);
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+        await alice.CreateTaskAsync("Antes");
+
+        Task deletion = services.EraseTasksOfAsync(alice.AuthId);
+        await pause.Reached.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Task<SessionResponse> create = alice.SendAsync(HttpMethod.Post, "api/v1/tasks", new { title = "En carrera" });
+        bool waited = await HeldOwnerLock.SomeoneWaitsAsync(_database, alice.AuthId, create);
+        pause.Release();
+        await deletion;
+        SessionResponse rejected = await create;
+
+        Assert.True(waited, "POST /tasks did not wait for the running deletion: DeleteOwnedTasks let the owner lock go before saving.");
+        ProblemAssert.Problem(rejected, HttpStatusCode.Unauthorized, "Task.OwnerDeleted");
+        Assert.Equal(0, (await services.OwnedRowsAsync(alice.AuthId))["tasks.TaskItems"]);
     }
 
     private static async Task<int> CountAsync(TestSession session)

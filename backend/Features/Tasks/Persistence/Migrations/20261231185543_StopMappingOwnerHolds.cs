@@ -10,6 +10,10 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                DELETE FROM tasks."OwnerHolds";
+                DELETE FROM tasks."ReleasedClosures";
+                """);
         }
 
         /// <inheritdoc />

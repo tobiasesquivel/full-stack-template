@@ -21,8 +21,9 @@ internal sealed class AccountClosureResumption : ISagaResumption
         string[] remote = _options.RemoteParticipants;
         return await _db.AccountClosureSagas
             .AsNoTracking()
-            .Where(s => s.State == AccountClosureState.Holding || s.State == AccountClosureState.Releasing)
-            .Where(s => s.Participants == null || s.Participants.Any(participant => !remote.Contains(participant)))
+            .Where(s => s.State == AccountClosureState.Deciding
+                || ((s.State == AccountClosureState.Holding || s.State == AccountClosureState.Releasing)
+                    && (s.Participants == null || s.Participants.Any(participant => !remote.Contains(participant)))))
             .OrderBy(s => s.StartedAt)
             .Select(s => (object)new ResumeAccountClosure(s.Id))
             .ToListAsync(ct);
