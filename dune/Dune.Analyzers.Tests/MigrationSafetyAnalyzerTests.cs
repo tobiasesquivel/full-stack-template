@@ -203,6 +203,85 @@ public sealed class MigrationSafetyAnalyzerTests
     }
 
     [Fact]
+    public async Task ATypeChangeWithADeclaredReasonIsAccepted()
+    {
+        var diagnostics = await AnalyzeAsync(
+            (ExemptionFixture.Path, ExemptionFixture.Source),
+            (Folder + "20261118000006_ShrinkTitle.cs", """
+                using Microsoft.EntityFrameworkCore.Migrations;
+                using TemplateApp.Shared.Architecture;
+                namespace TemplateApp.Infrastructure.Persistence.Migrations;
+                [DuneExemption(DuneCheck.MigrationTypeChange, "Todavía no hay ningún ambiente desplegado.")]
+                [Migration("20261118000006_ShrinkTitle")]
+                public partial class ShrinkTitle : Migration
+                {
+                    protected override void Up(MigrationBuilder migrationBuilder)
+                    {
+                        migrationBuilder.AlterColumn<string>(name: "Title", table: "TaskItems", type: "character varying(25)", oldClrType: typeof(string), oldType: "character varying(200)");
+                    }
+
+                    protected override void Down(MigrationBuilder migrationBuilder)
+                    {
+                    }
+                }
+                """));
+
+        Assert.Empty(diagnostics.Where(diagnostic => diagnostic.Id == "DUNE0018"));
+    }
+
+    [Fact]
+    public async Task ATypeChangeExemptionWithoutReasonOrForAnotherOperationDoesNotCount()
+    {
+        var diagnostics = await AnalyzeAsync(
+            (ExemptionFixture.Path, ExemptionFixture.Source),
+            (Folder + "20261118000007_ShrinkWithoutReason.cs", """
+                using Microsoft.EntityFrameworkCore.Migrations;
+                using TemplateApp.Shared.Architecture;
+                namespace TemplateApp.Infrastructure.Persistence.Migrations;
+                [DuneExemption(DuneCheck.MigrationTypeChange, " ")]
+                [Migration("20261118000007_ShrinkWithoutReason")]
+                public partial class ShrinkWithoutReason : Migration
+                {
+                    protected override void Up(MigrationBuilder migrationBuilder)
+                    {
+                        migrationBuilder.AlterColumn<string>(name: "Title", table: "TaskItems", type: "character varying(25)", oldClrType: typeof(string), oldType: "character varying(200)");
+                    }
+
+                    protected override void Down(MigrationBuilder migrationBuilder)
+                    {
+                    }
+                }
+                """),
+            (Folder + "20261118000008_ShrinkAndRename.cs", """
+                using Microsoft.EntityFrameworkCore.Migrations;
+                using TemplateApp.Shared.Architecture;
+                namespace TemplateApp.Infrastructure.Persistence.Migrations;
+                [DuneExemption(DuneCheck.MigrationTypeChange, "Todavía no hay ningún ambiente desplegado.")]
+                [Migration("20261118000008_ShrinkAndRename")]
+                public partial class ShrinkAndRename : Migration
+                {
+                    protected override void Up(MigrationBuilder migrationBuilder)
+                    {
+                        migrationBuilder.AlterColumn<string>(name: "Title", table: "TaskItems", type: "character varying(25)", oldClrType: typeof(string), oldType: "character varying(200)");
+                        migrationBuilder.RenameColumn(name: "Title", table: "TaskItems", newName: "Name");
+                    }
+
+                    protected override void Down(MigrationBuilder migrationBuilder)
+                    {
+                    }
+                }
+                """));
+
+        Assert.Equal(
+            new[]
+            {
+                ("20261118000007_ShrinkWithoutReason.cs", 10, "AlterColumn"),
+                ("20261118000008_ShrinkAndRename.cs", 11, "RenameColumn"),
+            },
+            Reported(diagnostics));
+    }
+
+    [Fact]
     public async Task AMoveMigrationThatOnlyChangesTheSchemaAndMovesItBackInDownIsAccepted()
     {
         var diagnostics = await AnalyzeAsync(

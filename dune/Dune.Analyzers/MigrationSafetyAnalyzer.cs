@@ -63,22 +63,28 @@ public sealed class MigrationSafetyAnalyzer : DiagnosticAnalyzer
 
         var bodies = new MigrationBodies();
         context.RegisterOperationBlockAction(bodies.Collect);
-        context.RegisterSymbolEndAction(end => Report(end, migration.Name, bodies.Up, bodies.Down));
+        context.RegisterSymbolEndAction(end => Report(end, migration, bodies.Up, bodies.Down));
     }
 
     private static void Report(
         SymbolAnalysisContext context,
-        string migration,
+        INamedTypeSymbol type,
         IReadOnlyList<IInvocationOperation> up,
         IReadOnlyList<IInvocationOperation> down)
     {
+        var migration = type.Name;
+        var changesTypeOnPurpose = DuneExemptions.Exempts(type, DuneExemptions.MigrationTypeChange);
         var isContract = migration.StartsWith(ContractPrefix, StringComparison.Ordinal);
         var isMove = IsMoveMigration(migration);
         var createdTables = NamesOf(up, "CreateTable");
 
         foreach (var operation in up)
         {
-            ReportIfAny(context, Violation(operation, isContract, isMove, createdTables), operation, migration);
+            var rule = Violation(operation, isContract, isMove, createdTables);
+            if (rule != DuneDiagnostics.MigrationTypeChange || !changesTypeOnPurpose)
+            {
+                ReportIfAny(context, rule, operation, migration);
+            }
         }
 
         if (!isMove)

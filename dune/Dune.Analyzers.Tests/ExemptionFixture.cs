@@ -16,6 +16,7 @@ internal static class ExemptionFixture
                 OwnedResourceAccess,
                 ConcurrencyToken,
                 ClosureParticipant,
+                MigrationTypeChange,
             }
 
             [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
