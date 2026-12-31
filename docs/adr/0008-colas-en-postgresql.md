@@ -44,10 +44,24 @@ Los mensajes que quedan en el broker no pasan a la base. El orden es:
      ```
 
    - Si algo no da cero, volver a arrancar la versión vieja sin tráfico, esperar y repetir desde el paso 2. Un mensaje fallido (cola de fallidos, o fila del outbox con `FailedAt`) no se vacía solo: se resuelve a mano antes de seguir.
-4. Arrancar la versión nueva. Migra la base, vacía las marcas de cierre de Tasks y retoma los cierres de cuenta en curso: los que esperaban a un participante que ya no está configurado y los que esperaban la decisión de Auth.
-5. Borrar el contenedor y el volumen de RabbitMQ.
+4. Vaciar las marcas de cierre de Tasks, que guardan ids de usuarios y la versión nueva ya no limpia. La migración también lo hace, pero corre una sola vez: si se volvió a la versión vieja y se actualiza de nuevo, solo las vacía este paso. Se puede repetir sin riesgo.
 
-Volver a la versión vieja pide lo mismo al revés: parar la nueva y comprobar, con todo parado, que la consulta da cero.
+   ```sql
+   DELETE FROM tasks."OwnerHolds";
+   DELETE FROM tasks."ReleasedClosures";
+   ```
+
+5. Arrancar la versión nueva. Migra la base y retoma los cierres de cuenta en curso: los que esperaban a un participante que ya no está configurado y los que esperaban la decisión de Auth.
+6. Borrar el contenedor y el volumen de RabbitMQ.
+
+Volver a la versión vieja pide lo mismo al revés: parar la nueva y comprobar, con todo parado, que da cero la consulta del paso 3 y también esta, que cuenta los mensajes que esperan un reintento:
+
+```sql
+SELECT count(*) FROM wolverine.wolverine_incoming_envelopes
+WHERE status = 'Scheduled' AND message_type ~ '^(auth|users|tasks)\.';
+```
+
+Los demás `Scheduled` son los plazos del cierre de cuenta, y se quedan. Si alguna no da cero, volver a arrancar la nueva sin tráfico, esperar y repetir.
 
 ## Alternativas descartadas
 
