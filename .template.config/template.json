@@ -239,6 +239,8 @@
         "backend/Tests/Support/Rows/OutboxLog.cs",
         "dune/gates/check-frontend.mjs",
         "dune/gates/check-frontend.test.mjs",
+        ".github/workflows/slos.yml",
+        ".github/workflows/template.yml",
         ".github/scripts/crear-proyecto-fst.sh",
         ".github/scripts/generar-piezas-fst.sh",
         ".github/scripts/probar-ignorados.mjs",

@@ -1,0 +1,88 @@
+name: SLOs en vivo
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/slos.yml'
+      - '.agents/skills/verify-template/scripts/check-slo-alerts.mjs'
+      - '.agents/skills/verify-template/scripts/check-otel-export.mjs'
+      - 'deploy/**'
+      - 'compose.yaml'
+      - 'backend/Hosts/Monolith/Dockerfile'
+      - 'backend/Infrastructure/Observability/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compose-slos:
+    name: SLOs consultados y alertas disparadas en vivo con compose
+    timeout-minutes: 7
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-postgres-password
+      OTEL_EXPORT_DIR: ${{ github.workspace }}/otel-export
+      ACCOUNT_CLOSURE_GRACE_SECONDS: 20
+      ACCOUNT_CLOSURE_FIRST_REMINDER_SECONDS: 5
+      ACCOUNT_CLOSURE_SECOND_REMINDER_SECONDS: 10
+      COMPOSE_PROJECT_NAME: templateapp
+    steps:
+      - name: actions/checkout v4.4.0
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Bajar en segundo plano las imágenes que compose no construye
+        run: nohup sh -c 'docker compose config --images | grep -v "^templateapp-" | xargs -P 4 -n 1 docker pull --quiet' > "$RUNNER_TEMP/pull.log" 2>&1 &
+      - name: actions/setup-node v4.4.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.7.0
+      - name: Preparar export OTEL
+        run: mkdir -p otel-export && chmod 777 otel-export
+      - name: docker/setup-buildx-action v3.12.0
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Imagen de la API con caché de capas en GitHub Actions
+        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4
+        env:
+          DOCKER_BUILD_SUMMARY: false
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          source: .
+          files: compose.yaml
+          targets: api
+          load: true
+          set: |
+            api.tags=templateapp-api:latest
+            api.cache-from=type=gha,scope=compose-api
+      - name: Levantar el stack sin el frontend y esperar cada healthcheck
+        run: |
+          if ! docker compose up --no-build --wait --wait-timeout 300 db otel prometheus api; then
+            docker compose ps
+            docker compose logs
+            exit 1
+          fi
+      - name: SLOs consultados en Prometheus y cada alerta disparada en vivo
+        run: node .agents/skills/verify-template/scripts/check-slo-alerts.mjs slo-check
+        env:
+          API_BASE_URL: http://localhost:8080/api/v1/
+          PROMETHEUS_URL: http://localhost:9090/
+      - name: Logs del stack si falla
+        if: failure()
+        run: docker compose logs
+      - name: Apagar stack
+        if: always()
+        run: docker compose down --timeout 30 --volumes
+      - name: Correlación log-traza y métricas no vacías en el export OTEL
+        run: node .agents/skills/verify-template/scripts/check-otel-export.mjs otel-export
+      - name: Publicar evidencia de SLOs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: slo-check
+          path: slo-check/
+          if-no-files-found: ignore

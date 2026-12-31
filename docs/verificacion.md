@@ -21,6 +21,16 @@ Cubre los comandos de [Ejecutar gates](#ejecutar-gates) que dependen del código
 
 En local, los tests reusan el contenedor de PostgreSQL (sin `fsync`) entre corridas: queda levantado y, al arrancar, la corrida borra las bases que dejaron corridas viejas. `TEMPLATEAPP_TEST_FRESH_CONTAINERS=1` lo arranca de cero, como el CI.
 
+## Qué corre CI y cuándo
+
+| Workflow | Qué prueba | Cuándo |
+|---|---|---|
+| `ci.yml` | Build, tests, gates, secretos y smoke con Compose | En cada PR y en cada push a `main` |
+| `slos.yml` | Las alertas de SLO, disparadas en vivo | De noche (06:17 UTC) y en los PRs que tocan las alertas, Compose, `deploy/` o la observabilidad |
+| `template.yml` | Un proyecto creado con `dotnet new fst` y el `ci.yml` que recibe | De noche (06:17 UTC) y en los PRs que tocan `.template.config/`, `tools/`, `dune/`, los workflows o Compose |
+
+La lista exacta de rutas está en `on.pull_request.paths` de cada archivo. Las dos nocturnas son las más lentas: fuera de esas rutas, lo que rompan se ve a la mañana siguiente. Para correr una en cualquier rama: `gh workflow run template.yml --ref <rama>`. Si una nocturna queda en rojo, se arregla antes de seguir con otro paso.
+
 ## Ejecutar gates
 
 Esta es la lista única de comandos de verificación. Ejecutalos sin desactivar analyzers ni omitir tests.
@@ -102,5 +112,5 @@ Comprueba `GET /api/v1/health/live` y `/ready` antes y después de interrumpir P
 
 `deploy/otel-collector-config.yaml` configura el collector. Con `OTEL_EXPORT_DIR` sin cambio, busca `otel-export/logs.json`, `metrics.json` y `traces.json`, archivos JSONL escritos por el collector. El smoke de Compose espera hasta 30 segundos el flush de batch y comprueba las métricas HTTP y de negocio. La correlación se comprueba después de `docker compose down`, porque al apagarse la API y el collector vacían sus buffers y el export queda completo: `check-otel-export.mjs` falla si no hay logs de request (los que llevan `RequestId`), si uno no trae `traceId` y `spanId` válidos, si apunta a un span que el collector no recibió, si no hay spans SERVER, si un span SERVER no tiene su log de request, si no llegan métricas o una llega sin puntos, o si una línea del export quedó cortada. Deja `otel-check.json` en la carpeta del export. El collector agrega al final de cada archivo: usá una carpeta vacía por corrida, porque los datos de una corrida vieja tapan o ensucian el resultado. El job `compose` de CI lo corre igual y publica esa carpeta. Revisa también la consola de `docker compose logs otel`. No confundas archivos creados pero vacíos con señales observadas.
 
-`check-slo-alerts.mjs` es la prueba en vivo de los SLOs, con el stack recién levantado y después del smoke (`PROMETHEUS_URL`, por defecto `http://localhost:9090/`). Comprueba que Prometheus cargó las reglas sin error, consulta cada SLI y la métrica cruda, y pide que no haya alertas con tráfico sano. Después congela `db` 3 s por vuelta (requests 200 lentos) hasta ver `ApiLatencyBudgetBurn` en `firing`, sin `ApiAvailabilityBudgetBurn`; y para `db` (5xx) hasta ver `ApiAvailabilityBudgetBurn`. Cada alerta tiene que llegar con `page`, `ticket` y su `runbook_url`. Tarda unos 3 minutos (manda 200 requests sanos antes de las fallas, para que un request lento del arranque no dispare el ticket) y deja `slo-check.json` en la carpeta que recibe. Necesita un stack sin alertas previas: con un stack viejo, bajalo con `--volumes`. CI la corre en el job `compose` y publica `slo-check/`.
+`check-slo-alerts.mjs` es la prueba en vivo de los SLOs, con el stack recién levantado y después del smoke (`PROMETHEUS_URL`, por defecto `http://localhost:9090/`). Comprueba que Prometheus cargó las reglas sin error, consulta cada SLI y la métrica cruda, y pide que no haya alertas con tráfico sano. Después congela `db` 3 s por vuelta (requests 200 lentos) hasta ver `ApiLatencyBudgetBurn` en `firing`, sin `ApiAvailabilityBudgetBurn`; y para `db` (5xx) hasta ver `ApiAvailabilityBudgetBurn`. Cada alerta tiene que llegar con `page`, `ticket` y su `runbook_url`. Tarda unos 3 minutos (manda 200 requests sanos antes de las fallas, para que un request lento del arranque no dispare el ticket) y deja `slo-check.json` en la carpeta que recibe. Necesita un stack sin alertas previas: con un stack viejo, bajalo con `--volumes`. CI la corre en `slos.yml` ([cuándo](#qué-corre-ci-y-cuándo)) y publica `slo-check/`.
 
