@@ -27,7 +27,8 @@ internal static class DuneExemptions
             check.Equals(exemption.Check, StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(exemption.Reason)
             && exemption.Attribute.ApplicationSyntaxReference is { } written
-            && IsFileType(type, DunePaths.Normalize(written.SyntaxTree.FilePath)));
+            && DunePaths.Normalize(written.SyntaxTree.FilePath) is var path
+            && (IsFileType(type, path) || (check == MigrationTypeChange && IsMigrationFile(type, path))));
 
     public static IEnumerable<(AttributeData Attribute, string? Check, string? Reason)> Read(INamedTypeSymbol type)
     {
@@ -49,6 +50,10 @@ internal static class DuneExemptions
     }
 
     public static bool IsFileType(INamedTypeSymbol? type, string normalizedPath) =>
+        type is { ContainingType: null }
+        && type.Name.Equals(System.IO.Path.GetFileNameWithoutExtension(normalizedPath), StringComparison.Ordinal);
+
+    private static bool IsMigrationFile(INamedTypeSymbol type, string normalizedPath) =>
         type is { ContainingType: null }
         && type.Name.Equals(WithoutMigrationId(System.IO.Path.GetFileNameWithoutExtension(normalizedPath)), StringComparison.Ordinal);
 
