@@ -446,6 +446,13 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
 ## Cierres
 
+### CI más rápido — 2026-12-31
+- Estado: un PR por cambio. No es un paso del plan: Tobi pidió comparar el CI con una lista de trucos y aprobó arreglar `main` y hacer tres cambios.
+- Enseñado: la comparación del CI con los 14 trucos, antes del código.
+- Preguntas: ninguna.
+- Arreglo de `main` (PR #152): `check-slo-alerts.mjs` leía las reglas antes de que Prometheus las evaluara por primera vez.
+- Cambio 1, pruebas lentas de noche: las alertas en vivo y el proyecto creado desde el template salen de `ci.yml` a `slos.yml` y `template.yml`. Marcaban el tiempo total, con unos 250 s cada una.
+
 ### Un solo proceso, sin gateway ni RabbitMQ — 2026-12-31
 - Estado: PR #151.
 - Enseñado: modo autónomo: sin explicación previa. No es un paso del plan: Tobi pidió sacar el gateway y RabbitMQ del template y que el agente se encargue de todo, incluido el merge.

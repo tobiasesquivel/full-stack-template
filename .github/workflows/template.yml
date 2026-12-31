@@ -1,0 +1,242 @@
+name: Template fst
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/template.yml'
+      - '.github/scripts/**'
+      - '.github/backend-test-timings.json'
+      - '.template.config/**'
+      - 'tools/**'
+      - 'dune/**'
+      - 'compose.yaml'
+      - 'backend/Hosts/Monolith/Dockerfile'
+      - 'TemplateApp.slnx'
+      - 'Directory.Build.props'
+      - 'global.json'
+      - '.gitignore'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  template-plan:
+    name: Template fst, creación con tools/Molde y verificaciones del proyecto generado
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - name: actions/checkout v4.4.0
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: actions/setup-dotnet v4.3.1
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            dune/Dune.props
+      - name: actions/setup-node v4.4.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.7.0
+      - name: Dependencias del ejecutor del ci.yml generado (yaml de dune/package.json)
+        run: npm ci --prefix dune
+      - name: Tests del ejecutor del ci.yml generado (el runner es solo de este job, así que puede borrar contenedores)
+        run: node --test .github/scripts/run-workflow.test.mjs
+        env:
+          RUNNER_DEDICADO: 1
+      - name: Instalar el template desde una carpeta con una muestra de cada patrón de .gitignore no copia ninguna
+        run: node .github/scripts/probar-ignorados.mjs
+      - name: Crear Acme.Shop (nombre con punto) con dotnet new fst y tools/Molde inicializar, en una carpeta fuera del repo
+        run: .github/scripts/crear-proyecto-fst.sh "$RUNNER_TEMP/Acme.Shop" "${{ github.sha }}"
+      - name: El primer commit del proyecto es el de inicializar y lleva el sha exacto de esta revisión
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          raiz="$(git rev-list --max-parents=0 HEAD)"
+          if ! git log -1 --format=%B "$raiz" | grep -qF "${{ github.sha }}"; then echo "::error::el primer commit no nombra ${{ github.sha }}"; git log -1 "$raiz"; exit 1; fi
+          node -e "const f = JSON.parse(process.argv[1]); if (f.origen !== process.argv[2]) { console.error('el primer commit guarda origen ' + f.origen); process.exit(1); }" "$(git show "$raiz:fst.json")" "${{ github.sha }}"
+      - name: Dos features que se hablan por contract y una pieza de cada tipo, con tools/Molde
+        run: .github/scripts/generar-piezas-fst.sh "$RUNNER_TEMP/Acme.Shop"
+      - name: No queda TemplateApp, templateapp ni FullStackTemplate, ni en el contenido ni en los nombres de archivo
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          if git grep -I -n -i -e templateapp -e fullstacktemplate; then echo "::error::quedó un nombre del laboratorio en el proyecto generado"; exit 1; fi
+          if git ls-files | grep -i -e templateapp -e fullstacktemplate; then echo "::error::quedó un archivo con un nombre del laboratorio"; exit 1; fi
+      - name: fst.json guarda el sha del template
+        run: node -e "const f = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); if (f.origen !== process.argv[2]) { console.error('fst.json guarda ' + f.origen); process.exit(1); }" "$RUNNER_TEMP/Acme.Shop/fst.json" "${{ github.sha }}"
+      - name: Una violación a propósito hace fallar a Dune (DUNE0034, una feature sin su clase Feature)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          mkdir -p backend/Features/Invoices/Domain
+          printf 'namespace Acme.Shop.Features.Invoices.Domain;\n\ninternal sealed class Invoice\n{\n}\n' > backend/Features/Invoices/Domain/Invoice.cs
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation.log" 2>&1; then
+            echo "::error::Dune no falló con una feature sin su clase Feature"
+            exit 1
+          fi
+          if ! grep -q "DUNE0034" "$RUNNER_TEMP/violation.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation.log"
+            echo "::error::el build falló, pero no por DUNE0034"
+            exit 1
+          fi
+          rm -r backend/Features/Invoices
+      - name: Una slice generada sin su chequeo de acceso hace fallar a Dune (DUNE0037)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          handler=backend/Features/Customers/GetCustomer/GetCustomerQueryHandler.cs
+          sed -i 's/!await _auth.CanAccessAsync([^)]*)/found.OwnerId.Length == 0/' "$handler"
+          if grep -q "CanAccessAsync" "$handler"; then echo "::error::no pude sacar el chequeo de $handler"; exit 1; fi
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation-access.log" 2>&1; then
+            echo "::error::Dune no falló con una slice que carga un recurso con dueño sin chequear el acceso"
+            exit 1
+          fi
+          if ! grep -q "DUNE0037" "$RUNNER_TEMP/violation-access.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation-access.log"
+            echo "::error::el build falló, pero no por DUNE0037"
+            exit 1
+          fi
+          git checkout -- "$handler"
+      - name: Una entidad con dueño que vuelve a xmin hace fallar a Dune (DUNE0038)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          configuration=backend/Features/Customers/Persistence/CustomerConfiguration.cs
+          sed -i 's/\.IsConcurrencyToken();/.IsRowVersion();/' "$configuration"
+          if grep -q "IsConcurrencyToken" "$configuration"; then echo "::error::no pude cambiar el token de $configuration"; exit 1; fi
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation-concurrency.log" 2>&1; then
+            echo "::error::Dune no falló con una entidad con dueño que usa xmin como token de concurrencia"
+            exit 1
+          fi
+          if ! grep -q "DUNE0038" "$RUNNER_TEMP/violation-concurrency.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation-concurrency.log"
+            echo "::error::el build falló, pero no por DUNE0038"
+            exit 1
+          fi
+          git checkout -- "$configuration"
+      - name: Una feature con datos de un usuario que no participa del cierre hace fallar a Dune (DUNE0039)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          feature=backend/Features/Customers/CustomersFeature.cs
+          sed -i '/AddScoped<IAccountClosureParticipant,/d' "$feature"
+          if grep -q "IAccountClosureParticipant," "$feature"; then echo "::error::no pude sacar el participante de $feature"; exit 1; fi
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation-erasure.log" 2>&1; then
+            echo "::error::Dune no falló con una feature que borra filas con su dueño y no participa del cierre"
+            exit 1
+          fi
+          if ! grep -q "DUNE0039" "$RUNNER_TEMP/violation-erasure.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation-erasure.log"
+            echo "::error::el build falló, pero no por DUNE0039"
+            exit 1
+          fi
+          git checkout -- "$feature"
+      - name: Un listado que pagina por offset hace fallar al build (RS0030, Queryable.Skip)
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          handler=backend/Features/Customers/ListCustomers/ListCustomersQueryHandler.cs
+          sed -i 's/\.Take(query.PageSize + 1)/.Skip(0).Take(query.PageSize + 1)/' "$handler"
+          if ! grep -q "Skip(0)" "$handler"; then echo "::error::no pude plantar el Skip en $handler"; exit 1; fi
+          if dotnet build Acme.Shop.slnx --configuration Release > "$RUNNER_TEMP/violation-offset.log" 2>&1; then
+            echo "::error::el build no falló con un listado que pagina por offset"
+            exit 1
+          fi
+          if ! grep -q "RS0030" "$RUNNER_TEMP/violation-offset.log"; then
+            tail -n 50 "$RUNNER_TEMP/violation-offset.log"
+            echo "::error::el build falló, pero no por RS0030"
+            exit 1
+          fi
+          git checkout -- "$handler"
+      - name: Una ruta inexistente a propósito en un doc que viaja hace fallar a check-doc-paths
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          npm ci --prefix dune
+          printf '\nLa guía vieja está en `docs/guia-que-no-existe.md`.\n' >> AGENTS.md
+          if node dune/gates/check-doc-paths.mjs > "$RUNNER_TEMP/doc-paths.log" 2>&1; then
+            echo "::error::check-doc-paths no falló con una ruta inexistente en AGENTS.md"
+            exit 1
+          fi
+          if ! grep -q 'AGENTS.md:.*"docs/guia-que-no-existe.md"' "$RUNNER_TEMP/doc-paths.log"; then
+            cat "$RUNNER_TEMP/doc-paths.log"
+            echo "::error::check-doc-paths falló, pero no por la ruta plantada"
+            exit 1
+          fi
+          git checkout -- AGENTS.md
+          node dune/gates/check-doc-paths.mjs
+      - name: Un tipo inventado en un doc que viaja hace fallar a check-doc-names
+        working-directory: ${{ runner.temp }}/Acme.Shop
+        run: |
+          printf '\nLa verificación del listado es `ListaInventadaPlanTests`.\n' >> docs/conventions.md
+          if node dune/gates/check-doc-names.mjs > "$RUNNER_TEMP/doc-names.log" 2>&1; then
+            echo "::error::check-doc-names no falló con un tipo inventado en docs/conventions.md"
+            exit 1
+          fi
+          if ! grep -q 'docs/conventions.md:.*"ListaInventadaPlanTests" no aparece' "$RUNNER_TEMP/doc-names.log"; then
+            cat "$RUNNER_TEMP/doc-names.log"
+            echo "::error::check-doc-names falló, pero no por el tipo plantado"
+            exit 1
+          fi
+          git checkout -- docs/conventions.md
+          node dune/gates/check-doc-names.mjs
+      - name: El proyecto generado, con su historia, para los jobs de la matriz
+        run: git -C "$RUNNER_TEMP/Acme.Shop" bundle create "$RUNNER_TEMP/acme-shop.bundle" --all
+      - name: actions/upload-artifact v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: acme-shop
+          path: ${{ runner.temp }}/acme-shop.bundle
+          retention-days: 1
+      - name: Jobs del ci.yml generado que corre el job template (los que ningún otro job necesita)
+        id: plan
+        run: echo "jobs=$(node .github/scripts/run-workflow.mjs --root "$RUNNER_TEMP/Acme.Shop" --sinks)" >> "$GITHUB_OUTPUT"
+
+  template:
+    name: Template fst, job ${{ matrix.job }} del ci.yml generado
+    needs: template-plan
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.template-plan.outputs.jobs) }}
+    steps:
+      - name: actions/checkout v4.4.0
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: actions/setup-dotnet v4.3.1
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            dune/Dune.props
+      - name: actions/setup-node v4.4.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.7.0
+      - name: Dependencias del ejecutor del ci.yml generado (yaml de dune/package.json)
+        run: npm ci --prefix dune
+      - name: actions/download-artifact v4.3.0
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: acme-shop
+          path: ${{ runner.temp }}
+      - name: Acme.Shop tal como lo dejó template-plan (inicializar y las piezas de tools/Molde)
+        run: git clone -q "$RUNNER_TEMP/acme-shop.bundle" "$RUNNER_TEMP/Acme.Shop"
+      - name: El job ${{ matrix.job }} y los que necesita, corridos desde la copia limpia del proyecto generado
+        run: node .github/scripts/run-workflow.mjs --root "$RUNNER_TEMP/Acme.Shop" --job "${{ matrix.job }}" --runner-dedicado --acciones-de .github/workflows/ci.yml
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
