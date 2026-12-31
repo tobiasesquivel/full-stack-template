@@ -13,22 +13,20 @@ namespace TemplateApp.Tests.Persistence;
 public sealed class RegisteredContextTests : IAsyncDisposable
 {
     private readonly string _server;
-    private readonly RabbitMqFixture _rabbit;
     private IsolatedApi? _api;
 
-    public RegisteredContextTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public RegisteredContextTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _rabbit = rabbit;
     }
 
     [Fact]
-    public async Task AContextRegisteredOnlyInTasks_JoinsOnlyItsSearchPath_DrainsItsOutbox_AndCountsItsRowsByOwner()
+    public async Task ARegisteredContext_JoinsTheSearchPath_DrainsItsOutbox_AndCountsItsRowsByOwner()
     {
-        _api = await IsolatedApi.StartAsync(_server, _rabbit.Uri, configureTasks: ProbeDbContext.Register);
+        _api = await IsolatedApi.StartAsync(_server, ProbeDbContext.Register);
         CancellationToken ct = TestContext.Current.CancellationToken;
         string holder = Guid.NewGuid().ToString();
-        await using (AsyncServiceScope scope = _api.Pair.Tasks.Services.CreateAsyncScope())
+        await using (AsyncServiceScope scope = _api.Services.CreateAsyncScope())
         {
             ProbeDbContext probe = scope.ServiceProvider.GetRequiredService<ProbeDbContext>();
             await probe.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(ct);
@@ -36,12 +34,9 @@ public sealed class RegisteredContextTests : IAsyncDisposable
             await probe.SaveChangesAsync(ct);
         }
 
-        Assert.Equal("public,auth,platform,projects,users", await SearchPathAsync(_api.Pair.Monolith.Services));
-        Assert.Equal("public,platform,probe,tasks", await SearchPathAsync(_api.Pair.Tasks.Services));
-        Assert.Equal(2, (await _api.Pair.OwnedRowsAsync(holder))["probe.ProbeItems"]);
-        OwnedRows monolithRows = await _api.Pair.Monolith.Services.OwnedRowsAsync(holder);
-        Assert.Throws<KeyNotFoundException>(() => monolithRows["probe.ProbeItems"]);
-        Assert.Equal(3, await _api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM probe."OutboxMessages" WHERE "ProcessedAt" IS NULL"""));
+        Assert.Equal("public,auth,platform,probe,projects,tasks,users", await SearchPathAsync(_api.Services));
+        Assert.Equal(2, (await _api.Services.OwnedRowsAsync(holder))["probe.ProbeItems"]);
+        Assert.Equal(3, await _api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM probe."OutboxMessages" WHERE "ProcessedAt" IS NULL"""));
 
         await PostponeOneMessageAsync(_api.Clock.GetUtcNow().AddDays(1));
         await _api.PublishOutboxAsync<ProbeDbContext>();
@@ -50,13 +45,13 @@ public sealed class RegisteredContextTests : IAsyncDisposable
         await PostponeOneMessageAsync(null);
         await _api.DrainAsync();
 
-        Assert.Equal(0, await _api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM probe."OutboxMessages" WHERE "ProcessedAt" IS NULL"""));
-        Assert.Equal(3, await _api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM probe."OutboxMessages" WHERE "ProcessedAt" IS NOT NULL"""));
+        Assert.Equal(0, await _api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM probe."OutboxMessages" WHERE "ProcessedAt" IS NULL"""));
+        Assert.Equal(3, await _api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM probe."OutboxMessages" WHERE "ProcessedAt" IS NOT NULL"""));
     }
 
     private async Task PostponeOneMessageAsync(DateTimeOffset? until)
     {
-        await using AsyncServiceScope scope = _api!.Pair.Tasks.Services.CreateAsyncScope();
+        await using AsyncServiceScope scope = _api!.Services.CreateAsyncScope();
         ProbeDbContext probe = scope.ServiceProvider.GetRequiredService<ProbeDbContext>();
         await probe.Database.ExecuteSqlAsync(
             $"""UPDATE probe."OutboxMessages" SET "NextAttemptAt" = {until} WHERE "Id" = (SELECT min("Id") FROM probe."OutboxMessages")""",

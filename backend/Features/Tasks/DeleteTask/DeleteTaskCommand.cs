@@ -1,5 +1,3 @@
-using TemplateApp.Features.Tasks.Access;
-
 namespace TemplateApp.Features.Tasks.DeleteTask;
 
-internal sealed partial record DeleteTaskCommand(Caller Caller, Guid Id);
+internal sealed partial record DeleteTaskCommand(string CallerId, Guid Id);

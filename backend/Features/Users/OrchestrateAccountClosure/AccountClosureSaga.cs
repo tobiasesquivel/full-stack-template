@@ -110,11 +110,19 @@ public sealed partial class AccountClosureSaga : Saga
         ILogger<AccountClosureSaga> logger,
         CancellationToken ct)
     {
-        if (Participants is not null || !Accepts(Resume, logger, AccountClosureState.Holding, AccountClosureState.Releasing))
+        if (!Accepts(Resume, logger, AccountClosureState.Holding, AccountClosureState.Deciding, AccountClosureState.Releasing))
             return [];
 
-        Participants = [.. steps.RemoteParticipants];
-        LogResumed(logger, Id, State, string.Join(", ", Participants));
+        bool answerable = Participants?.All(participant => steps.RemoteParticipants.Contains(participant, StringComparer.Ordinal)) ?? false;
+        if (!answerable)
+            Participants = [.. steps.RemoteParticipants];
+        else if (State != AccountClosureState.Deciding)
+            return [];
+
+        LogResumed(logger, Id, State, string.Join(", ", Participants!));
+        if (State == AccountClosureState.Deciding)
+            return [new DecideAccountClosureInfo(Id, UserId)];
+
         if (State == AccountClosureState.Releasing)
             return await ReleaseAsync(Resume, steps, clock, logger, ct);
 
@@ -266,7 +274,7 @@ public sealed partial class AccountClosureSaga : Saga
     [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: still {State}, the orchestrator asks [{Awaiting}] again")]
     private static partial void LogResent(ILogger logger, Guid closureId, AccountClosureState state, string awaiting);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: saved by an earlier version while {State}, the orchestrator resumes it with participants [{Participants}]")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account closure {ClosureId}: saved before this start while {State}, the orchestrator resumes it with participants [{Participants}]")]
     private static partial void LogResumed(ILogger logger, Guid closureId, AccountClosureState state, string participants);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Account closure {ClosureId}: no closure with this id, the orchestrator ignores {Reply}")]

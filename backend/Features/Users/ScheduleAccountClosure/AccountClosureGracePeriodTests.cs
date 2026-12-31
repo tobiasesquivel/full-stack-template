@@ -23,26 +23,26 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public AccountClosureGracePeriodTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public AccountClosureGracePeriodTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
     public async Task AGracePeriodOfDays_RunWithSecondsForDays_RemindsTwice_AndThenStartsTheClosure()
     {
         IsolatedApi api = await StartAsync(AccountClosures.GracePeriod(6, 2, 4));
-        using RecordedMeasurements reminders = new(api.Pair.Monolith.Services, "TemplateApp.Users", "templateapp.account_closures.reminders");
+        using RecordedMeasurements reminders = new(api.Services, "TemplateApp.Users", "templateapp.account_closures.reminders");
         TestSession bob = await api.SignUpAsync("bob");
+        await QueueListener.StopAsync(api, QueueListener.Decisions);
         Stopwatch elapsed = Stopwatch.StartNew();
 
         (_, Guid closure, _) = await AccountClosures.ScheduleClosureAsync(bob, "api/v1/users/me");
         List<(string Fact, TimeSpan At)> seen = await WatchAsync(api, closure, AccountClosureFacts.ClosureStarted, elapsed);
         JsonElement closing = await AccountClosures.MeAsync(bob, "api/v1/users/me");
+        await QueueListener.StartAsync(api, QueueListener.Decisions);
         await api.DrainAsync();
 
         Assert.Equal(["reminder-sent:1", "reminder-sent:2", "grace-expired", "closure-started"], seen.Select(s => s.Fact));
@@ -56,7 +56,7 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
         Assert.Equal(2, reminders.Values.Count);
         Assert.Equal(0, await AccountClosures.GracePeriodsAsync(api, closure));
         Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
-        Assert.Empty((await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
+        Assert.Empty((await api.Services.OwnedRowsAsync(bob.AuthId)).NonZero);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
         ProblemAssert.Problem(cancelled, HttpStatusCode.Conflict, "User.ClosureNotCancellable");
         Assert.Equal(["requested", "reminder-sent:1", "reminder-sent:2", "grace-expired", "closure-started", "completed"], await AccountClosures.HistoryAsync(api, closure));
         Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
-        Assert.Empty((await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
+        Assert.Empty((await api.Services.OwnedRowsAsync(bob.AuthId)).NonZero);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
     public async Task AReminderDeliveredTwice_LeavesOneHistoryRow_AndCountsOnce()
     {
         IsolatedApi api = await StartAsync([]);
-        using RecordedMeasurements reminders = new(api.Pair.Monolith.Services, "TemplateApp.Users", "templateapp.account_closures.reminders");
+        using RecordedMeasurements reminders = new(api.Services, "TemplateApp.Users", "templateapp.account_closures.reminders");
         TestSession bob = await api.SignUpAsync("bob");
         (_, Guid closure, _) = await AccountClosures.ScheduleClosureAsync(bob, "api/v1/users/me");
 
@@ -127,7 +127,7 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
 
         Assert.Equal(["requested", "reminder-sent:1"], await AccountClosures.HistoryAsync(api, closure));
         Assert.Single(reminders.Values);
-        Assert.Equal("1", await api.Pair.Monolith.Services.TextAsync(
+        Assert.Equal("1", await api.Services.TextAsync(
             $"""SELECT "RemindersSent"::text AS "Value" FROM users."AccountClosureGracePeriods" WHERE "ClosureId" = {closure}"""));
     }
 
@@ -139,7 +139,7 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
 
     private static async Task RemindAsync(IsolatedApi api, Guid closureId, int number)
     {
-        using IServiceScope scope = api.Pair.Monolith.Services.CreateScope();
+        using IServiceScope scope = api.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<IMessageBus>()
             .InvokeAsync(new AccountClosureReminderDue(closureId, number, TimeSpan.Zero), TestContext.Current.CancellationToken);
     }
@@ -172,7 +172,7 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
     }
 
     private static Task<long> WaitingForLocksAsync(IsolatedApi api) =>
-        api.Pair.Monolith.Services.CountAsync(
+        api.Services.CountAsync(
             $"""
             SELECT count(*) AS "Value" FROM pg_stat_activity
             WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%UserProfiles%FOR UPDATE%'
@@ -180,7 +180,7 @@ public sealed class AccountClosureGracePeriodTests : IDisposable
 
     private async Task<IsolatedApi> StartAsync(Dictionary<string, string> settings)
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker, FastScheduledMessages.Install, settings: settings);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, FastScheduledMessages.Install, settings: settings);
         _apis.Add(api);
         return api;
     }

@@ -19,7 +19,7 @@ public sealed class GetTaskQueryHandlerTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Handle_AForeignTask_DependsOnTheReadPermission()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
+        using IServiceScope scope = _fixture.Services.CreateScope();
         TaskResponse task = await scope.CreateTaskAsync(HandlerCalls.Caller(TasksPermissions.Create), "Ajena");
         GetTaskQuery.Handler handler = scope.Handler<GetTaskQuery.Handler>();
 

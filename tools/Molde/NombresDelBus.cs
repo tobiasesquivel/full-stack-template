@@ -7,20 +7,10 @@ public static partial class NombresDelBus
 {
     public static string Clase(string emisor) => $"{emisor}Events";
 
-    public static string Exchange(string emisor) => $"{Nombres.Minusculas(emisor)}.events";
-
     public static string Nombre(string emisor, string evento) => $"{Nombres.Minusculas(emisor)}.{Nombres.Kebab(evento)}";
 
     public static string Archivo(Proyecto proyecto, string feature, string emisor) =>
         Path.Combine(proyecto.Feature(feature), "MessageNames", $"{Clase(emisor)}.cs");
-
-    public static string ExchangePropio(Plan plan, string feature)
-    {
-        string archivo = Archivo(plan.Proyecto, feature, feature);
-        return plan.Existe(archivo) && ArchivoCSharp.Constante(plan.Leer(archivo), "Exchange") is { } declarado
-            ? declarado
-            : Exchange(feature);
-    }
 
     public static void ExigirSinConsumidor(Plan plan, string nombre, string? tipo)
     {
@@ -65,7 +55,7 @@ public static partial class NombresDelBus
         return plan.Existe(archivo) ? Version(plan.Leer(archivo)) ?? 1 : 1;
     }
 
-    public static (string Exchange, string Nombre, int Version) Leer(Plan plan, string feature, string evento)
+    public static (string Nombre, int Version) Leer(Plan plan, string feature, string evento)
     {
         string archivo = Archivo(plan.Proyecto, feature, feature);
         string relativa = plan.Proyecto.Relativa(archivo);
@@ -73,16 +63,14 @@ public static partial class NombresDelBus
             throw new MoldeException($"no existe {relativa}; corré primero `evento {evento} --feature {feature}`");
 
         string texto = plan.Leer(archivo);
-        string exchange = ArchivoCSharp.Constante(texto, "Exchange")
-            ?? throw new MoldeException($"{relativa} no tiene la constante Exchange");
         string nombre = ArchivoCSharp.Constante(texto, evento)
             ?? throw new MoldeException($"{relativa} no tiene la constante {evento}; corré primero `evento {evento} --feature {feature}`");
         int version = Version(texto)
             ?? throw new MoldeException($"{relativa} no tiene la constante Version");
-        return (exchange, nombre, version);
+        return (nombre, version);
     }
 
-    public static void Declarar(Plan plan, string feature, string emisor, string exchange, string evento, string nombre, int version)
+    public static void Declarar(Plan plan, string feature, string emisor, string evento, string nombre, int version)
     {
         string archivo = Archivo(plan.Proyecto, feature, emisor);
         string relativa = plan.Proyecto.Relativa(archivo);
@@ -91,7 +79,6 @@ public static partial class NombresDelBus
             var valores = new Valores(plan.Proyecto)
                 .Con("Feature", feature)
                 .Con("Clase", Clase(emisor))
-                .Con("Exchange", exchange)
                 .Con("Evento", evento)
                 .Con("NombreDelEvento", nombre)
                 .Con("Version", version.ToString(CultureInfo.InvariantCulture));
@@ -101,13 +88,9 @@ public static partial class NombresDelBus
 
         plan.Editar(archivo, texto =>
         {
-            string? actual = ArchivoCSharp.Constante(texto, "Exchange");
-            if (actual != exchange)
-                throw new MoldeException($"{relativa} declara el exchange '{actual}' y esta pieza usa '{exchange}'");
-
             int? declarada = Version(texto);
             if (declarada != version)
-                throw new MoldeException($"{relativa} declara la versión {declarada} y el emisor publica la {version}: el consumidor rechazaría los mensajes; igualá las dos antes de seguir");
+                throw new MoldeException($"{relativa} declara la versión {declarada} y el emisor publica la {version}: el monolito no arrancaría; igualá las dos antes de seguir");
 
             string? existente = ArchivoCSharp.Constante(texto, evento);
             if (existente == nombre)

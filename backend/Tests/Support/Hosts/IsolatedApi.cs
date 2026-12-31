@@ -15,106 +15,63 @@ namespace TemplateApp.Tests.Support.Hosts;
 
 internal sealed class IsolatedApi : IDisposable
 {
-    private IsolatedApi(string database, string prefix, ApiPair pair, FakeTimeProvider clock)
+    private readonly ApiHost _host;
+
+    private IsolatedApi(string database, ApiHost host, FakeTimeProvider clock)
     {
         Database = database;
-        Prefix = prefix;
-        Pair = pair;
+        _host = host;
         Clock = clock;
     }
 
     public string Database { get; }
 
-    public string Prefix { get; }
-
-    public ApiPair Pair { get; }
-
     public FakeTimeProvider Clock { get; }
 
-    public IReadOnlyList<OutboxRelay> Relays =>
-        [.. Hosts.SelectMany(host => host.GetKeyedServices<OutboxRelay>(KeyedService.AnyKey))];
+    public IServiceProvider Services => _host.Services;
 
-#if (LABORATORIO)
-    private IServiceProvider[] Hosts => [Pair.Monolith.Services, Pair.Tasks.Services];
-#else
-    private IServiceProvider[] Hosts => [Pair.Monolith.Services];
-#endif
+    public IReadOnlyList<OutboxRelay> Relays => [.. Services.GetKeyedServices<OutboxRelay>(KeyedService.AnyKey)];
+
+    public HttpClient CreateClient() => _host.CreateClient();
 
     public OutboxRelay RelayOf<TContext>()
         where TContext : DbContext =>
-        Hosts.Select(host => host.GetKeyedService<OutboxRelay>(typeof(TContext))).FirstOrDefault(relay => relay is not null)
-            ?? throw new InvalidOperationException($"No host registers the outbox of {typeof(TContext).Name}.");
+        Services.GetRequiredKeyedService<OutboxRelay>(typeof(TContext));
 
     public static async Task<IsolatedApi> StartAsync(
         string server,
-        Uri broker,
         Action<IServiceCollection>? configure = null,
-        Func<HttpRequestMessage, HttpMessageHandler, HttpMessageHandler?>? interceptRemote = null,
         IReadOnlyDictionary<string, string>? settings = null,
-        bool kestrel = false
-#if (LABORATORIO)
-        ,
-        Action<IServiceCollection>? configureTasks = null
-#endif
-        ) =>
+        bool kestrel = false) =>
         StartOn(
             new NpgsqlConnectionStringBuilder(await TestDatabases.CreateEmptyAsync(server)) { Pooling = false }.ConnectionString,
-            broker,
-            NewPrefix(),
             configure,
-            interceptRemote,
             settings,
-            kestrel
-#if (LABORATORIO)
-            ,
-            configureTasks
-#endif
-            );
-
-    public static string NewPrefix() => $"t{Guid.NewGuid():N}"[..13];
+            kestrel);
 
     public static IsolatedApi StartOn(
         string database,
-        Uri broker,
-        string prefix,
         Action<IServiceCollection>? configure = null,
-        Func<HttpRequestMessage, HttpMessageHandler, HttpMessageHandler?>? interceptRemote = null,
         IReadOnlyDictionary<string, string>? settings = null,
-        bool kestrel = false
-#if (LABORATORIO)
-        ,
-        Action<IServiceCollection>? configureTasks = null
-#endif
-        )
+        bool kestrel = false)
     {
         FakeTimeProvider clock = new(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
-        Dictionary<string, string> all = new(settings ?? new Dictionary<string, string>())
-        {
-            [ApiPair.BrokerSetting] = broker.ToString(),
-            ["Messaging:Prefix"] = prefix,
-        };
-        ApiPair pair = new(
+        ApiHost host = new(
             database,
-            all,
+            settings ?? new Dictionary<string, string>(),
             services =>
             {
                 services.AddSingleton<TimeProvider>(clock);
                 configure?.Invoke(services);
             },
-            interceptRemote,
-            kestrel
-#if (LABORATORIO)
-            ,
-            configureTasks
-#endif
-            );
-        pair.Start();
-        return new IsolatedApi(database, prefix, pair, clock);
+            kestrel);
+        host.Start();
+        return new IsolatedApi(database, host, clock);
     }
 
     public async Task<TestSession> SignUpAsync(string name)
     {
-        TestSession session = new(Pair.CreateClient());
+        TestSession session = new(CreateClient());
         await session.RegisterAsync(TestAccounts.UniqueName(name));
         return session;
     }
@@ -148,7 +105,7 @@ internal sealed class IsolatedApi : IDisposable
     }
 
     public Task<long> ClosuresInFlightAsync() =>
-        Pair.Monolith.Services.CountAsync(
+        Services.CountAsync(
             $"""
             SELECT (SELECT count(*) FROM users."AccountClosureSagas" WHERE "State" NOT IN ('Completed', 'Rejected'))
                  + (SELECT count(*) FROM wolverine.wolverine_outgoing_envelopes)
@@ -157,10 +114,9 @@ internal sealed class IsolatedApi : IDisposable
 
     public Task<long> UndeliveredAsync() =>
 #if (LABORATORIO)
-        Pair.Monolith.Services.CountAsync(FormattableStringFactory.Create(
+        Services.CountAsync(FormattableStringFactory.Create(
             $$"""
             WITH expected("Type", "Consumer") AS (VALUES
-                ('users.user-deleted', 'tasks.user-deletions'),
                 ('tasks.task-created', 'projects.task-counters'),
                 ('tasks.task-completed', 'projects.task-counters'),
                 ('tasks.task-reopened', 'projects.task-counters'),
@@ -175,7 +131,7 @@ internal sealed class IsolatedApi : IDisposable
                      AND NOT EXISTS (SELECT 1 FROM inbox AS i WHERE i."MessageId" = o."MessageId" AND i."Consumer" = e."Consumer"))
             """));
 #else
-        Pair.Monolith.Services.CountAsync(FormattableStringFactory.Create(
+        Services.CountAsync(FormattableStringFactory.Create(
             $$"""
             WITH outbox AS ({{UnionOf<OutboxMessage>("\"ProcessedAt\"")}})
             SELECT count(*) AS "Value" FROM outbox AS o WHERE o."ProcessedAt" IS NULL
@@ -184,17 +140,14 @@ internal sealed class IsolatedApi : IDisposable
 
     private string UnionOf<TEntity>(string columns)
     {
-        List<string> tables = [];
-        foreach (IServiceProvider host in Hosts)
-        {
-            using IServiceScope scope = host.CreateScope();
-            tables.AddRange(scope.ServiceProvider.MigratedContexts()
-                .Where(context => context.Model.FindEntityType(typeof(TEntity)) is not null)
-                .Select(MappedTable.Of<TEntity>));
-        }
+        using IServiceScope scope = Services.CreateScope();
+        IEnumerable<string> tables = scope.ServiceProvider.MigratedContexts()
+            .Where(context => context.Model.FindEntityType(typeof(TEntity)) is not null)
+            .Select(MappedTable.Of<TEntity>)
+            .Distinct();
 
-        return string.Join(" UNION ALL ", tables.Distinct().Select(table => $"SELECT {columns} FROM {table}"));
+        return string.Join(" UNION ALL ", tables.Select(table => $"SELECT {columns} FROM {table}"));
     }
 
-    public void Dispose() => Pair.Dispose();
+    public void Dispose() => _host.Dispose();
 }

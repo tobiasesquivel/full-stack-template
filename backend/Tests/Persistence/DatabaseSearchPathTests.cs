@@ -10,11 +10,6 @@ namespace TemplateApp.Tests.Persistence;
 
 public sealed class DatabaseSearchPathTests : IClassFixture<ApiFixture>
 {
-#if (LABORATORIO)
-    private const string MonolithSearchPath = "public,auth,platform,projects,users";
-    private const string TasksSearchPath = "public,platform,tasks";
-#endif
-
     private readonly ApiFixture _fixture;
     private readonly PostgresFixture _postgres;
 
@@ -27,51 +22,34 @@ public sealed class DatabaseSearchPathTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task EveryContextSession_SearchesPublicAndTheSchemaOfEveryContextOfItsHost()
     {
-#if (LABORATORIO)
-        Assert.Equal(Enumerable.Repeat(MonolithSearchPath, 5), await SessionSearchPathsAsync(_fixture.Services));
-        Assert.Equal(Enumerable.Repeat(TasksSearchPath, 3), await SessionSearchPathsAsync(_fixture.TasksServices));
-#else
         Assert.Equal(ExpectedSessionSearchPaths(_fixture.Services), await SessionSearchPathsAsync(_fixture.Services));
-#endif
     }
 
     [Fact]
     public async Task ASearchPathFromConfiguration_IsReplacedByTheCodeOne()
     {
         string configured = new NpgsqlConnectionStringBuilder(_postgres.ConnectionString) { SearchPath = "public" }.ConnectionString;
-        ApiPair api = _fixture.CreateIsolatedApi(
+        ApiHost api = _fixture.CreateIsolatedApi(
             new Dictionary<string, string> { ["ConnectionStrings:DefaultConnection"] = configured },
             TestDatabases.SkipInitialization);
 
-#if (LABORATORIO)
-        Assert.Equal(Enumerable.Repeat(MonolithSearchPath, 5), await SessionSearchPathsAsync(api.Monolith.Services));
-        Assert.Equal(Enumerable.Repeat(TasksSearchPath, 3), await SessionSearchPathsAsync(api.Tasks.Services));
-#else
-        Assert.Equal(ExpectedSessionSearchPaths(api.Monolith.Services), await SessionSearchPathsAsync(api.Monolith.Services));
-#endif
+        Assert.Equal(ExpectedSessionSearchPaths(api.Services), await SessionSearchPathsAsync(api.Services));
     }
 
     [Fact]
     public void TheRegisteredSchemaOfEveryContext_IsItsDefaultSchema_AndIsInTheSearchPath()
     {
-#if (LABORATORIO)
-        foreach (IServiceProvider host in new[] { _fixture.Services, _fixture.TasksServices })
-#else
-        foreach (IServiceProvider host in new[] { _fixture.Services })
-#endif
-        {
-            using IServiceScope scope = host.CreateScope();
-            string[] searchPath = DatabaseSearchPath.Of(host).Split(',');
+        using IServiceScope scope = _fixture.Services.CreateScope();
+        string[] searchPath = DatabaseSearchPath.Of(_fixture.Services).Split(',');
 
-            Assert.All(
-                host.GetServices<MigratedContext>(),
-                migrated =>
-                {
-                    DbContext context = (DbContext)scope.ServiceProvider.GetRequiredService(migrated.ContextType);
-                    Assert.Equal(migrated.Schema, context.Model.GetDefaultSchema());
-                    Assert.Contains(migrated.Schema, searchPath);
-                });
-        }
+        Assert.All(
+            _fixture.Services.GetServices<MigratedContext>(),
+            migrated =>
+            {
+                DbContext context = (DbContext)scope.ServiceProvider.GetRequiredService(migrated.ContextType);
+                Assert.Equal(migrated.Schema, context.Model.GetDefaultSchema());
+                Assert.Contains(migrated.Schema, searchPath);
+            });
     }
 
     [Theory]

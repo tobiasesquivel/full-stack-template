@@ -14,25 +14,23 @@ namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
 public sealed class {{Slice}}Tests : IDisposable
 {
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public {{Slice}}Tests(PostgresFixture postgres, RabbitMqFixture broker)
+    public {{Slice}}Tests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = broker.Uri;
     }
 
     [Fact]
     public async Task {{Evento}}_SavedInTheOutboxOf{{Origen}}_ReachesTheInboxOf{{Slice}}()
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server);
         _apis.Add(api);
         Guid messageId = Guid.CreateVersion7();
         DateTimeOffset now = DateTimeOffset.UtcNow;
         string payload = JsonSerializer.Serialize(new {{Evento}}(Guid.NewGuid(), now), JsonSerializerOptions.Web);
 
-        using (IServiceScope scope = api.Pair.Monolith.Services.CreateScope())
+        using (IServiceScope scope = api.Services.CreateScope())
         {
             await scope.ServiceProvider.GetRequiredService<{{Origen}}DbContext>().Database.ExecuteSqlAsync(
                 $"""
@@ -44,7 +42,7 @@ public sealed class {{Slice}}Tests : IDisposable
 
         await api.PublishOutboxAsync<{{Origen}}DbContext>();
         long accepted = await Eventually.Async(
-            () => api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM "{{Esquema}}"."InboxMessages" WHERE "MessageId" = {messageId}"""),
+            () => api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM "{{Esquema}}"."InboxMessages" WHERE "MessageId" = {messageId}"""),
             count => count == 1,
             TimeSpan.FromSeconds(30));
 

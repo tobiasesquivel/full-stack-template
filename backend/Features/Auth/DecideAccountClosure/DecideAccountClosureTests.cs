@@ -18,13 +18,11 @@ namespace TemplateApp.Features.Auth.DecideAccountClosure;
 public sealed class DecideAccountClosureTests : IDisposable
 {
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public DecideAccountClosureTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public DecideAccountClosureTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
@@ -33,8 +31,8 @@ public sealed class DecideAccountClosureTests : IDisposable
         IsolatedApi api = await StartAsync();
         TestSession alice = await api.SignUpAsync("alice");
         TestSession bob = await api.SignUpAsync("bob");
-        await api.Pair.Monolith.Services.SetRoleAsync(alice.UserName, "SuperAdmin", member: true);
-        await api.Pair.Monolith.Services.SetRoleAsync(bob.UserName, "SuperAdmin", member: true);
+        await api.Services.SetRoleAsync(alice.UserName, "SuperAdmin", member: true);
+        await api.Services.SetRoleAsync(bob.UserName, "SuperAdmin", member: true);
         Guid aliceClosure = Guid.CreateVersion7();
         Guid bobClosure = Guid.CreateVersion7();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -57,8 +55,23 @@ public sealed class DecideAccountClosureTests : IDisposable
         Assert.Equal(2, waiting);
         string?[] outcomes = [await AccountClosures.DecisionAsync(api, aliceClosure), await AccountClosures.DecisionAsync(api, bobClosure)];
         Assert.Equal(["Completed", "Rejected"], outcomes.Order(StringComparer.Ordinal));
-        long accountsLeft = (await api.Pair.OwnedRowsAsync(alice.AuthId))["auth.AspNetUsers"] + (await api.Pair.OwnedRowsAsync(bob.AuthId))["auth.AspNetUsers"];
+        long accountsLeft = (await api.Services.OwnedRowsAsync(alice.AuthId))["auth.AspNetUsers"] + (await api.Services.OwnedRowsAsync(bob.AuthId))["auth.AspNetUsers"];
         Assert.Equal(1, accountsLeft);
+    }
+
+    [Fact]
+    public async Task ARepeatedCommand_AnnouncesTheSameDecisionAgain_WithoutDecidingTwice()
+    {
+        IsolatedApi api = await StartAsync();
+        TestSession bob = await api.SignUpAsync("bob");
+        Guid closure = Guid.CreateVersion7();
+
+        await DecideAsync(api, closure, bob.AuthId);
+        await DecideAsync(api, closure, bob.AuthId);
+
+        Assert.Equal("Completed", await AccountClosures.DecisionAsync(api, closure));
+        Assert.Equal(2, await api.Services.CountAsync(
+            $"""SELECT count(*) AS "Value" FROM auth."OutboxMessages" WHERE "Type" = 'auth.account-deleted' AND "Payload"->>'closureId' = {closure.ToString()}"""));
     }
 
     [Fact]
@@ -73,9 +86,9 @@ public sealed class DecideAccountClosureTests : IDisposable
 
         Assert.Equal(1, fault.Failures);
         Assert.Equal("Completed", await AccountClosures.DecisionAsync(api, closure));
-        Assert.Equal(0, await api.Pair.Monolith.Services.CountAsync(
+        Assert.Equal(0, await api.Services.CountAsync(
             $"""SELECT count(*) AS "Value" FROM auth."OutboxMessages" WHERE "Type" = 'auth.account-closure-rejected'"""));
-        Assert.Empty((await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
+        Assert.Empty((await api.Services.OwnedRowsAsync(bob.AuthId)).NonZero);
     }
 
     [Fact]
@@ -89,10 +102,10 @@ public sealed class DecideAccountClosureTests : IDisposable
         await Assert.ThrowsAsync<NpgsqlException>(() => DecideAsync(api, closure, bob.AuthId));
 
         Assert.Equal(1, fault.Failures);
-        Assert.Equal(new Dictionary<string, long> { ["auth.AspNetUsers"] = 1, ["auth.AspNetUserRoles"] = 1, ["auth.Sessions"] = 1, ["users.UserProfiles"] = 1 }, (await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
+        Assert.Equal(new Dictionary<string, long> { ["auth.AspNetUsers"] = 1, ["auth.AspNetUserRoles"] = 1, ["auth.Sessions"] = 1, ["users.UserProfiles"] = 1 }, (await api.Services.OwnedRowsAsync(bob.AuthId)).NonZero);
         Assert.Null(await AccountClosures.DecisionAsync(api, closure));
-        Assert.Equal(0, await api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM auth."OutboxMessages" """));
-        Assert.Equal(0, await api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM auth."InboxMessages" """));
+        Assert.Equal(0, await api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM auth."OutboxMessages" """));
+        Assert.Equal(0, await api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM auth."InboxMessages" """));
     }
 
     public void Dispose()
@@ -103,7 +116,7 @@ public sealed class DecideAccountClosureTests : IDisposable
 
     private static async Task DecideAsync(IsolatedApi api, Guid closureId, string userId)
     {
-        await using AsyncServiceScope scope = api.Pair.Monolith.Services.CreateAsyncScope();
+        await using AsyncServiceScope scope = api.Services.CreateAsyncScope();
         DateTimeOffset now = DateTimeOffset.UtcNow;
         await scope.ServiceProvider.GetRequiredService<DecideAccountClosure>()
             .ExecuteAsync(closureId, userId, new EventContext(Guid.NewGuid(), DecideAccountClosure.Consumer, now, now), TestContext.Current.CancellationToken);
@@ -126,7 +139,7 @@ public sealed class DecideAccountClosureTests : IDisposable
 
     private async Task<IsolatedApi> StartAsync(Action<IServiceCollection>? configure = null)
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker, configure);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, configure);
         _apis.Add(api);
         return api;
     }

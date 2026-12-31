@@ -8,16 +8,16 @@ namespace TemplateApp.Features.Auth.PublishAuthEvents;
 
 internal sealed class AuthEventPublisher : IEventHandler<AccountDeleted>, IEventHandler<AccountClosureRejected>
 {
-    private readonly IntegrationEventPublisher _broker;
+    private readonly IntegrationEventPublisher _bus;
 
-    public AuthEventPublisher(IntegrationEventPublisher broker)
+    public AuthEventPublisher(IntegrationEventPublisher bus)
     {
-        _broker = broker;
+        _bus = bus;
     }
 
     public Task HandleAsync(AccountDeleted @event, EventContext context, CancellationToken ct) =>
-        _broker.PublishAsync(new AccountDeletedInfo(@event.ClosureId, @event.UserId, @event.DeletedAt), context, ct);
+        _bus.PublishAsync(new AccountDeletedInfo(@event.ClosureId, @event.UserId, @event.DeletedAt), context, ct);
 
     public Task HandleAsync(AccountClosureRejected @event, EventContext context, CancellationToken ct) =>
-        _broker.PublishAsync(new AccountClosureRejectedInfo(@event.ClosureId, @event.UserId, @event.Reason, @event.RejectedAt), context, ct);
+        _bus.PublishAsync(new AccountClosureRejectedInfo(@event.ClosureId, @event.UserId, @event.Reason, @event.RejectedAt), context, ct);
 }

@@ -22,9 +22,6 @@ public sealed class Proyecto
 
     public string Backend => Path.Combine(Raiz, "backend");
 
-    public IReadOnlyList<string> CarpetasDeCodigo =>
-        [Backend, .. new[] { Path.Combine(Raiz, "gateway") }.Where(Directory.Exists)];
-
     public string CarpetaDelMonolito => Path.GetDirectoryName(Monolito)!;
 
     public string? Pruebas
@@ -75,7 +72,7 @@ public sealed class Proyecto
     }
 
     public List<string> Archivos(params string[] extensiones) =>
-        [.. CarpetasDeCodigo.SelectMany(carpeta => Fuentes.Archivos(carpeta, extensiones))];
+        [.. Fuentes.Archivos(Backend, extensiones)];
 
     public string Relativa(string ruta) => Path.GetRelativePath(Raiz, ruta).Replace('\\', '/');
 

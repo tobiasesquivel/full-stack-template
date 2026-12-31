@@ -1,7 +1,8 @@
 using System.Net;
-using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using TemplateApp.Infrastructure.Messaging;
+using TemplateApp.Features.Tasks.Domain;
+using TemplateApp.Features.Tasks.Persistence;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Faults;
@@ -23,7 +24,7 @@ public sealed class DeleteOwnedTasksTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task DeletesOnlyTheOwnersTasks_AndASecondEventChangesNothing()
+    public async Task DeletesOnlyTheOwnersTasks_AndASecondDeletionChangesNothing()
     {
         TestSession alice = new(_fixture.CreateClient());
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
@@ -32,21 +33,21 @@ public sealed class DeleteOwnedTasksTests : IClassFixture<ApiFixture>
         await alice.CreateTaskAsync("De Alice");
         await bob.CreateTaskAsync("De Bob");
 
-        await DeleteByEventAsync(alice.AuthId);
-        await DeleteByEventAsync(alice.AuthId);
+        await _fixture.Services.EraseTasksOfAsync(alice.AuthId);
+        await _fixture.Services.EraseTasksOfAsync(alice.AuthId);
 
         Assert.Equal(0, await CountAsync(alice));
         Assert.Equal(1, await CountAsync(bob));
     }
 
     [Fact]
-    public async Task TheAuditNamesTheSystem_BecauseAnEventDeletesTheTasks()
+    public async Task TheAuditNamesTheSystem_BecauseTheAccountClosureDeletesTheTasks()
     {
         TestSession alice = new(_fixture.CreateClient());
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
         string id = await alice.CreateTaskAsync("Auditada");
 
-        await DeleteByEventAsync(alice.AuthId);
+        await _fixture.Services.EraseTasksOfAsync(alice.AuthId);
 
         AuditRow row = (await _fixture.Services.AuditEntriesAsync(id)).Last();
         Assert.Equal(("Deleted", "system", null), (row.Operation, row.ActorKind, row.ActorId));
@@ -65,22 +66,38 @@ public sealed class DeleteOwnedTasksTests : IClassFixture<ApiFixture>
             late,
             alice.AuthId);
 
-        Task deletion = DeleteByEventAsync(alice.AuthId);
+        Task deletion = _fixture.Services.EraseTasksOfAsync(alice.AuthId);
         bool waited = await create.BlocksAsync(deletion);
         await create.CommitAsync();
         await deletion;
 
         Assert.True(waited, "The deletion did not wait for the task being created.");
         Assert.Equal(0, (await _fixture.OwnedRowsAsync(alice.AuthId))["tasks.TaskItems"]);
-        Assert.Equal("tasks.task-deleted", (await _fixture.TasksServices.OutboxRowsAsync(late.ToString())).Last().Type);
+        Assert.Equal("tasks.task-deleted", (await _fixture.Services.OutboxRowsAsync(late.ToString())).Last().Type);
     }
 
-    private async Task DeleteByEventAsync(string ownerId)
+    [Fact]
+    public async Task ATaskCreatedWhileTheDeletionRuns_WaitsForIt_AndIsRejected()
     {
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        await using AsyncServiceScope scope = _fixture.TasksServices.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<DeleteOwnedTasks>()
-            .ExecuteAsync(ownerId, now, new EventContext(Guid.NewGuid(), OwnerTombstones.Consumer, now, now), TestContext.Current.CancellationToken);
+        PauseBeforeSaving<TaskItem> pause = new(EntityState.Deleted);
+        HttpClient client = _fixture.CreateIsolatedClient(
+            collection => collection.ConfigureDbContext<TasksDbContext>((_, options) => options.AddInterceptors(pause)),
+            out IServiceProvider services);
+        TestSession alice = new(client);
+        await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
+        await alice.CreateTaskAsync("Antes");
+
+        Task deletion = services.EraseTasksOfAsync(alice.AuthId);
+        await pause.Reached.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Task<SessionResponse> create = alice.SendAsync(HttpMethod.Post, "api/v1/tasks", new { title = "En carrera" });
+        bool waited = await HeldOwnerLock.SomeoneWaitsAsync(_database, alice.AuthId, create);
+        pause.Release();
+        await deletion;
+        SessionResponse rejected = await create;
+
+        Assert.True(waited, "POST /tasks did not wait for the running deletion: DeleteOwnedTasks let the owner lock go before saving.");
+        ProblemAssert.Problem(rejected, HttpStatusCode.Unauthorized, "Task.OwnerDeleted");
+        Assert.Equal(0, (await services.OwnedRowsAsync(alice.AuthId))["tasks.TaskItems"]);
     }
 
     private static async Task<int> CountAsync(TestSession session)

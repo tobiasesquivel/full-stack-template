@@ -17,8 +17,6 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..', '..', '..');
 const SMOKE_SCRIPT = path.join(SCRIPT_DIR, 'smoke-api.mjs');
 const BACKEND_CSPROJ = path.join(REPO_ROOT, 'backend', 'Hosts', 'Monolith', 'TemplateApp.csproj');
-const TASKS_CSPROJ = path.join(REPO_ROOT, 'backend', 'Hosts', 'Tasks', 'TemplateApp.Tasks.csproj');
-const GATEWAY_CSPROJ = path.join(REPO_ROOT, 'gateway', 'TemplateApp.Gateway.csproj');
 const SOLUTION = path.join(REPO_ROOT, 'TemplateApp.slnx');
 const TESTS_CSPROJ = path.join(REPO_ROOT, 'backend', 'Tests', 'TemplateApp.Tests.csproj');
 const FRONTEND_DIR = path.join(REPO_ROOT, 'frontend');
@@ -26,7 +24,6 @@ const FRONTEND_PKG = path.join(FRONTEND_DIR, 'package.json');
 
 const RUN_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const DEFAULT_PG_IMAGE = 'postgres:18';
-const DEFAULT_BROKER_IMAGE = 'rabbitmq:4.4.1-management';
 const DEFAULT_DB_NAME = 'template_verify';
 const READY_SENTINEL = 'VERIFY_TEMPLATE_READY';
 const LABEL_RUN = 'verify-template-run';
@@ -579,7 +576,6 @@ const STAGE_NAMES = [
   'dotnet-build',
   'dotnet-test',
   'postgres-start',
-  'broker-start',
   'api-start',
   'frontend-setup',
   'frontend-serve',
@@ -596,7 +592,7 @@ async function checkPrereqs(evidenceDir, timeouts) {
   const notes = [];
   const versions = { node: process.version, platform: `${process.platform}-${process.arch}` };
 
-  for (const file of [SOLUTION, BACKEND_CSPROJ, TASKS_CSPROJ, GATEWAY_CSPROJ, TESTS_CSPROJ, FRONTEND_PKG, SMOKE_SCRIPT]) {
+  for (const file of [SOLUTION, BACKEND_CSPROJ, TESTS_CSPROJ, FRONTEND_PKG, SMOKE_SCRIPT]) {
     if (!(await pathExists(file))) {
       throw Object.assign(new Error(`required file missing: ${path.relative(REPO_ROOT, file)}`), {
         blocked: true,
@@ -748,7 +744,6 @@ async function teardownOwned({
   children = null,
   containerName = null,
   volumeName = null,
-  brokerName = null,
   dockerResources = false,
   verify = false,
   runRecord = null,
@@ -813,35 +808,6 @@ async function teardownOwned({
     };
     await remove('container', ['rm', '-f', containerName], /no such container/i);
     await remove('volume', ['volume', 'rm', volumeName], /no such volume/i);
-  }
-
-  if ((dockerResources || verify) && brokerName) {
-    const listed = runSync({
-      cmd: 'docker',
-      args: ['ps', '-aq', '--filter', `name=^/${brokerName}$`, '--filter', `label=${LABEL_RUN}=${runId}`],
-      cwd: REPO_ROOT,
-      timeoutMs: timeout,
-      stdoutPath: path.join(evidenceDir ?? REPO_ROOT, `${tag}-broker-ps.stdout.log`),
-      stderrPath: path.join(evidenceDir ?? REPO_ROOT, `${tag}-broker-ps.stderr.log`),
-    });
-    const ids = listed.stdout.trim().split(/\s+/).filter(Boolean);
-    if (listed.exitCode !== 0) {
-      ok = false;
-      actions.push({ what: 'broker:ps', exitCode: listed.exitCode });
-    } else if (ids.length === 0) {
-      actions.push({ what: 'broker:absent', note: 'no container with this name and run label; nothing removed' });
-    } else {
-      const res = runSync({
-        cmd: 'docker',
-        args: ['rm', '-f', ...ids],
-        cwd: REPO_ROOT,
-        timeoutMs: timeout,
-        stdoutPath: path.join(evidenceDir ?? REPO_ROOT, `${tag}-broker-rm.stdout.log`),
-        stderrPath: path.join(evidenceDir ?? REPO_ROOT, `${tag}-broker-rm.stderr.log`),
-      });
-      if (res.exitCode !== 0) ok = false;
-      actions.push({ what: 'broker:rm', exitCode: res.exitCode });
-    }
   }
 
   if (unknownChildren) ok = false;
@@ -915,7 +881,6 @@ async function launch(flags) {
     children: new Map(),
     containerName: `verify-pg-${runId}`.slice(0, 120),
     volumeName: `verify-pgdata-${runId}`.slice(0, 120),
-    brokerName: `verify-rabbit-${runId}`.slice(0, 120),
     containerCreated: false,
     containerId: null,
     apiBase: null,
@@ -947,7 +912,6 @@ async function launch(flags) {
     children: state.children,
     containerName: state.containerName,
     volumeName: state.volumeName,
-    brokerName: state.brokerName,
     dockerResources: state.containerCreated,
     evidenceDir,
     runId,
@@ -1170,59 +1134,7 @@ async function launch(flags) {
     mark('postgres-start', 'PASS', pgDetail, Date.now() - t0);
 
     t0 = Date.now();
-    const brokerPort = await freePort();
-    const brokerPassword = crypto.randomBytes(24).toString('hex');
-    addSecret(brokerPassword);
-    const brokerUri = `amqp://verify:${brokerPassword}@127.0.0.1:${brokerPort}/`;
-    addSecret(brokerUri);
-    const brokerDetail = { image: DEFAULT_BROKER_IMAGE, containerName: state.brokerName, brokerPort };
-    try {
-      const brokerRun = await runCommand({
-        cmd: 'docker',
-        args: [
-          'run', '-d', '--name', state.brokerName, '--label', labelRun, '--label', labelNonce,
-          '-e', 'RABBITMQ_DEFAULT_USER=verify', '-e', `RABBITMQ_DEFAULT_PASS=${brokerPassword}`,
-          '-p', `127.0.0.1:${brokerPort}:5672`, DEFAULT_BROKER_IMAGE,
-        ],
-        cwd: REPO_ROOT,
-        timeoutMs: timeouts.docker,
-        stdoutPath: path.join(evidenceDir, 'docker-broker-run.stdout.log'),
-        stderrPath: path.join(evidenceDir, 'docker-broker-run.stderr.log'),
-      });
-      if (brokerRun.exitCode !== 0 || brokerRun.timedOut || brokerRun.spawnError) {
-        throw new Error(`docker run ${DEFAULT_BROKER_IMAGE} failed (exit ${brokerRun.exitCode})`);
-      }
-      const brokerDeadline = Date.now() + timeouts.pg;
-      let brokerAttempts = 0;
-      for (;;) {
-        brokerAttempts += 1;
-        const probe = runSync({
-          cmd: 'docker',
-          args: ['logs', state.brokerName],
-          cwd: REPO_ROOT,
-          timeoutMs: 30000,
-          stdoutPath: path.join(evidenceDir, 'docker-broker-logs.stdout.log'),
-          stderrPath: path.join(evidenceDir, 'docker-broker-logs.stderr.log'),
-        });
-        brokerDetail.brokerAttempts = brokerAttempts;
-        if (/Server startup complete/.test(`${probe.stdout} ${probe.stderr}`)) break;
-        if (Date.now() >= brokerDeadline) {
-          throw new Error(`rabbitmq never accepted AMQP connections after ${timeouts.pg}ms (${brokerAttempts} probes)`);
-        }
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-      }
-    } catch (err) {
-      mark('broker-start', 'FAIL', { ...brokerDetail, message: err.message }, Date.now() - t0);
-      await failStage('broker-start', err.message, { detail: { ...brokerDetail } });
-      await launchCleanup('broker start failed');
-      process.exit(1);
-    }
-    mark('broker-start', 'PASS', brokerDetail, Date.now() - t0);
-
-    t0 = Date.now();
     const apiPort = wantApiPort === 0 ? await freePort() : wantApiPort;
-    const monolithPort = await freePort();
-    const tasksPort = await freePort();
     const apiBase = `http://127.0.0.1:${apiPort}/api/v1`;
     state.apiBase = apiBase;
     const connectionString = `Host=127.0.0.1;Port=${pgPort};Database=${DEFAULT_DB_NAME};Username=postgres;Password=${pgPassword}`;
@@ -1231,42 +1143,14 @@ async function launch(flags) {
       {
         name: 'api',
         project: BACKEND_CSPROJ,
-        readyUrl: `http://127.0.0.1:${monolithPort}/api/v1/health/ready`,
-        readyBody: 'ready',
-        env: {
-          ASPNETCORE_ENVIRONMENT: 'Development',
-          ASPNETCORE_URLS: `http://127.0.0.1:${monolithPort}`,
-          ConnectionStrings__DefaultConnection: connectionString,
-          Messaging__RabbitMqUri: brokerUri,
-          Services__Tasks__BaseAddress: `http://127.0.0.1:${tasksPort}/`,
-          AccountClosure__GracePeriodSeconds: '20',
-          AccountClosure__ReminderOffsetsSeconds__0: '5',
-          AccountClosure__ReminderOffsetsSeconds__1: '10',
-        },
-      },
-      {
-        name: 'tasks',
-        project: TASKS_CSPROJ,
-        readyUrl: `http://127.0.0.1:${tasksPort}/api/v1/health/ready`,
-        readyBody: 'ready',
-        env: {
-          ASPNETCORE_ENVIRONMENT: 'Development',
-          ASPNETCORE_URLS: `http://127.0.0.1:${tasksPort}`,
-          ConnectionStrings__DefaultConnection: connectionString,
-          Messaging__RabbitMqUri: brokerUri,
-          Services__Monolith__BaseAddress: `http://127.0.0.1:${monolithPort}/`,
-        },
-      },
-      {
-        name: 'gateway',
-        project: GATEWAY_CSPROJ,
-        readyUrl: `http://127.0.0.1:${apiPort}/health/ready`,
-        readyBody: null,
+        readyUrl: `${apiBase}/health/ready`,
         env: {
           ASPNETCORE_ENVIRONMENT: 'Development',
           ASPNETCORE_URLS: `http://127.0.0.1:${apiPort}`,
-          ReverseProxy__Clusters__monolith__Destinations__api__Address: `http://127.0.0.1:${monolithPort}/`,
-          ReverseProxy__Clusters__tasks__Destinations__tasks__Address: `http://127.0.0.1:${tasksPort}/`,
+          ConnectionStrings__DefaultConnection: connectionString,
+          AccountClosure__GracePeriodSeconds: '20',
+          AccountClosure__ReminderOffsetsSeconds__0: '5',
+          AccountClosure__ReminderOffsetsSeconds__1: '10',
         },
       },
     ];
@@ -1309,26 +1193,13 @@ async function launch(flags) {
             }
             try {
               const res = await httpGet(spec.readyUrl, { timeoutMs: 5000 });
-              return res.status === 200 && (spec.readyBody === null || healthBodySays(res.body, spec.readyBody)) ? true : null;
+              return res.status === 200 && healthBodySays(res.body, 'ready') ? true : null;
             } catch {
               return null;
             }
           },
         });
       }
-      await waitFor({
-        timeoutMs: timeouts.apiReady,
-        intervalMs: 1000,
-        label: `API readiness through the gateway at ${apiBase}/health/ready`,
-        check: async () => {
-          try {
-            const res = await httpGet(`${apiBase}/health/ready`, { timeoutMs: 5000 });
-            return res.status === 200 && healthBodySays(res.body, 'ready') ? true : null;
-          } catch {
-            return null;
-          }
-        },
-      });
     } catch (err) {
       mark('api-start', 'FAIL', { ...apiDetail, message: err.message }, Date.now() - t0);
       await failStage('api-start', err.message, { detail: { ...apiDetail } });
@@ -1479,12 +1350,11 @@ async function launch(flags) {
       containerName: state.containerName,
       containerId: state.containerId,
       volumeName: state.volumeName,
-      brokerName: state.brokerName,
       ownership: { runId, nonce: ownershipNonce, labels: [labelRun, `${LABEL_NONCE}=<nonce>`] },
       image: pgImage,
       control: { host: '127.0.0.1', port: 0, nonceFile: 'control-nonce.txt' },
       children: {
-        ...Object.fromEntries(['api', 'tasks', 'gateway'].map((name) => {
+        ...Object.fromEntries(['api'].map((name) => {
           const tracked = state.children.get(name);
           return [name, { pid: tracked.pid ?? null, startedAt: tracked.startedAt }];
         })),
@@ -1510,7 +1380,7 @@ async function launch(flags) {
             apiBase,
             frontUrl,
             children: {
-              ...Object.fromEntries(['api', 'tasks', 'gateway'].map((name) => {
+              ...Object.fromEntries(['api'].map((name) => {
                 const tracked = state.children.get(name);
                 return [name, { pid: tracked.pid ?? null, alive: childAlive(tracked.child) }];
               })),
@@ -1527,7 +1397,6 @@ async function launch(flags) {
             children: state.children,
             containerName: state.containerName,
             volumeName: state.volumeName,
-            brokerName: state.brokerName,
             dockerResources: state.containerCreated,
             evidenceDir,
             runId,
@@ -1822,7 +1691,6 @@ async function cleanup(flags) {
       children: null,
       containerName: runRecord.containerName,
       volumeName: runRecord.volumeName,
-      brokerName: runRecord.brokerName ?? null,
       verify: true,
       runRecord,
       evidenceDir,

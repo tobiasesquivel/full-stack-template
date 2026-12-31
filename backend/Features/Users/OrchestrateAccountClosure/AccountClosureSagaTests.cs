@@ -1,156 +1,94 @@
-using System.Net;
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
-using TemplateApp.Features.Users.DeleteUser;
-using TemplateApp.Tests.Messaging;
-using TemplateApp.Tests.Support.Closures;
+using TemplateApp.Features.Auth.Contracts;
+using TemplateApp.Features.Auth.Persistence;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Bus;
 using TemplateApp.Tests.Support.Clients;
+using TemplateApp.Tests.Support.Closures;
 using TemplateApp.Tests.Support.Hosts;
 using TemplateApp.Tests.Support.Probes;
 using TemplateApp.Tests.Support.Rows;
 using Xunit;
-using TemplateApp.Features.Tasks.Persistence;
-using TemplateApp.Features.Auth.Persistence;
 
 namespace TemplateApp.Features.Users.OrchestrateAccountClosure;
 
-public sealed class AccountClosureSagaTests : IAsyncDisposable
+public sealed class AccountClosureSagaTests : IDisposable
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     private readonly string _server;
-    private readonly RabbitMqFixture _rabbit;
     private readonly List<IsolatedApi> _apis = [];
-    private readonly List<TaskEventsBroker> _brokers = [];
 
-    public AccountClosureSagaTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public AccountClosureSagaTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _rabbit = rabbit;
     }
 
     [Fact]
     public async Task TheMonolithRestartsMidClosure_AndTheClosureResumesFromItsSavedState()
     {
         IsolatedApi before = await StartAsync();
-        TaskEventsBroker broker = await ConnectAsync(before);
         TestSession bob = await before.SignUpAsync("bob");
         await bob.CreateTaskAsync("Embalar");
         await bob.CreateTaskAsync("Despachar");
         await bob.CreateProjectAsync("Mudanza");
         await before.DrainAsync();
-        await MonolithListener.StopAsync(before, MonolithListener.Closures);
+        await QueueListener.StopAsync(before, QueueListener.Closures);
 
         (_, Guid closure) = await AccountClosures.RequestClosureAsync(before, bob, "api/v1/users/me");
-        Assert.Equal(1, await Eventually.Async(() => DeleteUserBrokerTests.HoldsAsync(before, bob.AuthId), holds => holds == 1, Wait));
-        await before.PublishOutboxAsync<TasksDbContext>();
-        Assert.Equal(1u, await Eventually.Async(() => broker.CountAsync(MonolithListener.Closures), waiting => waiting == 1, Wait));
+        Assert.Equal("Completed", await Eventually.Async(() => AccountClosures.DecisionAsync(before, closure), decision => decision is not null, Wait));
+        await before.PublishOutboxAsync<AuthDbContext>();
+        long waiting = await before.QueuedAsync();
         string? midState = await AccountClosures.SagaStateAsync(before, closure);
         before.Dispose();
 
         IsolatedApi after = Restart(before);
-        using RecordedMeasurements finished = new(after.Pair.Monolith.Services, "TemplateApp.Users", "templateapp.account_closures.finished");
+        using RecordedMeasurements finished = new(after.Services, "TemplateApp.Users", "templateapp.account_closures.finished");
         await after.DrainAsync();
 
-        Assert.Equal("Holding", midState);
+        Assert.Equal(("Deciding", 1L), (midState, waiting));
         Assert.Equal("Completed", await AccountClosures.SagaStateAsync(after, closure));
-        Assert.Equal("Completed", await AccountClosures.DecisionAsync(after, closure));
-        Assert.Equal(1, await HeldRepliesAsync(after, closure));
-        Assert.Empty((await after.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
-        Assert.Equal(1, await after.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM tasks."DeletedOwners" WHERE "OwnerId" = {bob.AuthId}"""));
+        Assert.Empty((await after.Services.OwnedRowsAsync(bob.AuthId)).NonZero);
+        Assert.Equal(1, await after.Services.CountAsync($"""SELECT count(*) AS "Value" FROM tasks."DeletedOwners" WHERE "OwnerId" = {bob.AuthId}"""));
         Assert.Equal(["completed"], finished.Values.Select(v => (string)v.Tags["templateapp.account_closure.outcome"]!));
     }
 
     [Fact]
-    public async Task ARejection_ReleasesTheTasksFirst_AndOnlyThenPutsTheProfileBackToActive()
-    {
-        IsolatedApi api = await StartAsync();
-        TestSession alice = await api.SignUpAsync("alice");
-        await api.Pair.Monolith.Services.SetRoleAsync(alice.UserName, "SuperAdmin", member: true);
-
-        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, alice, "api/v1/users/me");
-        Assert.Equal(1, await Eventually.Async(() => DeleteUserBrokerTests.HoldsAsync(api, alice.AuthId), holds => holds == 1, Wait));
-        await TasksListener.StopAsync(api);
-        await api.PublishOutboxAsync<TasksDbContext>();
-        Assert.Equal("Rejected", await Eventually.Async(() => AccountClosures.DecisionAsync(api, closure), decision => decision == "Rejected", Wait));
-        Assert.Equal("Deciding", await AccountClosures.SagaStateAsync(api, closure));
-        await api.PublishOutboxAsync<AuthDbContext>();
-        Assert.Equal("Releasing", await Eventually.Async(() => AccountClosures.SagaStateAsync(api, closure), state => state == "Releasing", Wait));
-        JsonElement whileReleasing = await AccountClosures.MeAsync(alice, "api/v1/users/me");
-        JsonElement closureWhileReleasing = await AccountClosures.ClosureAsync(alice, closure);
-        await TasksListener.StartAsync(api);
-        await api.DrainAsync();
-
-        Assert.Equal("closing", whileReleasing.GetProperty("accountStatus").GetString());
-        Assert.Equal(("releasing", "Auth.LastSuperAdmin"), (closureWhileReleasing.GetProperty("state").GetString(), closureWhileReleasing.GetProperty("reason").GetString()));
-        JsonElement me = await AccountClosures.MeAsync(alice, "api/v1/users/me");
-        Assert.Equal("active", me.GetProperty("accountStatus").GetString());
-        Assert.Equal("Rejected", await AccountClosures.SagaStateAsync(api, closure));
-        Assert.Equal(0, await DeleteUserBrokerTests.HoldsAsync(api, alice.AuthId));
-        JsonElement ended = await AccountClosures.ClosureAsync(alice, closure);
-        Assert.Equal("rejected", ended.GetProperty("state").GetString());
-        Assert.NotEqual(JsonValueKind.Null, ended.GetProperty("finishedAt").ValueKind);
-    }
-
-    [Fact]
-    public async Task AClosureStuckPastItsDeadline_IsMarkedOverdue_AndStillFinishesWhenTasksComesBack()
+    public async Task AClosureStuckPastItsDeadline_IsMarkedOverdue_AndStillFinishesWhenAuthComesBack()
     {
         IsolatedApi api = await StartAsync(settings: new() { ["AccountClosure:OverdueAfterSeconds"] = "1" });
-        using RecordedMeasurements overdue = new(api.Pair.Monolith.Services, "TemplateApp.Users", "templateapp.account_closures.overdue");
+        using RecordedMeasurements overdue = new(api.Services, "TemplateApp.Users", "templateapp.account_closures.overdue");
         TestSession bob = await api.SignUpAsync("bob");
-        await TasksListener.StopAsync(api);
+        await QueueListener.StopAsync(api, QueueListener.Decisions);
 
         (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         Assert.True(await Eventually.Async(() => OverdueAsync(api, closure), late => late, Wait));
         JsonElement stuck = await AccountClosures.ClosureAsync(bob, closure);
-        await TasksListener.StartAsync(api);
+        JsonElement whileStuck = await AccountClosures.MeAsync(bob, "api/v1/users/me");
+        await QueueListener.StartAsync(api, QueueListener.Decisions);
         await api.DrainAsync();
 
-        Assert.Equal(("holding", true), (stuck.GetProperty("state").GetString(), stuck.GetProperty("overdue").GetBoolean()));
-        Assert.Equal(["Holding"], overdue.Values.Select(v => (string)v.Tags["templateapp.account_closure.state"]!));
+        Assert.Equal(("deciding", true), (stuck.GetProperty("state").GetString(), stuck.GetProperty("overdue").GetBoolean()));
+        Assert.Equal("closing", whileStuck.GetProperty("accountStatus").GetString());
+        Assert.Equal(["Deciding"], overdue.Values.Select(v => (string)v.Tags["templateapp.account_closure.state"]!));
         Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
         Assert.True(await OverdueAsync(api, closure));
     }
 
     [Fact]
-    public async Task AReplyThatArrivesOnAnotherQueue_IsHandledByTheHandlerOfItsType()
-    {
-        IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await ConnectAsync(api);
-        TestSession bob = await api.SignUpAsync("bob");
-        await TasksListener.StopAsync(api);
-        await MonolithListener.StopAsync(api, MonolithListener.Closures);
-        (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
-        await broker.BindLegacyAsync("users.closure-participants", "users.owner-data-held", "auth.account-closures");
-
-        await broker.PublishHeldReplyAsync(Guid.NewGuid(), closure, bob.AuthId, "Tasks", await AttemptAsync(api, closure));
-        string? state = await Eventually.Async(() => AccountClosures.SagaStateAsync(api, closure), current => current != "Holding", Wait);
-        await TasksListener.StartAsync(api);
-        await MonolithListener.StartAsync(api, MonolithListener.Closures);
-        await api.DrainAsync();
-
-        Assert.NotEqual("Holding", state);
-        Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
-    }
-
-    [Fact]
     public async Task ADecisionThatArrivesBeforeTheHoldReply_StillCompletesTheClosure()
     {
-        IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await ConnectAsync(api);
+        IsolatedApi api = await StartAsync(RemoteParticipantProbe.Settings, new RemoteParticipantProbe());
         TestSession bob = await api.SignUpAsync("bob");
-        await TasksListener.StopAsync(api);
         (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
-        Guid decision = Guid.NewGuid();
+        string? waiting = await AccountClosures.SagaStateAsync(api, closure);
 
-        await broker.PublishAsync("auth.account-events", "auth.account-deleted", decision, new { closureId = closure, userId = bob.AuthId, deletedAt = DateTimeOffset.UtcNow });
-        Assert.Equal("Completed", await Eventually.Async(() => AccountClosures.SagaStateAsync(api, closure), state => state == "Completed", Wait));
-        await TasksListener.StartAsync(api);
+        await api.PublishAsync(Guid.NewGuid(), new AccountDeletedInfo(closure, bob.AuthId, DateTimeOffset.UtcNow));
         await api.DrainAsync();
 
-        Assert.Equal(0, (await api.Pair.OwnedRowsAsync(bob.AuthId))["users.UserProfiles"]);
+        Assert.Equal("Holding", waiting);
+        Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
+        Assert.Equal(0, (await api.Services.OwnedRowsAsync(bob.AuthId))["users.UserProfiles"]);
         Assert.Null(await AccountClosures.DecisionAsync(api, closure));
     }
 
@@ -158,62 +96,61 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
     public async Task AReplyForAFinishedClosure_IsIgnored_AndSendsNoSecondCommand()
     {
         IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await ConnectAsync(api);
         TestSession bob = await api.SignUpAsync("bob");
         (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         await api.DrainAsync();
-        Guid duplicate = Guid.NewGuid();
 
-        await broker.PublishHeldReplyAsync(duplicate, closure, bob.AuthId, "Tasks", Guid.NewGuid());
-        Assert.Equal(1, await Eventually.Async(() => HandledAsync(api, duplicate), rows => rows == 1, Wait));
+        await api.PublishAsync(Guid.NewGuid(), Held(closure, bob));
         await api.DrainAsync();
 
         Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
-        Assert.Equal(1, await api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM auth."InboxMessages" WHERE "Consumer" = 'auth.account-closures'"""));
+        Assert.Null(await api.DeadLettersAsync());
+        Assert.Equal(1, await api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM auth."InboxMessages" WHERE "Consumer" = 'auth.account-closures'"""));
     }
 
     [Fact]
     public async Task AReplyForAClosureTheOrchestratorNeverOpened_IsIgnored_AndDecidesNothing()
     {
         IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await ConnectAsync(api);
         TestSession bob = await api.SignUpAsync("bob");
         Guid closure = Guid.CreateVersion7();
-        Guid message = Guid.NewGuid();
 
-        await broker.PublishHeldReplyAsync(message, closure, bob.AuthId, "Tasks", Guid.NewGuid());
-        Assert.Equal(1, await Eventually.Async(() => HandledAsync(api, message), rows => rows == 1, Wait));
+        await api.PublishAsync(Guid.NewGuid(), Held(closure, bob));
         await api.DrainAsync();
 
         Assert.Null(await AccountClosures.SagaStateAsync(api, closure));
         Assert.Null(await AccountClosures.DecisionAsync(api, closure));
-        Assert.Equal(1, (await api.Pair.OwnedRowsAsync(bob.AuthId))["auth.AspNetUsers"]);
+        Assert.Null(await api.DeadLettersAsync());
+        Assert.Equal(1, (await api.Services.OwnedRowsAsync(bob.AuthId))["auth.AspNetUsers"]);
     }
 
-    public async ValueTask DisposeAsync()
+    [Fact]
+    public async Task AReplyInAVersionTheOrchestratorDoesNotRead_GoesToTheDeadLetters()
     {
-        foreach (TaskEventsBroker broker in _brokers)
-            await broker.DisposeAsync();
+        IsolatedApi api = await StartAsync();
+        TestSession bob = await api.SignUpAsync("bob");
+
+        await api.PublishAsync(Guid.NewGuid(), Held(Guid.CreateVersion7(), bob), version: "2");
+        await api.UntilHandledAsync();
+
+        Assert.Equal("users.owner-data-held:TemplateApp.Infrastructure.Messaging.Bus.UnreadableMessageException", await api.DeadLettersAsync());
+    }
+
+    public void Dispose()
+    {
         foreach (IsolatedApi api in _apis)
             api.Dispose();
     }
 
+    private static OwnerDataHeldIntegrationEvent Held(Guid closure, TestSession owner) =>
+        new(closure, owner.AuthId, RemoteParticipantProbe.Name, Guid.NewGuid(), DateTimeOffset.UtcNow);
+
     private static async Task<bool> OverdueAsync(IsolatedApi api, Guid closureId) =>
-        await api.Pair.Monolith.Services.TextAsync($"""SELECT "Overdue"::text AS "Value" FROM users."AccountClosureSagas" WHERE "ClosureId" = {closureId}""") == "true";
+        await api.Services.TextAsync($"""SELECT "Overdue"::text AS "Value" FROM users."AccountClosureSagas" WHERE "ClosureId" = {closureId}""") == "true";
 
-    private static Task<long> HeldRepliesAsync(IsolatedApi api, Guid closureId) =>
-        api.Pair.Monolith.Services.CountAsync(
-            $"""SELECT count(*) AS "Value" FROM tasks."OutboxMessages" WHERE "Type" = 'tasks.owner-tasks-held' AND "Payload"->>'closureId' = {closureId.ToString()}""");
-
-    private static async Task<Guid> AttemptAsync(IsolatedApi api, Guid closureId) =>
-        Guid.Parse((await api.Pair.Monolith.Services.TextAsync($"""SELECT "Attempt"::text AS "Value" FROM users."AccountClosureSagas" WHERE "ClosureId" = {closureId}"""))!);
-
-    private static Task<long> HandledAsync(IsolatedApi api, Guid messageId) =>
-        api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM wolverine.wolverine_incoming_envelopes WHERE id = {messageId} AND status = 'Handled'""");
-
-    private async Task<IsolatedApi> StartAsync(Dictionary<string, string>? settings = null)
+    private async Task<IsolatedApi> StartAsync(Dictionary<string, string>? settings = null, RemoteParticipantProbe? probe = null)
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _rabbit.Uri, settings: settings);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, services => probe?.Install(services), settings);
         _apis.Add(api);
         return api;
     }
@@ -221,15 +158,8 @@ public sealed class AccountClosureSagaTests : IAsyncDisposable
     private IsolatedApi Restart(IsolatedApi before)
     {
         _apis.Remove(before);
-        IsolatedApi after = IsolatedApi.StartOn(before.Database, _rabbit.Uri, before.Prefix);
+        IsolatedApi after = IsolatedApi.StartOn(before.Database);
         _apis.Add(after);
         return after;
-    }
-
-    private async Task<TaskEventsBroker> ConnectAsync(IsolatedApi api)
-    {
-        TaskEventsBroker broker = await TaskEventsBroker.ConnectAsync(_rabbit, api.Prefix);
-        _brokers.Add(broker);
-        return broker;
     }
 }

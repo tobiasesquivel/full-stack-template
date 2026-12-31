@@ -57,13 +57,13 @@ async function dune({ root, project }) {
 after(() => rmSync(ISOLATED, { recursive: true, force: true }));
 
 describe('Dune.props', { concurrency: true }, () => {
-  it('encuentra los proyectos del repo en backend/ y gateway/', () => {
-    for (const project of ['backend/Hosts/Monolith/TemplateApp.csproj', 'backend/Platform/TemplateApp.Platform.csproj', 'backend/Tests/TemplateApp.Tests.csproj', 'gateway/TemplateApp.Gateway.csproj']) {
+  it('encuentra los proyectos del repo en backend/', () => {
+    for (const project of ['backend/Hosts/Monolith/TemplateApp.csproj', 'backend/Platform/TemplateApp.Platform.csproj', 'backend/Tests/TemplateApp.Tests.csproj']) {
       assert.ok(projectsUnder(project.split('/')[0]).includes(project), project);
     }
   });
 
-  for (const project of [...projectsUnder('backend'), ...projectsUnder('gateway')]) {
+  for (const project of projectsUnder('backend')) {
     it(`carga Dune en ${project}`, async () => {
       assert.deepEqual(await dune({ root: ROOT, project }), { applies: true, errors: true, analyzer: true });
     });
@@ -75,13 +75,13 @@ describe('Dune.props', { concurrency: true }, () => {
     });
   }
 
-  for (const folder of ['backend', 'backend/Hosts', 'Backend/Features', 'gateway']) {
+  for (const folder of ['backend', 'backend/Hosts', 'Backend/Features']) {
     it(`carga Dune en un proyecto con otro nombre dentro de ${folder}/, en un repo aislado`, async () => {
       assert.deepEqual(await dune(probe(folder)), { applies: true, errors: true, analyzer: true });
     });
   }
 
-  for (const folder of ['dune', 'backendx', 'frontend']) {
+  for (const folder of ['dune', 'backendx', 'gateway', 'frontend']) {
     it(`no carga Dune en un proyecto dentro de ${folder}/, en un repo aislado`, async () => {
       assert.deepEqual(await dune(probe(folder)), { applies: false, errors: false, analyzer: false });
     });

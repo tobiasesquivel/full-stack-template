@@ -17,12 +17,12 @@ Es la referencia de cómo Tobi quiere **todos** sus proyectos backend. Cada patr
   - **Si reacciona a otra feature:** por eventos y contracts, nunca leyendo su base.
   - **Si necesita un dato de otra feature para decidir,** nunca lee su base, y la forma depende de dónde corre la otra:
     - En el mismo proceso, lo pide a su contrato (`I<Feature>Module`) dentro de la misma transacción, con un candado que dura hasta guardar.
-    - En otro proceso, lo pide por su endpoint interno, como `ProjectsClient` en `Tasks`.
+    - En otro proceso, lo pide por su endpoint interno. El ejemplo es `ProjectsClient`<!-- nombre-no-existe: ProjectsClient (historia: el cliente HTTP de Tasks cuando corría en otro proceso) -->, de cuando Tasks corría aparte ([commit fijo](https://github.com/tobiasesquivel/full-stack-template/tree/30e76399d7a2b91517e12ec85019371414208f70/backend/Features/Tasks)).
   - **Si muestra datos de otra feature,** la forma también depende de dónde corre la otra:
     - En el mismo proceso, los pide a su contrato en un lote por página, como el nombre del dueño en `ProjectResponses`.
-    - En otro proceso, usa una proyección propia que alimentan los eventos de esa feature, como `TaskCountersProjection`.
+    - En otro proceso, usa una proyección propia que alimentan los eventos de esa feature. `TaskCountersProjection` muestra la forma, aunque hoy las dos corren juntas.
   - La lista viaja, con el mecanismo que garantiza cada condición, en el `AGENTS.md` y la skill `agregar-feature` de `.template.config/proyecto/` (paso P3).
-- **La única excepción es el proceso propio.** El proyecto es un monolito modular, y una feature pasa a su propio proceso solo cuando hace falta, con `extraer-servicio.md` (Tobi, 2026-11-27). El host de `Tasks` es el ejemplo de cómo se hace.
+- **La única excepción es el proceso propio.** El proyecto es un monolito modular, y una feature pasa a su propio proceso solo cuando hace falta, con `extraer-servicio.md` (Tobi, 2026-11-27). El ejemplo de cómo se hace es `Tasks`, que corrió en su propio proceso hasta el 2026-12-31, cuando Tobi pidió sacar el gateway y RabbitMQ ([ADR-0007](docs/adr/0007-un-solo-proceso.md) y [ADR-0008](docs/adr/0008-colas-en-postgresql.md)).
 - **El frontend todavía no forma parte del template.** Lo marcado `LABORATORIO` (en docs y en código) no viaja: el frontend y los ejemplos de `Tasks` y `Projects`.
 
 Tobi, 2026-11-30: "todo todo, no es solo para aprender. es algo que tiene que ser replicable siempre no importa. para eso es el template".

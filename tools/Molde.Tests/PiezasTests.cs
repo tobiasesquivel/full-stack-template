@@ -104,7 +104,7 @@ public sealed class PiezasTests : IDisposable
 
         Assert.Contains("public sealed record InvoicePaidInfo", Leer(resultado, "InvoicePaidInfo.cs"), StringComparison.Ordinal);
         Assert.Contains(
-            "services.AddIntegrationEventHandler<global::Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, InvoicesEvents.Version, InvoicesEvents.Exchange, ApplyInvoicePaid.ApplyInvoicePaid.Consumer);",
+            "services.AddIntegrationEventHandler<global::Acme.Shop.Features.Invoices.Contracts.InvoicePaidInfo, ApplyInvoicePaid.InvoicePaidConsumer>(InvoicesEvents.InvoicePaid, InvoicesEvents.Version, ApplyInvoicePaid.ApplyInvoicePaid.Consumer);",
             Leer(resultado, "PaymentsFeature.cs"),
             StringComparison.Ordinal);
         Assert.Contains("public const string InvoicePaid = \"invoices.invoice-paid\";", resultado.Plan.Leer(Path.Combine(_proyecto.Feature("Payments"), "MessageNames", "InvoicesEvents.cs")), StringComparison.Ordinal);
@@ -113,14 +113,14 @@ public sealed class PiezasTests : IDisposable
     }
 
     [Fact]
-    public void Consumidor_DeUnaFeatureDelMismoProceso_PideElContrato()
+    public void Consumidor_SinContrato_LoPide()
     {
         Escribir(Planear("feature", "Invoices"));
         Escribir(Planear("feature", "Payments"));
 
-        MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "ApplyInvoicePaid", "--feature", "Payments", "--de", "Invoices", "--evento", "InvoicePaid"));
+        MoldeException error = Assert.Throws<MoldeException>(() => Planear("consumidor", "ApplyInvoicePaid", "--feature", "Payments"));
 
-        Assert.Contains("--contract Invoices.InvoicePaid", error.Message, StringComparison.Ordinal);
+        Assert.Contains("--contract", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public sealed class PiezasTests : IDisposable
     }
 
     [Fact]
-    public void Evento_EnUnaFeatureConSuExchange_LoReusaYUsaElParametroDelContexto()
+    public void Evento_EnUnaFeatureConSusNombres_LosConservaYUsaElParametroDelContexto()
     {
         Escribir(Planear("feature", "Invoices"));
         string nombres = Path.Combine(_proyecto.Feature("Invoices"), "MessageNames", "InvoicesEvents.cs");
@@ -146,7 +146,7 @@ public sealed class PiezasTests : IDisposable
 
             internal static class InvoicesEvents
             {
-                public const string Exchange = "invoices.invoice-events";
+                public const string InvoiceSent = "invoices.invoice-sent";
                 public const int Version = 1;
             }
 
@@ -157,7 +157,7 @@ public sealed class PiezasTests : IDisposable
         Resultado resultado = Planear("evento", "InvoicePaid", "--feature", "Invoices");
 
         Assert.Contains("public const string InvoicePaid = \"invoices.invoice-paid\";", resultado.Plan.Leer(nombres), StringComparison.Ordinal);
-        Assert.Contains("\"invoices.invoice-events\"", resultado.Plan.Leer(nombres), StringComparison.Ordinal);
+        Assert.Contains("\"invoices.invoice-sent\"", resultado.Plan.Leer(nombres), StringComparison.Ordinal);
         Assert.Contains("        builder.MapOutbox();", resultado.Plan.Leer(contexto), StringComparison.Ordinal);
     }
 

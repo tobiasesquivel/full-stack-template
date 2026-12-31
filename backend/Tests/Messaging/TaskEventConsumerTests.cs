@@ -1,140 +1,115 @@
-using System.Text;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using RabbitMQ.Client;
-using TemplateApp.Features.Projects.ApplyTaskEvent;
-using TemplateApp.Infrastructure.Messaging.Bus;
+using TemplateApp.Features.Tasks.Contracts;
+using TemplateApp.Features.Tasks.Persistence;
 using TemplateApp.Tests.Support;
+using TemplateApp.Tests.Support.Bus;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Hosts;
-using TemplateApp.Tests.Support.Probes;
 using TemplateApp.Tests.Support.Rows;
 using Xunit;
 
 namespace TemplateApp.Tests.Messaging;
 
-public sealed class TaskEventConsumerTests : IAsyncDisposable
+public sealed class TaskEventConsumerTests : IDisposable
 {
-    private const string Monolith = "TemplateApp";
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     private readonly string _server;
-    private readonly RabbitMqFixture _rabbit;
     private readonly List<IsolatedApi> _apis = [];
-    private readonly List<TaskEventsBroker> _brokers = [];
 
-    public TaskEventConsumerTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public TaskEventConsumerTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _rabbit = rabbit;
     }
 
     [Theory]
     [InlineData("99")]
     [InlineData("2147483648")]
-    public async Task AnUnreadableEvent_GoesToTheDeadLetterQueue_AtTheFirstAttempt(string version)
+    public async Task AnUnreadableEvent_IsDeadLettered_AtTheFirstAttempt(string version)
     {
         ConsumerScript script = new();
-        CapturedLogs logs = new();
-        (IsolatedApi api, TaskEventsBroker broker) = await StartAsync(script, services => services.AddSingleton<ILoggerFactory>(new LoggerFactory([logs])));
+        IsolatedApi api = await StartAsync(script);
         string project = await ProjectAsync(api);
 
-        await broker.PublishAsync("tasks.task-created", Guid.NewGuid(), new { projectId = project }, version);
+        await api.PublishAsync(Guid.NewGuid(), Created(project), version);
 
-        uint deadLettered = await Eventually.Async(() => broker.CountAsync(TaskEventsBroker.DeadLetterQueue), count => count > 0, Wait);
-        Assert.Equal(1u, deadLettered);
-        BasicGetResult dead = (await broker.TakeAsync(TaskEventsBroker.DeadLetterQueue))!;
-        Assert.Equal("rejected", DeathReason(dead));
-        Assert.Equal(1, logs.Entries.Count(entry =>
-            entry.Exception is UnreadableMessageException && entry.Message.StartsWith("Failed to process message", StringComparison.Ordinal)));
+        string? dead = await Eventually.Async(api.DeadLettersAsync, letters => letters is not null, Wait);
+        Assert.Equal("tasks.task-created:TemplateApp.Infrastructure.Messaging.Bus.UnreadableMessageException", dead);
         Assert.Empty(script.Calls);
-        Assert.Equal((0, 0), await api.Pair.Monolith.Services.TaskCountersAsync(project));
+        Assert.Equal((0, 0), await api.Services.TaskCountersAsync(project));
     }
 
     [Fact]
-    public async Task AConsumerKilledAfterItsEffect_GetsTheMessageAgain_AndCountsOnce()
+    public async Task ATransientFailure_IsRetriedPastTheDefaultAttempts_AndCountsOnce()
     {
-        TaskCompletionSource hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        ConsumerScript script = new() { HoldAfterTheEffect = hold };
-        (IsolatedApi api, TaskEventsBroker broker) = await StartAsync(script);
+        ConsumerScript script = new() { FailuresLeft = 3 };
+        IsolatedApi api = await StartAsync(script);
         string project = await ProjectAsync(api);
         Guid message = Guid.NewGuid();
 
-        await broker.PublishAsync("tasks.task-created", message, new { projectId = project });
-        await script.EffectApplied.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
-        Assert.Equal((1, 0), await api.Pair.Monolith.Services.TaskCountersAsync(project));
-        Assert.True(await Eventually.Async(() => broker.CloseConnectionsAsync(Monolith), closed => closed > 0, Wait) > 0);
-        hold.SetResult();
+        await api.PublishAsync(message, Created(project));
+        await api.UntilHandledAsync();
 
-        await Eventually.Async(() => Task.FromResult(script.Calls.Count), calls => calls >= 2, Wait);
-        Assert.Equal([message, message], script.Calls.Select(call => call.MessageId));
-        Assert.Equal((1, 0), await api.Pair.Monolith.Services.TaskCountersAsync(project));
-        Assert.Equal(1, await InboxRowsAsync(api));
+        Assert.Equal([message, message, message, message], script.Calls);
+        Assert.Equal((1, 0), await api.Services.TaskCountersAsync(project));
+        Assert.Null(await api.DeadLettersAsync());
     }
 
     [Fact]
-    public async Task TwoMonoliths_OneConsumesTheQueue_InPublishingOrder()
+    public async Task AConsumerThatStopsAfterItsEffect_GetsTheMessageAgain_AndCountsOnce()
     {
-        ConsumerScript script = new();
-        (IsolatedApi first, TaskEventsBroker broker) = await StartAsync(script, host: "first");
-        IsolatedApi second = IsolatedApi.StartOn(first.Database, _rabbit.Uri, first.Prefix, services => Script(services, script, "second"));
-        _apis.Add(second);
-        string project = await ProjectAsync(first);
-        Assert.Equal(2, await Eventually.Async(() => broker.ConsumersAsync(TaskEventsBroker.Queue), consumers => consumers == 2, Wait));
+        ConsumerScript script = new() { FailuresAfterTheEffectLeft = 1 };
+        IsolatedApi api = await StartAsync(script);
+        string project = await ProjectAsync(api);
+        Guid message = Guid.NewGuid();
 
-        List<Guid> published = [.. Enumerable.Range(0, 100).Select(_ => Guid.NewGuid())];
-        foreach (Guid message in published)
-            await broker.PublishAsync("tasks.task-created", message, new { projectId = project });
+        await api.PublishAsync(message, Created(project));
+        await api.UntilHandledAsync();
 
-        Assert.Equal((100, 0), await CountersWhenAsync(first, project, (100, 0)));
-        Assert.Single(script.Calls.Select(call => call.Host).Distinct());
-        Assert.Equal(published, script.Calls.Select(call => call.MessageId));
+        Assert.Equal([message, message], script.Calls);
+        Assert.Equal((1, 0), await api.Services.TaskCountersAsync(project));
+        Assert.Equal(1, await api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM projects."InboxMessages" """));
     }
 
-    public async ValueTask DisposeAsync()
+    [Fact]
+    public async Task AnEventStillQueuedWhenTheProcessStops_IsConsumedByTheNextOne()
     {
-        foreach (TaskEventsBroker broker in _brokers)
-            await broker.DisposeAsync();
+        IsolatedApi first = await StartAsync(new ConsumerScript());
+        TestSession alice = await first.SignUpAsync("alice");
+        string project = await alice.CreateProjectAsync("Casa");
+        await QueueListener.StopAsync(first);
+        await alice.CreateTaskAsync("En la cola", project);
+        await first.PublishOutboxAsync<TasksDbContext>();
+        Assert.Equal(1, await first.QueuedAsync());
+        first.Dispose();
+
+        ConsumerScript script = new();
+        IsolatedApi second = IsolatedApi.StartOn(first.Database, services => ScriptedTaskCreatedConsumer.Install(services, script));
+        _apis.Add(second);
+        await second.UntilHandledAsync();
+
+        Assert.Single(script.Calls);
+        Assert.Equal((1, 0), await second.Services.TaskCountersAsync(project));
+    }
+
+    public void Dispose()
+    {
         foreach (IsolatedApi api in _apis)
             api.Dispose();
     }
 
-    internal static void Script(IServiceCollection services, ConsumerScript script, string host) =>
-        services.AddScoped<IIntegrationEventHandler<TaskCreatedIntegrationEvent>>(provider =>
-            new ScriptedTaskCreatedConsumer(script, host, new TaskEventsConsumer(provider.GetRequiredService<ApplyTaskEvent>())));
+    private static TaskCreatedInfo Created(string projectId) =>
+        new(Guid.NewGuid(), "owner", Guid.Parse(projectId), DateTimeOffset.UtcNow);
 
-    private static string DeathReason(BasicGetResult dead)
-    {
-        List<object> deaths = (List<object>)dead.BasicProperties.Headers!["x-death"]!;
-        Dictionary<string, object> death = (Dictionary<string, object>)deaths[0];
-        return Encoding.UTF8.GetString((byte[])death["reason"]);
-    }
-
-    internal static async Task<string> ProjectAsync(IsolatedApi api)
+    private static async Task<string> ProjectAsync(IsolatedApi api)
     {
         TestSession alice = await api.SignUpAsync("alice");
         return await alice.CreateProjectAsync("Casa");
     }
 
-    internal static async Task<(int Tasks, int Completed)?> CountersWhenAsync(IsolatedApi api, string project, (int, int) expected) =>
-        await Eventually.Async(() => api.Pair.Monolith.Services.TaskCountersAsync(project), counters => counters == expected, Wait);
-
-    private static Task<long> InboxRowsAsync(IsolatedApi api) =>
-        api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM projects."InboxMessages" """);
-
-    private async Task<(IsolatedApi Api, TaskEventsBroker Broker)> StartAsync(
-        ConsumerScript script,
-        Action<IServiceCollection>? configure = null,
-        string host = "monolith")
+    private async Task<IsolatedApi> StartAsync(ConsumerScript script)
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _rabbit.Uri, services =>
-        {
-            Script(services, script, host);
-            configure?.Invoke(services);
-        });
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, services => ScriptedTaskCreatedConsumer.Install(services, script));
         _apis.Add(api);
-        TaskEventsBroker broker = await TaskEventsBroker.ConnectAsync(_rabbit, api.Prefix);
-        _brokers.Add(broker);
-        return (api, broker);
+        return api;
     }
 }

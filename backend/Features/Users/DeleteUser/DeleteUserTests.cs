@@ -76,7 +76,7 @@ public sealed class DeleteUserTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task WhenSavingTheClosureFails_TheProfileStaysActive_AndNothingIsScheduled()
     {
-        ApiPair api = _fixture.CreateIsolatedApi(
+        ApiHost api = _fixture.CreateIsolatedApi(
             new Dictionary<string, string>(),
             services => services.ConfigureDbContext<UsersDbContext>((_, options) => options.AddInterceptors(new FailAfterSaving<UserProfile>(EntityState.Modified))));
         TestSession alice = new(api.CreateClient());
@@ -86,8 +86,8 @@ public sealed class DeleteUserTests : IClassFixture<ApiFixture>
 
         ProblemAssert.Problem(failed, HttpStatusCode.InternalServerError, "Http.Unexpected");
         Assert.Equal("active", (await AccountClosures.MeAsync(alice, "api/v1/users/me")).GetProperty("accountStatus").GetString());
-        Assert.Equal(0, await GracePeriodsAsync(api.Monolith.Services, alice.AuthId));
-        Assert.Equal(0, await RequestedFactsAsync(api.Monolith.Services, alice.AuthId));
+        Assert.Equal(0, await GracePeriodsAsync(api.Services, alice.AuthId));
+        Assert.Equal(0, await RequestedFactsAsync(api.Services, alice.AuthId));
     }
 
     private static Task<long> ClosureRequestsAsync(IServiceProvider services, string authId) =>

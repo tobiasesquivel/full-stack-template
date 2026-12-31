@@ -16,7 +16,6 @@ molde query ListRecentCustomers --feature Customers --listado --ruta /recent
 molde comando PlaceOrder --feature Orders
 molde evento CustomerRegistered --feature Customers
 molde contract CustomerRegistered --feature Customers --para Orders
-molde consumidor ApplyPaymentReceived --feature Orders --de Payments --evento PaymentReceived
 
 git add -A
 GIT_AUTHOR_NAME=fst GIT_AUTHOR_EMAIL=fst@example.invalid GIT_COMMITTER_NAME=fst GIT_COMMITTER_EMAIL=fst@example.invalid \

@@ -70,18 +70,6 @@ public sealed class FuentesTests : IDisposable
     }
 
     [Fact]
-    public void Archivos_DelProyecto_SumaElGatewaySiExiste()
-    {
-        string gateway = Path.Combine(_raiz, "gateway", "Program.cs");
-        Assert.Empty(_proyecto.Archivos(".cs"));
-
-        Directory.CreateDirectory(Path.GetDirectoryName(gateway)!);
-        File.WriteAllText(gateway, string.Empty);
-
-        Assert.Equal([gateway], _proyecto.Archivos(".cs"));
-    }
-
-    [Fact]
     public void Elegir_ConUnPatronRelativoHaciaArriba_DejaLaRutaRelativa()
     {
         string csproj = Path.Combine(_proyecto.Backend, "Tests", "Acme.Shop.Tests.csproj");

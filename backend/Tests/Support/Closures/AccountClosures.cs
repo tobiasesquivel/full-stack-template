@@ -30,21 +30,21 @@ internal static class AccountClosures
     }
 
     public static Task<string?> SagaStateAsync(IsolatedApi api, Guid closureId) =>
-        api.Pair.Monolith.Services.TextAsync($"""SELECT "State" AS "Value" FROM users."AccountClosureSagas" WHERE "ClosureId" = {closureId}""");
+        api.Services.TextAsync($"""SELECT "State" AS "Value" FROM users."AccountClosureSagas" WHERE "ClosureId" = {closureId}""");
 
     public static Task<string?> DecisionAsync(IsolatedApi api, Guid closureId) =>
-        api.Pair.Monolith.Services.TextAsync($"""SELECT "Outcome" AS "Value" FROM auth."AccountClosures" WHERE "ClosureId" = {closureId}""");
+        api.Services.TextAsync($"""SELECT "Outcome" AS "Value" FROM auth."AccountClosures" WHERE "ClosureId" = {closureId}""");
 
     public static async Task EndGracePeriodAsync(IsolatedApi api, Guid closureId)
     {
-        using IServiceScope scope = api.Pair.Monolith.Services.CreateScope();
+        using IServiceScope scope = api.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<IMessageBus>()
             .InvokeAsync(new AccountClosureGraceExpired(closureId, TimeSpan.Zero), TestContext.Current.CancellationToken);
     }
 
     public static async Task<string[]> HistoryAsync(IsolatedApi api, Guid closureId)
     {
-        string? rows = await api.Pair.Monolith.Services.TextAsync(
+        string? rows = await api.Services.TextAsync(
             $"""
             SELECT string_agg(CASE WHEN "Kind" = 'reminder-sent' THEN "Kind" || ':' || "Detail" ELSE "Kind" END, ',' ORDER BY "Id") AS "Value"
             FROM users."AccountClosureHistory" WHERE "ClosureId" = {closureId}
@@ -53,10 +53,10 @@ internal static class AccountClosures
     }
 
     public static Task<long> GracePeriodsAsync(IsolatedApi api, Guid closureId) =>
-        api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM users."AccountClosureGracePeriods" WHERE "ClosureId" = {closureId}""");
+        api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM users."AccountClosureGracePeriods" WHERE "ClosureId" = {closureId}""");
 
     public static Task<long> ScheduledTimersAsync(IsolatedApi api) =>
-        api.Pair.Monolith.Services.CountAsync(
+        api.Services.CountAsync(
             $"""
             SELECT count(*) AS "Value" FROM wolverine.wolverine_incoming_envelopes
             WHERE status IN ('Scheduled', 'Incoming') AND (message_type LIKE '%AccountClosureReminderDue%' OR message_type LIKE '%AccountClosureGraceExpired%')

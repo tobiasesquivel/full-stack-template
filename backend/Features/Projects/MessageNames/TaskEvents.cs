@@ -2,7 +2,6 @@ namespace TemplateApp.Features.Projects.MessageNames;
 
 internal static class TaskEvents
 {
-    public const string Exchange = "tasks.task-events";
     public const string Created = "tasks.task-created";
     public const string Completed = "tasks.task-completed";
     public const string Reopened = "tasks.task-reopened";

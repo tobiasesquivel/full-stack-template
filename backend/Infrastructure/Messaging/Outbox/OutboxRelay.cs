@@ -14,8 +14,8 @@ public sealed partial class OutboxRelay : BackgroundService
     private const int LastErrorMaxLength = 2000;
     private const int CleanupBatchSize = 1000;
     private static readonly TimeSpan CleanupEvery = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan BrokerRetryMin = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan BrokerRetryMax = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan StoreRetryMin = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan StoreRetryMax = TimeSpan.FromSeconds(60);
 
     private readonly IServiceProvider _services;
     private readonly Type _contextType;
@@ -140,7 +140,7 @@ public sealed partial class OutboxRelay : BackgroundService
             _metrics.Delivered(processedAt - message.OccurredAt);
             return true;
         }
-        catch (BrokerUnavailableException error) when (!ct.IsCancellationRequested)
+        catch (MessageStoreUnavailableException error) when (!ct.IsCancellationRequested)
         {
             Postpone(message, error);
             activity?.SetStatus(ActivityStatusCode.Error, error.GetType().Name);
@@ -154,14 +154,14 @@ public sealed partial class OutboxRelay : BackgroundService
         }
     }
 
-    private void Postpone(OutboxMessage message, BrokerUnavailableException error)
+    private void Postpone(OutboxMessage message, MessageStoreUnavailableException error)
     {
         DateTimeOffset now = _clock.GetUtcNow();
         message.LastError = Describe(error);
         TimeSpan age = now - message.OccurredAt;
-        message.NextAttemptAt = now + (age < BrokerRetryMin ? BrokerRetryMin : age > BrokerRetryMax ? BrokerRetryMax : age);
+        message.NextAttemptAt = now + (age < StoreRetryMin ? StoreRetryMin : age > StoreRetryMax ? StoreRetryMax : age);
         _metrics.DeliveryFailed(message.Type);
-        LogBrokerUnavailable(error, message.MessageId, message.Type, message.NextAttemptAt.Value);
+        LogStoreUnavailable(error, message.MessageId, message.Type, message.NextAttemptAt.Value);
     }
 
     private void Fail(OutboxMessage message, Exception error)
@@ -225,8 +225,8 @@ public sealed partial class OutboxRelay : BackgroundService
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox message {MessageId} ({Type}) failed attempt {Attempts}; next attempt at {NextAttemptAt}")]
     private partial void LogWillRetry(Exception error, Guid messageId, string type, int attempts, DateTimeOffset nextAttemptAt);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The broker did not take outbox message {MessageId} ({Type}); it stays pending without spending an attempt until {NextAttemptAt}")]
-    private partial void LogBrokerUnavailable(Exception error, Guid messageId, string type, DateTimeOffset nextAttemptAt);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The message store did not take outbox message {MessageId} ({Type}); it stays pending without spending an attempt until {NextAttemptAt}")]
+    private partial void LogStoreUnavailable(Exception error, Guid messageId, string type, DateTimeOffset nextAttemptAt);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Outbox message {MessageId} ({Type}) failed {Attempts} attempts and will not be retried")]
     private partial void LogGaveUp(Exception error, Guid messageId, string type, int attempts);

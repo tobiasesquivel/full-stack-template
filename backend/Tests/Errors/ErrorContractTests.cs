@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TemplateApp.Tests.Support;
@@ -241,6 +242,37 @@ public sealed class ErrorContractTests : IClassFixture<ApiFixture>
         Assert.DoesNotContain(nameof(InvalidOperationException), response.Text, StringComparison.Ordinal);
         Assert.Contains(logs.Entries, entry =>
             entry.Level >= LogLevel.Error && entry.Exception?.Message == ErrorProbe.SecretMessage);
+    }
+
+    [Fact]
+    public async Task ARequestThatOutlivesTheLimit_Returns504_HttpGatewayTimeout()
+    {
+        TestSession anonymous = new(_fixture.CreateIsolatedClient(
+            services =>
+            {
+                AddErrorProbe(services);
+                services.PostConfigure<RequestTimeoutOptions>(options => options.DefaultPolicy = new RequestTimeoutPolicy
+                {
+                    Timeout = TimeSpan.FromMilliseconds(200),
+                    TimeoutStatusCode = options.DefaultPolicy!.TimeoutStatusCode,
+                });
+            },
+            out _));
+
+        SessionResponse response = await anonymous.SendAsync(HttpMethod.Get, ErrorProbe.HangPath.TrimStart('/'), csrf: false);
+
+        ProblemAssert.Problem(response, HttpStatusCode.GatewayTimeout, "Http.GatewayTimeout");
+    }
+
+    [Fact]
+    public async Task ARemoteServiceThatDoesNotAnswer_Returns503_HttpServiceUnavailable_WithoutInternals()
+    {
+        TestSession anonymous = new(_fixture.CreateIsolatedClient(AddErrorProbe, out _));
+
+        SessionResponse response = await anonymous.SendAsync(HttpMethod.Get, ErrorProbe.RemoteDownPath.TrimStart('/'), csrf: false);
+
+        ProblemAssert.Problem(response, HttpStatusCode.ServiceUnavailable, "Http.ServiceUnavailable");
+        Assert.DoesNotContain(ErrorProbe.SecretMessage, response.Text, StringComparison.Ordinal);
     }
 
     private static void AddErrorProbe(IServiceCollection services) =>

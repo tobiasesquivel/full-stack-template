@@ -2,18 +2,14 @@ using ErrorOr;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using TemplateApp.Features.Tasks;
-using TemplateApp.Features.Tasks.Access;
 using TemplateApp.Features.Tasks.CreateTask;
 using TemplateApp.Features.Tasks.DeleteTask;
 using TemplateApp.Features.Tasks.GetTask;
 using TemplateApp.Features.Tasks.ListTasks;
 using TemplateApp.Features.Tasks.UpdateTask;
-using TemplateApp.Hosts.Tasks;
 using TemplateApp.Infrastructure.Messaging.Mediator;
-using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Hosts;
 using Wolverine;
-using Wolverine.Runtime.Handlers;
 using Xunit;
 
 namespace TemplateApp.Tests.Messaging;
@@ -28,26 +24,9 @@ public sealed class MediatorContractTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public void EveryTasksCommandAndQuery_HasALocalHandler_AndEveryHandlerIsRegistered()
-    {
-        Type[] messages = typeof(TasksHost).Assembly.GetTypes()
-            .Where(type => type.Namespace?.StartsWith("TemplateApp.Features.Tasks.", StringComparison.Ordinal) == true)
-            .Where(type => type.Name.EndsWith("Query", StringComparison.Ordinal) || (type.Name.EndsWith("Command", StringComparison.Ordinal) && !type.Name.EndsWith("IntegrationCommand", StringComparison.Ordinal)))
-            .ToArray();
-        Type[] handled = _fixture.TasksServices.GetServices<MediatorHandlerType>()
-            .Select(handler => MessageOf(handler.ClrType))
-            .ToArray();
-        HandlerGraph graph = _fixture.TasksServices.GetRequiredService<HandlerGraph>();
-
-        Assert.Equal(6, messages.Length);
-        Assert.Equal(messages.OrderBy(type => type.FullName), handled.OrderBy(type => type.FullName));
-        Assert.All(messages, message => Assert.NotNull(graph.HandlerFor(message)));
-    }
-
-    [Fact]
     public void EveryMediatorHandler_AnswersWithErrorOr()
     {
-        IEnumerable<Type> handlers = _fixture.TasksServices.GetServices<MediatorHandlerType>().Select(handler => handler.ClrType);
+        IEnumerable<Type> handlers = _fixture.Services.GetServices<MediatorHandlerType>().Select(handler => handler.ClrType);
 
         Assert.All(handlers, handler =>
         {
@@ -60,9 +39,9 @@ public sealed class MediatorContractTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task ACommandThatFailsValidation_ThrowsInsteadOfAnsweringAnEmptySuccess()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
+        using IServiceScope scope = _fixture.Services.CreateScope();
         IMessageBus bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
-        var owner = HandlerCalls.Caller(TasksPermissions.Create, TasksPermissions.Update);
+        string owner = Guid.NewGuid().ToString();
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         var blank = await Assert.ThrowsAsync<ValidationException>(() =>
@@ -80,9 +59,9 @@ public sealed class MediatorContractTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task ACommandThatFindsNothing_AnswersAnError()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
+        using IServiceScope scope = _fixture.Services.CreateScope();
         IMessageBus bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
-        var admin = HandlerCalls.Caller(TasksPermissions.Read, TasksPermissions.Delete);
+        string admin = Guid.NewGuid().ToString();
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         ErrorOr<TaskResponse> read = await bus.InvokeAsync<ErrorOr<TaskResponse>>(new GetTaskQuery(admin, Guid.NewGuid()), ct);
@@ -91,6 +70,4 @@ public sealed class MediatorContractTests : IClassFixture<ApiFixture>
         Assert.Equal("Task.NotFound", Assert.Single(read.Errors).Code);
         Assert.Equal("Task.NotFound", Assert.Single(deleted.Errors).Code);
     }
-
-    private static Type MessageOf(Type handler) => handler.GetMethod("Handle")!.GetParameters()[0].ParameterType;
 }

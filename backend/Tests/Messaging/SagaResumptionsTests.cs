@@ -10,20 +10,18 @@ namespace TemplateApp.Tests.Messaging;
 public sealed class SagaResumptionsTests : IDisposable
 {
     private readonly string _server;
-    private readonly RabbitMqFixture _rabbit;
     private IsolatedApi? _api;
 
-    public SagaResumptionsTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public SagaResumptionsTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _rabbit = rabbit;
     }
 
     [Fact]
     public async Task AResumptionThatFailsAtStartup_IsTriedAgain_UntilItSucceeds()
     {
         FlakyResumption flaky = new(failures: 2);
-        _api = await IsolatedApi.StartAsync(_server, _rabbit.Uri, services =>
+        _api = await IsolatedApi.StartAsync(_server, services =>
         {
             if (services.Any(service => service.ServiceType == typeof(IAccountClosureSteps)))
                 services.AddSingleton<ISagaResumption>(flaky);

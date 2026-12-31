@@ -1,3 +1,0 @@
-namespace {{Raiz}}.Features.{{Feature}}.{{Slice}};
-
-internal sealed record {{Evento}}IntegrationEvent(Guid Id, DateTimeOffset OccurredAt);

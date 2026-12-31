@@ -29,11 +29,11 @@ public sealed class IntegrationEventPublisher
             .WithHeader(MessageHeaders.OccurredAt, context.OccurredAt.ToString("O", CultureInfo.InvariantCulture));
         try
         {
-            await _bus.SendAsync(@event, options);
+            await _bus.PublishAsync(@event, options);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            throw new BrokerUnavailableException($"RabbitMQ did not confirm {type.Name} {context.MessageId}.", error);
+            throw new MessageStoreUnavailableException($"PostgreSQL did not store {type.Name} {context.MessageId} in its queue.", error);
         }
     }
 }

@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using ErrorOr;
-using TemplateApp.Features.Tasks.Access;
 using TemplateApp.Shared.Http;
 using Wolverine;
 
@@ -13,11 +12,10 @@ internal static class DeleteTaskEndpoint
     private static async Task<IResult> HandleAsync(
         Guid id,
         IMessageBus bus,
-        TaskAccess access,
         ClaimsPrincipal user,
         CancellationToken ct)
     {
-        var command = new DeleteTaskCommand(access.CallerOf(user), id);
+        var command = new DeleteTaskCommand(user.GetCallerId(), id);
         ErrorOr<Success> result = await bus.InvokeAsync<ErrorOr<Success>>(command, ct);
         return ApiResults.ToResult(result, _ => Results.NoContent());
     }

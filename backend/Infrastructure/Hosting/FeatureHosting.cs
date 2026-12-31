@@ -18,16 +18,19 @@ public static class FeatureHosting
         return services;
     }
 
-    public static IEndpointRouteBuilder MapFeatures(this IEndpointRouteBuilder app)
+    public static IEndpointRouteBuilder MapFeatures(this IEndpointRouteBuilder app, bool includeInternal)
     {
         HostFeatures features = app.ServiceProvider.GetRequiredService<HostFeatures>();
         RouteGroupBuilder api = app.MapVersionedApi();
+        foreach (IFeature feature in features.All)
+            feature.MapEndpoints(api);
+
+        if (!includeInternal)
+            return app;
+
         RouteGroupBuilder internalApi = app.MapInternalApi();
         foreach (IFeature feature in features.All)
-        {
-            feature.MapEndpoints(api);
             feature.MapInternalEndpoints(internalApi);
-        }
 
         return app;
     }

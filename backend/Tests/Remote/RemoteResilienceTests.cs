@@ -5,11 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Polly.CircuitBreaker;
 using Polly.RateLimiting;
 using Polly.Timeout;
-using TemplateApp.Features.Tasks;
-using TemplateApp.Features.Tasks.Access;
 using TemplateApp.Infrastructure.Http.Remote;
 using TemplateApp.Tests.Support.Faults;
-using WireMock.Matchers;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
@@ -19,112 +16,113 @@ namespace TemplateApp.Tests.Remote;
 
 public sealed class RemoteResilienceTests : IDisposable
 {
-    private const string SessionChecks = "/internal/v1/session-checks";
+    private const string Service = "Billing";
+    private const string Payments = "/internal/v1/payments";
     private const string Recovered = "recovered";
 
-    private readonly WireMockServer _monolith = LoopbackWireMock.Start();
+    private readonly WireMockServer _billing = LoopbackWireMock.Start();
 
     [Fact]
     public async Task TransientFailure_TheGetIsRetried_AndTheCallerSeesTheAnswer()
     {
-        _monolith.Given(OwnerProjects().UsingGet()).InScenario("flaky").WillSetStateTo(Recovered)
+        _billing.Given(Invoices().UsingGet()).InScenario("flaky").WillSetStateTo(Recovered)
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.ServiceUnavailable));
-        _monolith.Given(OwnerProjects().UsingGet()).InScenario("flaky").WhenStateIs(Recovered)
-            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBodyAsJson(new { isArchived = true }));
-        await using ServiceProvider services = Services<ProjectsClient>(RemoteRetry.Idempotent);
+        _billing.Given(Invoices().UsingGet()).InScenario("flaky").WhenStateIs(Recovered)
+            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBodyAsJson(new { isPaid = true }));
+        await using ServiceProvider services = Services(RemoteRetry.Idempotent);
 
-        ProjectAssignment? assignment = await services.GetRequiredService<ProjectsClient>()
-            .FindAssignableAsync("alice", Guid.NewGuid(), TestContext.Current.CancellationToken);
+        Invoice? invoice = await services.GetRequiredService<BillingClient>()
+            .FindAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(new ProjectAssignment(IsArchived: true), assignment);
-        Assert.Equal(2, _monolith.LogEntries.Count());
+        Assert.Equal(new Invoice(IsPaid: true), invoice);
+        Assert.Equal(2, _billing.LogEntries.Count());
     }
 
     [Fact]
-    public async Task TransientFailure_TheSessionCheckIsRetried_WithTheSameBody()
+    public async Task TransientFailure_ThePostIsRetried_WithTheSameBody()
     {
-        _monolith.Given(Request.Create().WithPath(SessionChecks).UsingPost()).InScenario("flaky").WillSetStateTo(Recovered)
+        _billing.Given(Request.Create().WithPath(Payments).UsingPost()).InScenario("flaky").WillSetStateTo(Recovered)
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.ServiceUnavailable));
-        _monolith.Given(Request.Create().WithPath(SessionChecks).UsingPost()).InScenario("flaky").WhenStateIs(Recovered)
-            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBodyAsJson(new { permissions = new[] { "tasks:read" } }));
-        await using ServiceProvider services = Services<AuthSessionClient>(RemoteRetry.Idempotent);
-        Guid session = Guid.NewGuid();
+        _billing.Given(Request.Create().WithPath(Payments).UsingPost()).InScenario("flaky").WhenStateIs(Recovered)
+            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBodyAsJson(new { isPaid = true }));
+        await using ServiceProvider services = Services(RemoteRetry.Idempotent);
+        Guid payment = Guid.NewGuid();
 
-        IReadOnlyList<string>? permissions = await services.GetRequiredService<AuthSessionClient>()
-            .CheckAsync("alice", session, TestContext.Current.CancellationToken);
+        Invoice? invoice = await services.GetRequiredService<BillingClient>()
+            .PayAsync(payment, TestContext.Current.CancellationToken);
 
-        Assert.Equal(["tasks:read"], permissions);
-        string[] bodies = [.. _monolith.LogEntries.Select(entry => entry.RequestMessage.Body ?? string.Empty)];
+        Assert.Equal(new Invoice(IsPaid: true), invoice);
+        string[] bodies = [.. _billing.LogEntries.Select(entry => entry.RequestMessage.Body ?? string.Empty)];
         Assert.Equal(2, bodies.Length);
         Assert.Equal(bodies[0], bodies[1]);
-        Assert.Contains(session.ToString(), bodies[0], StringComparison.Ordinal);
+        Assert.Contains(payment.ToString(), bodies[0], StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ClientDeclaredNeverRetry_ATransientFailureReachesTheCaller_AfterOneCall()
     {
-        _monolith.Given(Request.Create().WithPath(SessionChecks).UsingPost())
+        _billing.Given(Request.Create().WithPath(Payments).UsingPost())
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.ServiceUnavailable));
-        await using ServiceProvider services = Services<AuthSessionClient>(RemoteRetry.Never);
+        await using ServiceProvider services = Services(RemoteRetry.Never);
 
         RemoteServiceUnavailableException unavailable = await Assert.ThrowsAsync<RemoteServiceUnavailableException>(
-            () => services.GetRequiredService<AuthSessionClient>().CheckAsync("alice", Guid.NewGuid(), TestContext.Current.CancellationToken));
+            () => services.GetRequiredService<BillingClient>().PayAsync(Guid.NewGuid(), TestContext.Current.CancellationToken));
 
         Assert.Null(unavailable.InnerException);
-        Assert.Single(_monolith.LogEntries);
+        Assert.Single(_billing.LogEntries);
     }
 
     [Fact]
     public async Task PersistentFailure_OpensTheCircuit_ThenCallsFailWithoutReachingTheServer_UntilAProbeSucceeds()
     {
-        _monolith.Given(OwnerProjects().UsingGet())
+        _billing.Given(Invoices().UsingGet())
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.ServiceUnavailable));
-        await using ServiceProvider services = Services<ProjectsClient>(
+        await using ServiceProvider services = Services(
             RemoteRetry.Idempotent,
             ("BreakerMinimumThroughput", "2"),
             ("BreakDuration", "00:00:02"));
-        ProjectsClient projects = services.GetRequiredService<ProjectsClient>();
+        BillingClient billing = services.GetRequiredService<BillingClient>();
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         RemoteServiceUnavailableException opening = await Assert.ThrowsAsync<RemoteServiceUnavailableException>(
-            () => projects.FindAssignableAsync("alice", Guid.NewGuid(), ct));
-        int callsWhenOpened = _monolith.LogEntries.Count();
+            () => billing.FindAsync(ct));
+        int callsWhenOpened = _billing.LogEntries.Count();
         RemoteServiceUnavailableException open = await Assert.ThrowsAsync<RemoteServiceUnavailableException>(
-            () => projects.FindAssignableAsync("alice", Guid.NewGuid(), ct));
-        int callsWhileOpen = _monolith.LogEntries.Count();
+            () => billing.FindAsync(ct));
+        int callsWhileOpen = _billing.LogEntries.Count();
 
-        _monolith.Reset();
-        _monolith.Given(OwnerProjects().UsingGet())
-            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBodyAsJson(new { isArchived = false }));
+        _billing.Reset();
+        _billing.Given(Invoices().UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK).WithBodyAsJson(new { isPaid = false }));
         await Task.Delay(TimeSpan.FromMilliseconds(2300), ct);
-        ProjectAssignment? probe = await projects.FindAssignableAsync("alice", Guid.NewGuid(), ct);
-        ProjectAssignment? closed = await projects.FindAssignableAsync("alice", Guid.NewGuid(), ct);
+        Invoice? probe = await billing.FindAsync(ct);
+        Invoice? closed = await billing.FindAsync(ct);
 
         Assert.Equal(2, callsWhenOpened);
         Assert.IsType<BrokenCircuitException>(opening.InnerException);
         Assert.Equal(callsWhenOpened, callsWhileOpen);
         Assert.IsType<BrokenCircuitException>(open.InnerException);
-        Assert.Equal(new ProjectAssignment(IsArchived: false), probe);
-        Assert.Equal(new ProjectAssignment(IsArchived: false), closed);
-        Assert.Equal(2, _monolith.LogEntries.Count());
+        Assert.Equal(new Invoice(IsPaid: false), probe);
+        Assert.Equal(new Invoice(IsPaid: false), closed);
+        Assert.Equal(2, _billing.LogEntries.Count());
     }
 
     [Fact]
     public async Task Bulkhead_ACallOverTheConcurrencyLimit_IsRejectedWithoutReachingTheServer()
     {
         HeldServer server = new();
-        await using ServiceProvider services = Services<ProjectsClient>(RemoteRetry.Idempotent, server, ("MaxConcurrentRequests", "1"));
-        ProjectsClient projects = services.GetRequiredService<ProjectsClient>();
+        await using ServiceProvider services = Services(RemoteRetry.Idempotent, server, ("MaxConcurrentRequests", "1"));
+        BillingClient billing = services.GetRequiredService<BillingClient>();
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        Task<ProjectAssignment?> first = projects.FindAssignableAsync("alice", Guid.NewGuid(), ct);
+        Task<Invoice?> first = billing.FindAsync(ct);
         await server.Arrived.Task.WaitAsync(ct);
         RemoteServiceUnavailableException second = await Assert.ThrowsAsync<RemoteServiceUnavailableException>(
-            () => projects.FindAssignableAsync("bob", Guid.NewGuid(), ct));
-        server.Release.SetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { isArchived = false }) });
+            () => billing.FindAsync(ct));
+        server.Release.SetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { isPaid = false }) });
 
         Assert.IsType<RateLimiterRejectedException>(second.InnerException);
-        Assert.Equal(new ProjectAssignment(IsArchived: false), await first);
+        Assert.Equal(new Invoice(IsPaid: false), await first);
         Assert.Equal(1, server.Calls);
     }
 
@@ -132,7 +130,7 @@ public sealed class RemoteResilienceTests : IDisposable
     public async Task HeadersArriveButTheBodyStalls_TheAttemptTimeoutCoversTheBody_AndTheCallerGets503()
     {
         StalledBodyServer server = new();
-        await using ServiceProvider services = Services<ProjectsClient>(
+        await using ServiceProvider services = Services(
             RemoteRetry.Idempotent,
             server,
             ("Timeout", "00:00:00.300"),
@@ -142,7 +140,7 @@ public sealed class RemoteResilienceTests : IDisposable
         guard.CancelAfter(TimeSpan.FromSeconds(10));
 
         RemoteServiceUnavailableException stalled = await Assert.ThrowsAsync<RemoteServiceUnavailableException>(
-            () => services.GetRequiredService<ProjectsClient>().FindAssignableAsync("alice", Guid.NewGuid(), guard.Token));
+            () => services.GetRequiredService<BillingClient>().FindAsync(guard.Token));
 
         Assert.IsType<TimeoutRejectedException>(stalled.InnerException);
         Assert.Equal(2, server.Calls);
@@ -151,33 +149,31 @@ public sealed class RemoteResilienceTests : IDisposable
     [Fact]
     public async Task PersistentTooManyRequests_AfterTheRetries_TheCallerGets503()
     {
-        _monolith.Given(OwnerProjects().UsingGet())
+        _billing.Given(Invoices().UsingGet())
             .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.TooManyRequests).WithHeader("Retry-After", "86400"));
-        await using ServiceProvider services = Services<ProjectsClient>(RemoteRetry.Idempotent, ("Retries", "1"));
+        await using ServiceProvider services = Services(RemoteRetry.Idempotent, ("Retries", "1"));
 
         RemoteServiceUnavailableException unavailable = await Assert.ThrowsAsync<RemoteServiceUnavailableException>(
-            () => services.GetRequiredService<ProjectsClient>().FindAssignableAsync("alice", Guid.NewGuid(), TestContext.Current.CancellationToken));
+            () => services.GetRequiredService<BillingClient>().FindAsync(TestContext.Current.CancellationToken));
 
         Assert.Null(unavailable.InnerException);
-        Assert.Equal(2, _monolith.LogEntries.Count());
+        Assert.Equal(2, _billing.LogEntries.Count());
     }
 
-    public void Dispose() => _monolith.Dispose();
+    public void Dispose() => _billing.Dispose();
 
-    private static IRequestBuilder OwnerProjects() =>
-        Request.Create().WithPath(new WildcardMatcher("/internal/v1/owners/*/projects/*"));
+    private static IRequestBuilder Invoices() =>
+        Request.Create().WithPath("/internal/v1/invoices/1");
 
-    private ServiceProvider Services<TClient>(RemoteRetry retry, params (string Key, string Value)[] settings)
-        where TClient : class =>
-        Services<TClient>(retry, primary: null, settings);
+    private ServiceProvider Services(RemoteRetry retry, params (string Key, string Value)[] settings) =>
+        Services(retry, primary: null, settings);
 
-    private ServiceProvider Services<TClient>(RemoteRetry retry, HttpMessageHandler? primary, params (string Key, string Value)[] settings)
-        where TClient : class
+    private ServiceProvider Services(RemoteRetry retry, HttpMessageHandler? primary, params (string Key, string Value)[] settings)
     {
-        string section = $"{RemoteServiceOptions.Section}:{TasksFeature.MonolithService}";
+        string section = $"{RemoteServiceOptions.Section}:{Service}";
         Dictionary<string, string?> values = new()
         {
-            [$"{section}:BaseAddress"] = $"{_monolith.Url}/",
+            [$"{section}:BaseAddress"] = $"{_billing.Url}/",
             [$"{section}:RetryDelay"] = "00:00:00.010",
             [$"{section}:Timeout"] = "00:00:10",
             [$"{section}:TotalTimeout"] = "00:00:30",
@@ -190,10 +186,28 @@ public sealed class RemoteResilienceTests : IDisposable
         services.AddLogging();
         services.AddMetrics();
         services.AddHttpContextAccessor();
-        IHttpClientBuilder client = services.AddRemoteClient<TClient>(TasksFeature.MonolithService, retry);
+        IHttpClientBuilder client = services.AddRemoteClient<BillingClient>(Service, retry);
         if (primary is not null)
             client.ConfigurePrimaryHttpMessageHandler(() => primary);
         return services.BuildServiceProvider();
+    }
+
+    private sealed record Invoice(bool IsPaid);
+
+    private sealed class BillingClient(HttpClient http)
+    {
+        public Task<Invoice?> FindAsync(CancellationToken ct) =>
+            ReadAsync(new HttpRequestMessage(HttpMethod.Get, "internal/v1/invoices/1"), ct);
+
+        public Task<Invoice?> PayAsync(Guid paymentId, CancellationToken ct) =>
+            ReadAsync(new HttpRequestMessage(HttpMethod.Post, "internal/v1/payments") { Content = JsonContent.Create(new { paymentId }) }, ct);
+
+        private async Task<Invoice?> ReadAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            using HttpRequestMessage sent = request;
+            using HttpResponseMessage response = await http.SendRemoteAsync(sent, ct, HttpStatusCode.OK);
+            return await response.Content.ReadFromJsonAsync<Invoice>(ct);
+        }
     }
 
     private sealed class HeldServer : HttpMessageHandler

@@ -13,24 +13,22 @@ namespace TemplateApp.Features.Users.GetAccountClosureHistory;
 public sealed class GetAccountClosureHistoryTests : IDisposable
 {
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public GetAccountClosureHistoryTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public GetAccountClosureHistoryTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
     public async Task TheOwnerAndAUserReaderReadTheHistoryInOrder_NobodyElseDoes_AndTheDatabaseRefusesToRewriteIt()
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server);
         _apis.Add(api);
         TestSession bob = await api.SignUpAsync("bob");
         TestSession eve = await api.SignUpAsync("eve");
         TestSession admin = await api.SignUpAsync("admin");
-        await api.Pair.Monolith.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
+        await api.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
         (_, Guid closure, DateTimeOffset closesAt) = await AccountClosures.ScheduleClosureAsync(bob, "api/v1/users/me");
         SessionResponse withdrawn = await AccountClosures.CancelAsync(admin, closure);
         withdrawn.Payload?.Dispose();
@@ -61,11 +59,11 @@ public sealed class GetAccountClosureHistoryTests : IDisposable
     [Fact]
     public async Task TheHistorySurvivesTheAccount_AndEndsWithTheResultOfTheClosure()
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server);
         _apis.Add(api);
         TestSession bob = await api.SignUpAsync("bob");
         TestSession admin = await api.SignUpAsync("admin");
-        await api.Pair.Monolith.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
+        await api.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
 
         (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         await api.DrainAsync();

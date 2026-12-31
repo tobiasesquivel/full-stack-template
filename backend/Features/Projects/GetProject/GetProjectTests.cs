@@ -19,12 +19,10 @@ public sealed class GetProjectTests : IClassFixture<ApiFixture>, IDisposable
 {
     private readonly ApiFixture _fixture;
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public GetProjectTests(ApiFixture fixture, PostgresFixture postgres, RabbitMqFixture broker)
+    public GetProjectTests(ApiFixture fixture, PostgresFixture postgres)
     {
-        _broker = broker.Uri;
         _fixture = fixture;
         _server = postgres.ConnectionString;
     }
@@ -46,7 +44,7 @@ public sealed class GetProjectTests : IClassFixture<ApiFixture>, IDisposable
     public async Task Detail_CountsItsTasks_AndNamesItsOwner()
     {
         IsolatedApi api = await StartAsync();
-        var alice = new TestSession(api.Pair.CreateClient());
+        var alice = new TestSession(api.CreateClient());
         string aliceName = TestAccounts.UniqueName("alice");
         await alice.RegisterAsync(aliceName);
         string id = await alice.CreateProjectAsync("Mudanza");
@@ -163,7 +161,7 @@ public sealed class GetProjectTests : IClassFixture<ApiFixture>, IDisposable
 
     private async Task<IsolatedApi> StartAsync()
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server);
         _apis.Add(api);
         return api;
     }

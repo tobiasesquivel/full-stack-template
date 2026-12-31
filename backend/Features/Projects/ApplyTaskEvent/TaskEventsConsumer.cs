@@ -1,15 +1,16 @@
 using ErrorOr;
 using TemplateApp.Features.Projects.MessageNames;
+using TemplateApp.Features.Tasks.Contracts;
 using TemplateApp.Infrastructure.Messaging;
 using TemplateApp.Infrastructure.Messaging.Bus;
 
 namespace TemplateApp.Features.Projects.ApplyTaskEvent;
 
 internal sealed class TaskEventsConsumer :
-    IIntegrationEventHandler<TaskCreatedIntegrationEvent>,
-    IIntegrationEventHandler<TaskCompletedIntegrationEvent>,
-    IIntegrationEventHandler<TaskReopenedIntegrationEvent>,
-    IIntegrationEventHandler<TaskDeletedIntegrationEvent>
+    IIntegrationEventHandler<TaskCreatedInfo>,
+    IIntegrationEventHandler<TaskCompletedInfo>,
+    IIntegrationEventHandler<TaskReopenedInfo>,
+    IIntegrationEventHandler<TaskDeletedInfo>
 {
     private readonly ApplyTaskEvent _slice;
 
@@ -18,16 +19,16 @@ internal sealed class TaskEventsConsumer :
         _slice = slice;
     }
 
-    public Task HandleAsync(TaskCreatedIntegrationEvent @event, EventContext context, CancellationToken ct) =>
+    public Task HandleAsync(TaskCreatedInfo @event, EventContext context, CancellationToken ct) =>
         ApplyAsync(TaskEvents.Created, @event.ProjectId, new TaskCountersDelta(1, 0), context, ct);
 
-    public Task HandleAsync(TaskCompletedIntegrationEvent @event, EventContext context, CancellationToken ct) =>
+    public Task HandleAsync(TaskCompletedInfo @event, EventContext context, CancellationToken ct) =>
         ApplyAsync(TaskEvents.Completed, @event.ProjectId, new TaskCountersDelta(0, 1), context, ct);
 
-    public Task HandleAsync(TaskReopenedIntegrationEvent @event, EventContext context, CancellationToken ct) =>
+    public Task HandleAsync(TaskReopenedInfo @event, EventContext context, CancellationToken ct) =>
         ApplyAsync(TaskEvents.Reopened, @event.ProjectId, new TaskCountersDelta(0, -1), context, ct);
 
-    public Task HandleAsync(TaskDeletedIntegrationEvent @event, EventContext context, CancellationToken ct) =>
+    public Task HandleAsync(TaskDeletedInfo @event, EventContext context, CancellationToken ct) =>
         ApplyAsync(TaskEvents.Deleted, @event.ProjectId, new TaskCountersDelta(-1, @event.WasCompleted ? -1 : 0), context, ct);
 
     private async Task ApplyAsync(string type, Guid? projectId, TaskCountersDelta delta, EventContext context, CancellationToken ct)

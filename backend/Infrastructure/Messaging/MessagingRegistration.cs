@@ -15,46 +15,41 @@ public static class MessagingRegistration
 {
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(2);
 
-    public static IServiceCollection AddMessaging(this IServiceCollection services, Assembly? application = null, bool storesSagas = false)
+    public static IServiceCollection AddMessaging(this IServiceCollection services, Assembly? application = null)
     {
-        services.AddOptionsWithValidateOnStart<MessagingOptions, MessagingOptionsValidator>()
-            .BindConfiguration(MessagingOptions.Section);
         IntegrationEventNaming.Install();
         services.AddWolverine(ExtensionDiscovery.ManualOnly, options =>
         {
             options.ApplicationAssembly = application ?? typeof(MessagingRegistration).Assembly;
             options.UseFluentValidation(RegistrationBehavior.ExplicitRegistration);
-            if (storesSagas)
-                SagaStorage.Configure(options);
+            MessageStorage.Configure(options);
         });
         services.AddSingleton<IWolverineExtension, MessagingExtension>();
         services.TryAddScoped<IntegrationEventPublisher>();
-        services.AddHostedService<RetiredBindings>();
         services.AddHostedService<SagaResumptions>();
         services.AddHealthChecks()
-            .AddCheck<BrokerConnectionHealthCheck>("rabbitmq", HealthStatus.Degraded, timeout: HealthCheckTimeout)
-            .AddWolverine("broker", HealthStatus.Degraded, timeout: HealthCheckTimeout)
-            .AddWolverineListeners("broker-listeners", failureStatus: HealthStatus.Degraded, timeout: HealthCheckTimeout);
+            .AddWolverine("messaging", HealthStatus.Degraded, timeout: HealthCheckTimeout)
+            .AddCheck<QueuesHealthCheck>("messaging-listeners", HealthStatus.Degraded, tags: [], timeout: HealthCheckTimeout);
         return services;
     }
 
-    public static IServiceCollection AddIntegrationEventPublication<TEvent>(this IServiceCollection services, string name, int version, string exchange)
+    public static IServiceCollection AddIntegrationEventPublication<TEvent>(this IServiceCollection services, string name, int version)
         where TEvent : class =>
-        services.AddSingleton(new IntegrationEventType(typeof(TEvent), name, version, exchange));
+        services.AddSingleton(new IntegrationEventType(typeof(TEvent), name, version));
 
-    public static IServiceCollection AddIntegrationEventHandler<TEvent, THandler>(this IServiceCollection services, string name, int version, string exchange, string queue)
+    public static IServiceCollection AddIntegrationEventHandler<TEvent, THandler>(this IServiceCollection services, string name, int version, string queue)
         where TEvent : class
         where THandler : class, IIntegrationEventHandler<TEvent>
     {
-        IntegrationEventType consumed = new(typeof(TEvent), name, version, exchange);
+        IntegrationEventType consumed = new(typeof(TEvent), name, version);
         RequireSingleConsumer(services, consumed);
         services.TryAddScoped<IIntegrationEventHandler<TEvent>, THandler>();
         return services.AddSingleton(new IntegrationEventSubscription(consumed, queue));
     }
 
-    public static IServiceCollection AddIntegrationCommand<TCommand>(this IServiceCollection services, string name, int version, string exchange)
+    public static IServiceCollection AddIntegrationCommand<TCommand>(this IServiceCollection services, string name, int version)
         where TCommand : class =>
-        services.AddSingleton(new IntegrationCommandType(new IntegrationEventType(typeof(TCommand), name, version, exchange)));
+        services.AddSingleton(new IntegrationCommandType(new IntegrationEventType(typeof(TCommand), name, version)));
 
     public static IServiceCollection AddSaga<TSaga, TContext>(this IServiceCollection services)
         where TSaga : Saga
@@ -68,10 +63,10 @@ public static class MessagingRegistration
         where THandler : class =>
         services.AddSingleton(new MediatorHandlerType(typeof(THandler), transaction));
 
-    public static IServiceCollection AddSagaMessage<TMessage>(this IServiceCollection services, string name, int version, string exchange, string queue)
+    public static IServiceCollection AddSagaMessage<TMessage>(this IServiceCollection services, string name, int version, string queue)
         where TMessage : class
     {
-        IntegrationEventType consumed = new(typeof(TMessage), name, version, exchange);
+        IntegrationEventType consumed = new(typeof(TMessage), name, version);
         RequireSingleConsumer(services, consumed);
         return services.AddSingleton(new SagaSubscription(consumed, queue));
     }

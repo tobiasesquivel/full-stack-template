@@ -21,7 +21,7 @@ public sealed class PerFeatureContextsTransitionTests : IClassFixture<ApiFixture
     [
         ("auth", ["_InitialCreate", "_MoveAuthToSchema", "_AddAccountClosures", "_AddUniqueEmailIndex"]),
         ("users", ["_InitialCreate", "_MoveUsersToSchema", "_AddOutboxMessages", "_AddAccountClosure", "_AddAccountClosureSagas", "_AddAccountClosureGracePeriods", "_ProtectAccountClosureHistory", "_AddAccountClosureParticipants", "_TranslateAccountClosureStates"]),
-        ("tasks", ["_InitialCreate", "_MoveTasksToSchema", "_AddTaskProjectId", "_AddTaskProjectIdIndex", "_AddOutboxMessages", "_AddInboxMessages", "_AddDeletedOwners", "_AddOwnerHolds", "_AddReleasedClosures", "_ContractXminTaskVersion", "_AddTaskVersion"]),
+        ("tasks", ["_InitialCreate", "_MoveTasksToSchema", "_AddTaskProjectId", "_AddTaskProjectIdIndex", "_AddOutboxMessages", "_AddInboxMessages", "_AddDeletedOwners", "_AddOwnerHolds", "_AddReleasedClosures", "_ContractXminTaskVersion", "_AddTaskVersion", "_StopMappingOwnerHolds"]),
         ("platform", ["_InitialCreate", "_MovePlatformToSchema"]),
         ("projects", ["_InitialCreate", "_AddProjectTaskCounters", "_ContractXminProjectVersion", "_AddProjectVersion"]),
     ];
@@ -106,31 +106,6 @@ public sealed class PerFeatureContextsTransitionTests : IClassFixture<ApiFixture
     }
 
     [Fact]
-    public async Task InheritedDatabase_WhenTasksStartsFirst_TasksWaitsForThePlatformTables_AndBothEndReady()
-    {
-        string database = await InheritedDatabaseAsync();
-        ApiPair api = _fixture.CreateIsolatedApi(
-            new Dictionary<string, string> { ["ConnectionStrings:DefaultConnection"] = database },
-            _ => { },
-            start: false);
-        using HttpClient tasks = api.CreateTasksClient();
-        using HttpClient monolith = api.CreateMonolithClient();
-
-        _ = api.Tasks.Services;
-        using (HttpResponseMessage waiting = await tasks.GetAsync("/api/v1/health/ready"))
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, waiting.StatusCode);
-        Assert.Contains("tasks.TaskItems", await TablesAsync(database));
-        Assert.Contains("public.IdempotencyKeys", await TablesAsync(database));
-
-        _ = api.Monolith.Services;
-        await api.TasksDeclared.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        await AssertReadyAsync(tasks);
-        await AssertReadyAsync(monolith);
-        Assert.Equal(TablesInTheirFeatureSchema, await TablesAsync(database));
-        await AssertBaselinedAndMovedAsync(database);
-    }
-
-    [Fact]
     public async Task EmptyDatabase_IsCreatedByTheContextsOfEachFeature_AndIsReady()
     {
         string database = await TestDatabases.CreateEmptyAsync(_postgres.ConnectionString);
@@ -164,13 +139,12 @@ public sealed class PerFeatureContextsTransitionTests : IClassFixture<ApiFixture
     public async Task RollingBackEveryMoveMigration_PutsEveryTableBackInPublic()
     {
         string database = await TestDatabases.CreateEmptyAsync(_postgres.ConnectionString);
-        ApiPair api = _fixture.CreateIsolatedApi(new Dictionary<string, string> { ["ConnectionStrings:DefaultConnection"] = database }, _ => { });
+        ApiHost api = _fixture.CreateIsolatedApi(new Dictionary<string, string> { ["ConnectionStrings:DefaultConnection"] = database }, _ => { });
         using HttpClient client = api.CreateClient();
         await AssertReadyAsync(client);
 
-        foreach (IServiceProvider host in new[] { api.Monolith.Services, api.Tasks.Services })
+        using (IServiceScope scope = api.Services.CreateScope())
         {
-            using IServiceScope scope = host.CreateScope();
             foreach (DbContext context in scope.ServiceProvider.ContextsThisHostMigrates())
                 await context.GetService<IMigrator>().MigrateAsync(context.Database.GetMigrations().First());
         }

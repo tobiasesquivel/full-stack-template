@@ -24,7 +24,7 @@ public sealed class OutboxRelayTests : IAsyncDisposable
     private const string Meter = "TemplateApp.Outbox";
 
     private readonly string _server;
-    private readonly List<ApiPair> _apis = [];
+    private readonly List<ApiHost> _apis = [];
 
     public OutboxRelayTests(PostgresFixture postgres)
     {
@@ -36,9 +36,9 @@ public sealed class OutboxRelayTests : IAsyncDisposable
     {
         var clock = NewClock();
         var probe = new ConsumerProbe { Fails = true };
-        ApiPair api = await StartAsync(await NewDatabaseAsync(), probe, clock);
-        using var failures = new RecordedMeasurements(api.Tasks.Services, Meter, "templateapp.outbox.delivery.failures");
-        using var lag = new RecordedMeasurements(api.Tasks.Services, Meter, "templateapp.outbox.delivery.lag");
+        ApiHost api = await StartAsync(await NewDatabaseAsync(), probe, clock);
+        using var failures = new RecordedMeasurements(api.Services, Meter, "templateapp.outbox.delivery.failures");
+        using var lag = new RecordedMeasurements(api.Services, Meter, "templateapp.outbox.delivery.lag");
         var alice = await SignUpAsync(api);
         string id = await alice.CreateTaskAsync("Comprar pan");
         OutboxRelay relay = RelayOf(api);
@@ -48,7 +48,7 @@ public sealed class OutboxRelayTests : IAsyncDisposable
         var fetched = await alice.SendAsync(HttpMethod.Get, $"api/v1/tasks/{id}", csrf: false);
         fetched.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, fetched.Status);
-        OutboxRow pending = Assert.Single(await api.Tasks.Services.OutboxRowsAsync(id));
+        OutboxRow pending = Assert.Single(await api.Services.OutboxRowsAsync(id));
         Assert.Equal((1, null, null), (pending.Attempts, pending.ProcessedAt, pending.FailedAt));
         Assert.Contains("The test consumer is down.", pending.LastError, StringComparison.Ordinal);
         Assert.Equal(clock.GetUtcNow().AddSeconds(2), pending.NextAttemptAt);
@@ -62,7 +62,7 @@ public sealed class OutboxRelayTests : IAsyncDisposable
         clock.Advance(TimeSpan.FromSeconds(3));
         await relay.RunOnceAsync(TestContext.Current.CancellationToken);
 
-        OutboxRow processed = Assert.Single(await api.Tasks.Services.OutboxRowsAsync(id));
+        OutboxRow processed = Assert.Single(await api.Services.OutboxRowsAsync(id));
         Assert.Equal(clock.GetUtcNow(), processed.ProcessedAt);
         Assert.Equal(2, probe.Calls.Count);
         Assert.Equal(1, await EffectsAsync(api));
@@ -73,27 +73,27 @@ public sealed class OutboxRelayTests : IAsyncDisposable
     public async Task TheSameMessageDeliveredTwice_IsConsumedOnce()
     {
         var probe = new ConsumerProbe();
-        ApiPair api = await StartAsync(await NewDatabaseAsync(), probe, configure: FailOnceAfterTheConsumer);
+        ApiHost api = await StartAsync(await NewDatabaseAsync(), probe, configure: FailOnceAfterTheConsumer);
         var alice = await SignUpAsync(api);
         string id = await alice.CreateTaskAsync("Comprar pan");
         OutboxRelay relay = RelayOf(api);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => relay.RunOnceAsync(TestContext.Current.CancellationToken));
-        Assert.Null(Assert.Single(await api.Tasks.Services.OutboxRowsAsync(id)).ProcessedAt);
+        Assert.Null(Assert.Single(await api.Services.OutboxRowsAsync(id)).ProcessedAt);
         await relay.RunOnceAsync(TestContext.Current.CancellationToken);
 
-        OutboxRow row = Assert.Single(await api.Tasks.Services.OutboxRowsAsync(id));
+        OutboxRow row = Assert.Single(await api.Services.OutboxRowsAsync(id));
         Assert.NotNull(row.ProcessedAt);
         Assert.Equal([row.MessageId, row.MessageId], probe.Calls);
         Assert.Equal(1, await EffectsAsync(api));
-        Assert.Equal(1, await api.Tasks.Services.CountAsync($"""SELECT count(*) AS "Value" FROM tasks."InboxMessages" """));
+        Assert.Equal(1, await api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM projects."InboxMessages" WHERE "Consumer" = {typeof(RecordingConsumer).FullName}"""));
     }
 
     [Fact]
     public async Task TheSameMessageDeliveredTwice_WithoutTheInbox_RepeatsTheEffect()
     {
         var probe = new ConsumerProbe { UsesInbox = false };
-        ApiPair api = await StartAsync(await NewDatabaseAsync(), probe, configure: FailOnceAfterTheConsumer);
+        ApiHost api = await StartAsync(await NewDatabaseAsync(), probe, configure: FailOnceAfterTheConsumer);
         var alice = await SignUpAsync(api);
         await alice.CreateTaskAsync("Comprar pan");
         OutboxRelay relay = RelayOf(api);
@@ -111,8 +111,8 @@ public sealed class OutboxRelayTests : IAsyncDisposable
         var probe = new ConsumerProbe();
         string database = await NewDatabaseAsync();
         var settings = new Dictionary<string, string> { ["Outbox:BatchSize"] = "5" };
-        ApiPair first = await StartAsync(database, probe, settings: settings);
-        ApiPair second = await StartAsync(database, probe, settings: settings);
+        ApiHost first = await StartAsync(database, probe, settings: settings);
+        ApiHost second = await StartAsync(database, probe, settings: settings);
         var alice = await SignUpAsync(first);
         for (int i = 0; i < 20; i++)
             await alice.CreateTaskAsync($"Tarea {i}");
@@ -121,7 +121,7 @@ public sealed class OutboxRelayTests : IAsyncDisposable
 
         Assert.Equal(20, probe.Calls.Count);
         Assert.Equal(20, probe.Calls.Distinct().Count());
-        Assert.All(await first.Tasks.Services.AllOutboxRowsAsync(), row => Assert.NotNull(row.ProcessedAt));
+        Assert.All(await first.Services.AllOutboxRowsAsync(), row => Assert.NotNull(row.ProcessedAt));
         Assert.Equal(20, await EffectsAsync(first));
     }
 
@@ -129,7 +129,7 @@ public sealed class OutboxRelayTests : IAsyncDisposable
     public async Task AChangeThatRollsBack_PublishesNothing()
     {
         var probe = new ConsumerProbe();
-        ApiPair api = await StartAsync(
+        ApiHost api = await StartAsync(
             await NewDatabaseAsync(),
             probe,
             configure: services => services.ConfigureDbContext<TasksDbContext>((_, options) => options.AddInterceptors(new FailAfterSaving<TaskItem>())));
@@ -144,8 +144,8 @@ public sealed class OutboxRelayTests : IAsyncDisposable
         await RelayOf(api).RunOnceAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.InternalServerError, failed.Status);
-        Assert.Equal(0L, (await api.OwnedRowsAsync(alice.AuthId))["tasks.TaskItems"]);
-        Assert.Empty(await api.Tasks.Services.AllOutboxRowsAsync());
+        Assert.Equal(0L, (await api.Services.OwnedRowsAsync(alice.AuthId))["tasks.TaskItems"]);
+        Assert.Empty(await api.Services.AllOutboxRowsAsync());
         Assert.Empty(probe.Calls);
     }
 
@@ -154,12 +154,12 @@ public sealed class OutboxRelayTests : IAsyncDisposable
     {
         var clock = NewClock();
         var probe = new ConsumerProbe { Fails = true };
-        ApiPair api = await StartAsync(
+        ApiHost api = await StartAsync(
             await NewDatabaseAsync(),
             probe,
             clock,
             new Dictionary<string, string> { ["Outbox:MaxAttempts"] = "2" });
-        using var failedGauge = new RecordedMeasurements(api.Tasks.Services, Meter, "templateapp.outbox.failed");
+        using var failedGauge = new RecordedMeasurements(api.Services, Meter, "templateapp.outbox.failed");
         var alice = await SignUpAsync(api);
         string id = await alice.CreateTaskAsync("Comprar pan");
         OutboxRelay relay = RelayOf(api);
@@ -171,7 +171,7 @@ public sealed class OutboxRelayTests : IAsyncDisposable
         clock.Advance(TimeSpan.FromHours(1));
         await relay.RunOnceAsync(TestContext.Current.CancellationToken);
 
-        OutboxRow row = Assert.Single(await api.Tasks.Services.OutboxRowsAsync(id));
+        OutboxRow row = Assert.Single(await api.Services.OutboxRowsAsync(id));
         Assert.Equal((2, failedAt, null, null), (row.Attempts, row.FailedAt, row.ProcessedAt, row.NextAttemptAt));
         Assert.Equal(2, probe.Calls.Count);
         Assert.Equal(1, failedGauge.Values[^1].Value);
@@ -182,24 +182,24 @@ public sealed class OutboxRelayTests : IAsyncDisposable
     {
         var clock = NewClock();
         var probe = new ConsumerProbe();
-        ApiPair api = await StartAsync(await NewDatabaseAsync(), probe, clock);
+        ApiHost api = await StartAsync(await NewDatabaseAsync(), probe, clock);
         var alice = await SignUpAsync(api);
         await alice.CreateTaskAsync("Comprar pan");
         OutboxRelay relay = RelayOf(api);
 
         await relay.RunOnceAsync(TestContext.Current.CancellationToken);
-        Assert.Single(await api.Tasks.Services.AllOutboxRowsAsync());
+        Assert.Single(await api.Services.AllOutboxRowsAsync());
         clock.Advance(TimeSpan.FromDays(8));
         await relay.RunOnceAsync(TestContext.Current.CancellationToken);
 
-        Assert.Empty(await api.Tasks.Services.AllOutboxRowsAsync());
+        Assert.Empty(await api.Services.AllOutboxRowsAsync());
     }
 
     [Fact]
     public async Task TheConsumerSpan_LinksToTheRequestThatSavedTheEvent()
     {
         var probe = new ConsumerProbe();
-        ApiPair api = await StartAsync(await NewDatabaseAsync(), probe);
+        ApiHost api = await StartAsync(await NewDatabaseAsync(), probe);
         var alice = await SignUpAsync(api);
         string traceId = ActivityTraceId.CreateRandom().ToHexString();
         var spans = new ConcurrentQueue<Activity>();
@@ -226,7 +226,7 @@ public sealed class OutboxRelayTests : IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
-        foreach (ApiPair api in _apis)
+        foreach (ApiHost api in _apis)
             api.Dispose();
 
         return ValueTask.CompletedTask;
@@ -241,8 +241,8 @@ public sealed class OutboxRelayTests : IAsyncDisposable
         services.ConfigureDbContext<TasksDbContext>((_, options) => options.AddInterceptors(failure));
     }
 
-    private static OutboxRelay RelayOf(ApiPair api) =>
-        api.Tasks.Services.GetRequiredKeyedService<OutboxRelay>(typeof(TasksDbContext));
+    private static OutboxRelay RelayOf(ApiHost api) =>
+        api.Services.GetRequiredKeyedService<OutboxRelay>(typeof(TasksDbContext));
 
     private static async Task DrainAsync(OutboxRelay relay)
     {
@@ -251,10 +251,10 @@ public sealed class OutboxRelayTests : IAsyncDisposable
         }
     }
 
-    private static Task<long> EffectsAsync(ApiPair api) =>
-        api.Tasks.Services.CountAsync($"""SELECT count(*) AS "Value" FROM tasks."OutboxTestEffects" """);
+    private static Task<long> EffectsAsync(ApiHost api) =>
+        api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM projects."OutboxTestEffects" """);
 
-    private static async Task<TestSession> SignUpAsync(ApiPair api)
+    private static async Task<TestSession> SignUpAsync(ApiHost api)
     {
         var alice = new TestSession(api.CreateClient());
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
@@ -263,14 +263,14 @@ public sealed class OutboxRelayTests : IAsyncDisposable
 
     private Task<string> NewDatabaseAsync() => TestDatabases.CreateEmptyAsync(_server);
 
-    private async Task<ApiPair> StartAsync(
+    private async Task<ApiHost> StartAsync(
         string database,
         ConsumerProbe probe,
         TimeProvider? clock = null,
         IReadOnlyDictionary<string, string>? settings = null,
         Action<IServiceCollection>? configure = null)
     {
-        ApiPair api = new(database, settings ?? new Dictionary<string, string>(), services =>
+        ApiHost api = new(database, settings ?? new Dictionary<string, string>(), services =>
         {
             services.AddSingleton(probe);
             services.AddEventHandler<TaskCreated, RecordingConsumer>();
@@ -283,7 +283,7 @@ public sealed class OutboxRelayTests : IAsyncDisposable
 
         await using NpgsqlConnection connection = await TestDatabases.OpenAsync(database);
         await using NpgsqlCommand create = new(
-            """CREATE TABLE IF NOT EXISTS tasks."OutboxTestEffects" ("MessageId" uuid NOT NULL, "TaskId" uuid NOT NULL)""",
+            """CREATE TABLE IF NOT EXISTS projects."OutboxTestEffects" ("MessageId" uuid NOT NULL, "TaskId" uuid NOT NULL)""",
             connection);
         await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         return api;

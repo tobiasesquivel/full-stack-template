@@ -1,6 +1,6 @@
 # TemplateApp
 
-Backend ASP.NET Core 10 organizado como monolito modular, con PostgreSQL, RabbitMQ y un gateway YARP como única entrada. Lo creó el template `fst` de [full-stack-template](https://github.com/tobiasesquivel/full-stack-template); `fst.json` guarda el commit de origen.
+Backend ASP.NET Core 10 organizado como monolito modular, en un solo proceso, con PostgreSQL. Lo creó el template `fst` de [full-stack-template](https://github.com/tobiasesquivel/full-stack-template); `fst.json` guarda el commit de origen.
 
 ## Levantarlo
 
@@ -11,14 +11,14 @@ cp .env.example .env
 mkdir -p otel-export && chmod 777 otel-export
 ```
 
-Después cambiá en `.env` los valores de `POSTGRES_PASSWORD` y `RABBITMQ_PASSWORD`: los de `.env.example` son de ejemplo, y compose publica el puerto de PostgreSQL en la máquina. Con las contraseñas cambiadas:
+Después cambiá en `.env` el valor de `POSTGRES_PASSWORD`: el de `.env.example` es de ejemplo, y compose publica el puerto de PostgreSQL en la máquina. Con la contraseña cambiada:
 
 ```sh
 docker compose up --build --wait
-node .github/scripts/smoke-gateway.mjs
+node .github/scripts/smoke-api.mjs
 ```
 
-El gateway queda en `http://localhost:8080`. La API responde bajo `/api/v1/`: `GET /api/v1/health/ready`, `POST /api/v1/auth/register` y `GET /api/v1/users/me`, entre otras.
+La API queda en `http://localhost:8080` y responde bajo `/api/v1/`: `GET /api/v1/health/ready`, `POST /api/v1/auth/register` y `GET /api/v1/users/me`, entre otras.
 
 ## Trabajar en el código
 

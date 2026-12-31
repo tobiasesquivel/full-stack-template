@@ -22,18 +22,6 @@ public sealed class ConfigurationValidationTests : IDisposable
     [InlineData("DataProtection__KeysDirectory", "relative/keys", "DataProtection:KeysDirectory must be an absolute path.")]
     [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "collector:4318", "Otel:Endpoint (or OTEL_EXPORTER_OTLP_ENDPOINT) must be an absolute http or https URL.")]
     [InlineData("Otel__Endpoint", "localhost:4318", "Otel:Endpoint (or OTEL_EXPORTER_OTLP_ENDPOINT) must be an absolute http or https URL.")]
-#if (LABORATORIO)
-    [InlineData("Services__Tasks__BaseAddress", null, "Services:Tasks:BaseAddress must be an absolute http or https URL.")]
-    [InlineData("Services__Tasks__BaseAddress", "tasks:8080", "Services:Tasks:BaseAddress must be an absolute http or https URL.")]
-    [InlineData("Services__Tasks__Timeout", "00:01:00", "Services:Tasks:Timeout must be between 10 ms and 15 seconds.")]
-    [InlineData("Services__Tasks__Timeout", "00:00:00.005", "Services:Tasks:Timeout must be between 10 ms and 15 seconds.")]
-    [InlineData("Services__Tasks__RetryDelay", "2.00:00:00", "Services:Tasks:RetryDelay must be greater than zero and shorter than TotalTimeout.")]
-    [InlineData("Services__Tasks__TotalTimeout", "00:00:01", "Services:Tasks:TotalTimeout must be greater than Timeout and at most 30 seconds.")]
-    [InlineData("Services__Tasks__BreakerMinimumThroughput", "1", "Services:Tasks:BreakerMinimumThroughput must be at least 2.")]
-#endif
-    [InlineData("Messaging__RabbitMqUri", null, "Messaging:RabbitMqUri must be an absolute amqp or amqps URL.")]
-    [InlineData("Messaging__RabbitMqUri", "http://rabbitmq:15672/", "Messaging:RabbitMqUri must be an absolute amqp or amqps URL.")]
-    [InlineData("Messaging__Prefix", "Tests_1", "Messaging:Prefix may only use lowercase letters, digits and hyphens.")]
     public async Task Api_WithAnInvalidSetting_ExitsBeforeTouchingTheDatabase_NamingTheSetting(string variable, string? value, string expected)
     {
         (int exitCode, string output) = await RunApiAsync(variable, value);
@@ -55,32 +43,12 @@ public sealed class ConfigurationValidationTests : IDisposable
         Assert.Contains("NpgsqlException", output, StringComparison.Ordinal);
     }
 
-#if (LABORATORIO)
-    [Theory]
-    [InlineData(null, "Services:Monolith:BaseAddress must be an absolute http or https URL.")]
-    [InlineData("ftp://monolith/", "Services:Monolith:BaseAddress must be an absolute http or https URL.")]
-    public async Task Tasks_WithoutAValidMonolithAddress_ExitsBeforeTouchingTheDatabase_NamingTheSetting(string? value, string expected)
+    [Fact]
+    public async Task InProduction_WithTheShippedSettings_AndNoConnectionString_ExitsNamingTheSetting()
     {
-        (int exitCode, string output) = await RunApiAsync("Services__Monolith__BaseAddress", value, "TemplateApp.Tasks.dll");
+        File.Copy(Path.Combine(RepositoryRoot.Path, "backend", "Hosts", "Monolith", "appsettings.json"), Path.Combine(_contentRoot, "appsettings.json"));
 
-        Assert.Equal(1, exitCode);
-        Assert.Contains("OptionsValidationException: ", output, StringComparison.Ordinal);
-        Assert.Contains(expected, output, StringComparison.Ordinal);
-        Assert.Contains(StartupFailure, output, StringComparison.Ordinal);
-        Assert.DoesNotContain("NpgsqlException", output, StringComparison.Ordinal);
-    }
-
-#endif
-    [Theory]
-    [InlineData("Monolith", "TemplateApp.dll")]
-#if (LABORATORIO)
-    [InlineData("Tasks", "TemplateApp.Tasks.dll")]
-#endif
-    public async Task InProduction_WithTheShippedSettings_AndNoConnectionString_ExitsNamingTheSetting(string host, string assembly)
-    {
-        File.Copy(Path.Combine(RepositoryRoot.Path, "backend", "Hosts", host, "appsettings.json"), Path.Combine(_contentRoot, "appsettings.json"));
-
-        (int exitCode, string output) = await RunApiAsync("ConnectionStrings__DefaultConnection", null, assembly, "Production");
+        (int exitCode, string output) = await RunApiAsync("ConnectionStrings__DefaultConnection", null, "Production");
 
         Assert.Equal(1, exitCode);
         Assert.Contains("ConnectionStrings:DefaultConnection is required.", output, StringComparison.Ordinal);
@@ -89,7 +57,7 @@ public sealed class ConfigurationValidationTests : IDisposable
 
     public void Dispose() => Directory.Delete(_contentRoot, recursive: true);
 
-    private async Task<(int ExitCode, string Output)> RunApiAsync(string variable, string? value, string assembly = "TemplateApp.dll", string environment = "Testing")
+    private async Task<(int ExitCode, string Output)> RunApiAsync(string variable, string? value, string environment = "Testing")
     {
         ProcessStartInfo start = new(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -97,14 +65,11 @@ public sealed class ConfigurationValidationTests : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, assembly));
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "TemplateApp.dll"));
         start.Environment["ASPNETCORE_ENVIRONMENT"] = environment;
         start.Environment["ConnectionStrings__DefaultConnection"] = UnreachableDatabase;
         start.Environment["Session__AbsoluteExpirationDays"] = "7";
         start.Environment["Session__IdleTimeoutMinutes"] = "30";
-        start.Environment["Services__Tasks__BaseAddress"] = "http://tasks.invalid/";
-        start.Environment["Services__Monolith__BaseAddress"] = "http://monolith.invalid/";
-        start.Environment["Messaging__RabbitMqUri"] = "amqp://rabbitmq.invalid:5672/";
         start.Environment.Remove("OTEL_EXPORTER_OTLP_ENDPOINT");
         if (value is null)
             start.Environment.Remove(variable);

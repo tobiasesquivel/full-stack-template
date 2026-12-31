@@ -109,7 +109,7 @@ async function querySlis() {
     assert.ok(value >= 0 && value <= 1, `${sli} es una proporción: ${value}`);
     report.slis[sli] = { labels: sample.metric, value };
   }
-  const raw = await prom('query', { query: 'sum by (job) (http_server_request_duration_seconds_count{job=~"templateapp-api|templateapp-tasks"})' });
+  const raw = await prom('query', { query: 'sum by (job) (http_server_request_duration_seconds_count{job="templateapp-api"})' });
   assert.ok(Number(raw.result[0]?.value[1]) > 0, 'La métrica cruda http_server_request_duration_seconds_count llega a Prometheus');
   report.slis.rawRequests = Number(raw.result[0].value[1]);
 }

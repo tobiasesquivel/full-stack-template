@@ -19,12 +19,10 @@ public sealed class ListProjectsTests : IClassFixture<ApiFixture>, IDisposable
 {
     private readonly ApiFixture _fixture;
     private readonly string _server;
-    private readonly Uri _broker;
     private IsolatedApi? _isolated;
 
-    public ListProjectsTests(ApiFixture fixture, PostgresFixture postgres, RabbitMqFixture broker)
+    public ListProjectsTests(ApiFixture fixture, PostgresFixture postgres)
     {
-        _broker = broker.Uri;
         _fixture = fixture;
         _server = postgres.ConnectionString;
     }
@@ -71,15 +69,14 @@ public sealed class ListProjectsTests : IClassFixture<ApiFixture>, IDisposable
         CapturedCommands commands = new();
         _isolated = await IsolatedApi.StartAsync(
             _server,
-            _broker,
             services =>
             {
                 services.ConfigureDbContext<ProjectsDbContext>(options => options.AddInterceptors(commands));
                 services.ConfigureDbContext<TasksDbContext>(options => options.AddInterceptors(commands));
                 services.ConfigureDbContext<UsersDbContext>(options => options.AddInterceptors(commands));
             });
-        IServiceProvider services = _isolated.Pair.Monolith.Services;
-        var alice = new TestSession(_isolated.Pair.CreateClient());
+        IServiceProvider services = _isolated.Services;
+        var alice = new TestSession(_isolated.CreateClient());
         string aliceName = TestAccounts.UniqueName("alice");
         await alice.RegisterAsync(aliceName);
         Dictionary<Guid, int> tasksPerProject = [];

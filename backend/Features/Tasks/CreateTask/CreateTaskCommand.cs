@@ -1,5 +1,3 @@
-using TemplateApp.Features.Tasks.Access;
-
 namespace TemplateApp.Features.Tasks.CreateTask;
 
-internal sealed partial record CreateTaskCommand(Caller Caller, string Title, Guid? ProjectId);
+internal sealed partial record CreateTaskCommand(string CallerId, string Title, Guid? ProjectId);

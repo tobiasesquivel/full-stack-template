@@ -13,13 +13,13 @@ Template full-stack con ASP.NET Core 10, Angular 22 y PostgreSQL. Trae registro,
 ## Qué trae
 
 - **Vertical slices + módulos profundos**: cada feature (`Auth`, `Users`, `Tasks`, `Projects`, `Health`) agrupa sus slices y expone una interfaz chica ([ADR-0004](docs/adr/0004-vertical-slices-deep-modules.md)).
-- **Dos procesos detrás de un gateway**: el monolito y el servicio de Tasks, con YARP adelante ([ADR-0005](docs/adr/0005-gateway-y-procesos-propios.md)).
-- **Mediator y mensajería**: Wolverine como mediator y como bus sobre RabbitMQ entre procesos, con outbox e inbox transaccionales.
+- **Un solo proceso**: un monolito modular; cada feature puede pasar a su propio proceso cuando haga falta ([ADR-0007](docs/adr/0007-un-solo-proceso.md)).
+- **Mediator y mensajería**: Wolverine como mediator y como bus entre features, con colas guardadas en PostgreSQL y outbox e inbox transaccionales ([ADR-0008](docs/adr/0008-colas-en-postgresql.md)).
 - **Sesión segura**: cookie `__Host-session` cifrada con Data Protection, antiforgery en toda escritura y rate limiting por usuario e IP.
 - **Observabilidad**: logs, métricas y trazas con OpenTelemetry, Prometheus con SLOs, alertas y runbooks.
 - **Frontend moderno**: Angular 22 con signals, Signal Forms y Tailwind.
 - **Arquitectura ejecutable**: Dune controla las reglas con analyzers Roslyn y gates Node.
-- **Pruebas reales**: integración contra PostgreSQL y RabbitMQ con Testcontainers, Vitest y Playwright.
+- **Pruebas reales**: integración contra PostgreSQL con Testcontainers, Vitest y Playwright.
 
 ## Empezar
 
@@ -36,14 +36,14 @@ Usá **Use this template** en GitHub, o copiá el monorepo completo sin `.git`, 
 ### Levantar la aplicación
 
 ```sh
-cp .env.example .env   # reemplazá POSTGRES_PASSWORD y RABBITMQ_PASSWORD
+cp .env.example .env   # reemplazá POSTGRES_PASSWORD
 docker compose up --build --wait
 ```
 
 | Servicio | URL |
 |---|---|
 | Frontend | http://localhost:8081 |
-| API (gateway) | http://localhost:8080/api/v1 |
+| API | http://localhost:8080/api/v1 |
 | Prometheus | http://localhost:9090 |
 
 Para correr con procesos locales, configurar secrets o hablar con la API por HTTP, mirá [desarrollo](docs/desarrollo.md).
@@ -64,8 +64,7 @@ Mientras desarrollás, `node tools/verify.mjs` corre solo lo que cambió desde l
 |---|---|
 | Backend | ASP.NET Core 10, EF Core + Npgsql, Wolverine, FluentValidation, ErrorOr, Asp.Versioning, Serilog |
 | Frontend | Angular 22 (signals, Signal Forms), Tailwind CSS 4, Vitest, Playwright |
-| Datos y mensajes | PostgreSQL 18, RabbitMQ 4 |
-| Gateway | YARP |
+| Datos y mensajes | PostgreSQL 18 |
 | Observabilidad | OpenTelemetry Collector, Prometheus |
 | Pruebas backend | xUnit v3 sobre Microsoft Testing Platform, Testcontainers, WireMock.Net |
 | Arquitectura | Dune: analyzers Roslyn, BannedApiAnalyzers y gates Node |
@@ -75,13 +74,12 @@ Mientras desarrollás, `node tools/verify.mjs` corre solo lo que cambió desde l
 ```text
 backend/
   Features/        Auth, Users, Tasks, Projects, Health: un slice por caso de uso
-  Hosts/           Monolith y Tasks: un proceso desplegable cada uno
+  Hosts/           Monolith: el proceso desplegable
   Infrastructure/  Persistencia, mensajería, HTTP y observabilidad compartidos
   Shared/          Tipos comunes a todas las features
-  Platform/        Librería que compila Infrastructure/ y Shared/ para los dos hosts
+  Platform/        Librería que compila Infrastructure/ y Shared/
   Tests/           Integración contra PostgreSQL real
 frontend/          Angular, una carpeta por feature
-gateway/           YARP delante de los dos procesos
 deploy/            Collector OTLP y Prometheus con reglas de SLO
 dune/              Analyzers, verificador de comentarios y gates de arquitectura
 docs/              Arquitectura, convenciones, ADRs, plan y operación

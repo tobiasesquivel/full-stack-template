@@ -2,7 +2,7 @@
   <PropertyGroup>
     <DuneRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</DuneRepositoryRoot>
     <DuneProjectPath>$([MSBuild]::MakeRelative('$(DuneRepositoryRoot)', '$(MSBuildProjectDirectory)').Replace('\', '/'))/</DuneProjectPath>
-    <DuneApplies Condition="$(DuneProjectPath.StartsWith('backend/', StringComparison.OrdinalIgnoreCase)) Or $(DuneProjectPath.StartsWith('gateway/', StringComparison.OrdinalIgnoreCase))">true</DuneApplies>
+    <DuneApplies Condition="$(DuneProjectPath.StartsWith('backend/', StringComparison.OrdinalIgnoreCase))">true</DuneApplies>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(DuneApplies)' == 'true'">

@@ -1,25 +1,29 @@
+using Microsoft.Extensions.DependencyInjection;
 using TemplateApp.Features.Projects.ApplyTaskEvent;
+using TemplateApp.Features.Tasks.Contracts;
 using TemplateApp.Infrastructure.Messaging;
 using TemplateApp.Infrastructure.Messaging.Bus;
 
 namespace TemplateApp.Tests.Messaging;
 
-internal sealed class ScriptedTaskCreatedConsumer : IIntegrationEventHandler<TaskCreatedIntegrationEvent>
+internal sealed class ScriptedTaskCreatedConsumer : IIntegrationEventHandler<TaskCreatedInfo>
 {
     private readonly ConsumerScript _script;
-    private readonly string _host;
-    private readonly IIntegrationEventHandler<TaskCreatedIntegrationEvent> _real;
+    private readonly TaskEventsConsumer _real;
 
-    public ScriptedTaskCreatedConsumer(ConsumerScript script, string host, IIntegrationEventHandler<TaskCreatedIntegrationEvent> real)
+    public ScriptedTaskCreatedConsumer(ConsumerScript script, TaskEventsConsumer real)
     {
         _script = script;
-        _host = host;
         _real = real;
     }
 
-    public async Task HandleAsync(TaskCreatedIntegrationEvent @event, EventContext context, CancellationToken ct)
+    public static void Install(IServiceCollection services, ConsumerScript script) =>
+        services.AddScoped<IIntegrationEventHandler<TaskCreatedInfo>>(provider =>
+            new ScriptedTaskCreatedConsumer(script, new TaskEventsConsumer(provider.GetRequiredService<ApplyTaskEvent>())));
+
+    public async Task HandleAsync(TaskCreatedInfo @event, EventContext context, CancellationToken ct)
     {
-        _script.Called(_host, context.MessageId);
+        _script.Called(context.MessageId);
         if (_script.FailuresLeft > 0)
         {
             _script.FailuresLeft--;
@@ -27,11 +31,10 @@ internal sealed class ScriptedTaskCreatedConsumer : IIntegrationEventHandler<Tas
         }
 
         await _real.HandleAsync(@event, context, ct);
-        if (_script.HoldAfterTheEffect is { } hold)
+        if (_script.FailuresAfterTheEffectLeft > 0)
         {
-            _script.HoldAfterTheEffect = null;
-            _script.EffectApplied.TrySetResult();
-            await hold.Task;
+            _script.FailuresAfterTheEffectLeft--;
+            throw new ConsumerUnavailableException("The test consumer stopped after its effect and before confirming the message.");
         }
     }
 }

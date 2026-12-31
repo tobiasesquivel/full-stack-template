@@ -13,19 +13,17 @@ namespace TemplateApp.Features.Auth.RegisterUser;
 public sealed class UniqueEmailMigrationTests
 {
     private readonly string _server;
-    private readonly Uri _broker;
 
-    public UniqueEmailMigrationTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public UniqueEmailMigrationTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
     public async Task WithARepeatedEmail_TheStartupFailsWithoutTouchingTheAccounts_AndWorksOnceItIsFixed()
     {
-        using IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker);
-        IServiceProvider services = api.Pair.Monolith.Services;
+        using IsolatedApi api = await IsolatedApi.StartAsync(_server);
+        IServiceProvider services = api.Services;
         await UndoMigrationAsync(services);
         string email = $"{TestAccounts.UniqueName("alice")}@example.test";
         await AddAccountAsync(services, email);

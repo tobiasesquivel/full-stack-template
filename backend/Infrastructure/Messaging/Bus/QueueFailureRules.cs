@@ -9,7 +9,7 @@ namespace TemplateApp.Infrastructure.Messaging.Bus;
 internal static class QueueFailureRules
 {
     private static readonly TimeSpan[] Cooldowns = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30)];
-    private static readonly TimeSpan Pause = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan OutageRetry = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan[] BugCooldowns = [TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(1)];
     private static readonly TimeSpan[] ConcurrencyCooldowns = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1)];
 
@@ -20,7 +20,7 @@ internal static class QueueFailureRules
             .Or<NpgsqlException>()
             .Or<TimeoutException>()
             .RetryWithCooldown(Cooldowns)
-            .Then.RequeueIndefinitely().AndPauseProcessing(Pause);
+            .Then.ScheduleRetryIndefinitely(OutageRetry);
         chain.OnException<SagaConcurrencyException>().Or<DbUpdateConcurrencyException>().RetryWithCooldown(ConcurrencyCooldowns);
         chain.OnException<Exception>().RetryWithCooldown(BugCooldowns);
     }

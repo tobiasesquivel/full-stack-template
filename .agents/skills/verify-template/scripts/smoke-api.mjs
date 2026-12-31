@@ -162,21 +162,6 @@ function composeServices() {
   return new Map(services.map(service => [service.Service, service]));
 }
 
-async function waitTasksStatus(client, status) {
-  const deadline = Date.now() + 60000;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(new URL('tasks', base), {
-        headers: { accept: 'application/json', cookie: client.cookieHeader() },
-        signal: AbortSignal.timeout(5000),
-      });
-      if (response.status === status) return response;
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }
-  throw new Error(`GET tasks no respondió ${status} en 60 segundos`);
-}
-
 const SMOKE_GRACE_LIMIT_MS = 120000;
 
 async function scheduleClosure(client) {
@@ -215,19 +200,6 @@ async function cancelClosure(client) {
   evidence.push({ scenario: 'closure cancelled during the grace period', closureId, history: history.payload.items.map(item => item.kind) });
 }
 
-async function waitAccountStatus(client, status) {
-  const deadline = Date.now() + 90000;
-  while (Date.now() < deadline) {
-    const response = await fetch(new URL('users/me', base), {
-      headers: { accept: 'application/json', cookie: client.cookieHeader() },
-      signal: AbortSignal.timeout(5000),
-    }).catch(() => undefined);
-    if (response?.status === 200 && (await response.json()).accountStatus === status) return;
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }
-  throw new Error(`GET users/me no llegó a accountStatus ${status} en 90 segundos`);
-}
-
 async function waitAccountClosed(client) {
   const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
@@ -252,18 +224,6 @@ async function waitProjectCounters(client, projectId, taskCount) {
   throw new Error(`El proyecto ${projectId} no llegó a ${taskCount} tareas en 15 segundos`);
 }
 
-async function waitGatewayUnavailable() {
-  const deadline = Date.now() + 30000;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(new URL('health/live', base), { signal: AbortSignal.timeout(3000) });
-      if (response.status === 503) return response;
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }
-  throw new Error('El gateway no respondió 503 en 30 segundos con la API caída');
-}
-
 const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
 const alice = new ApiClient();
 const bob = new ApiClient();
@@ -274,7 +234,7 @@ assert.equal(live.headers.get('api-supported-versions'), '1.0', 'La API declara 
 const unknownVersion = await anonymous.request('GET', '../v9/health/live', undefined, { expected: 404 });
 assert.equal(unknownVersion.payload.code, 'Http.NotFound', 'Una versión inexistente responde ProblemDetails con code');
 const ready = await anonymous.request('GET', 'health/ready');
-assert.deepEqual(ready.payload.checks, { database: 'healthy', migrations: 'healthy', rabbitmq: 'healthy', broker: 'healthy', 'broker-listeners': 'healthy' },
+assert.deepEqual(ready.payload.checks, { database: 'healthy', migrations: 'healthy', messaging: 'healthy', 'messaging-listeners': 'healthy' },
   'Readiness informa cada dependencia sana');
 const withoutSession = await anonymous.request('GET', 'tasks', undefined, { expected: 401 });
 assert.equal(withoutSession.payload.code, 'Auth.SessionRequired');
@@ -395,55 +355,21 @@ assert.equal((await alice.request('GET', `tasks/${created.id}`)).payload.title, 
 
 if (process.argv.includes('--compose')) {
   const services = composeServices();
-  for (const service of ['db', 'prometheus', 'api', 'tasks', 'gateway']) {
+  for (const service of ['db', 'prometheus', 'api']) {
     assert.equal(services.get(service)?.Health, 'healthy', `${service} responde su healthcheck`);
   }
-  for (const service of ['api', 'tasks']) {
-    assert.ok(!(services.get(service).Publishers ?? []).some(publisher => publisher.PublishedPort),
-      `${service} no publica puertos: todo entra por el gateway`);
-  }
-  const internalThroughGateway = await fetch(new URL(`/internal/v1/task-count-snapshot`, base),
-    { signal: AbortSignal.timeout(5000) });
-  assert.equal(internalThroughGateway.status, 404, 'El gateway no publica los endpoints internos');
-  evidence.push({ scenario: 'internal through gateway', status: internalThroughGateway.status });
+  const internal = await fetch(new URL('/internal/v1/session-checks', base),
+    { method: 'POST', signal: AbortSignal.timeout(5000) });
+  assert.equal(internal.status, 404, 'La API no publica los endpoints internos');
+  evidence.push({ scenario: 'internal through the API', status: internal.status });
   const carol = new ApiClient();
   await carol.register(`carol${suffix}`);
-  await carol.request('POST', 'tasks', { title: 'Se borra cuando Tasks vuelve' }, { expected: 201 });
-  compose('stop', 'tasks');
-  try {
-    const tasksDown = await waitTasksStatus(alice, 503);
-    assertSecurityHeaders(tasksDown, 'gateway 503 con Tasks caído');
-    assert.equal((await tasksDown.json()).code, 'Http.ServiceUnavailable', 'Con Tasks caído, su ruta responde 503 con code');
-    await alice.request('GET', 'users/me');
-    const projectsWithoutTasks = await alice.request('GET', 'projects', undefined, { expected: 200 });
-    assert.deepEqual(projectsWithoutTasks.payload.items.map(item => [item.id, item.taskCount]), [[project.id, 1]],
-      'Sin Tasks, la lista de proyectos responde con los contadores que ya tenía');
-    await scheduleClosure(carol);
-    await waitAccountStatus(carol, 'closing');
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    assert.equal((await carol.request('GET', 'users/me')).payload.accountStatus, 'closing',
-      'Con Tasks caído, el cierre espera en closing');
-    await alice.request('GET', 'users/me');
-    evidence.push({ scenario: 'tasks down', tasks: 503, usersMe: 200, projects: 200, closeAccount: 202, accountStatus: 'closing' });
-  } finally {
-    compose('start', 'tasks');
-    await waitTasksStatus(alice, 200);
-  }
+  await carol.request('POST', 'tasks', { title: 'Se borra aunque la API se reinicie' }, { expected: 201 });
+  await scheduleClosure(carol);
+  compose('restart', 'api');
+  await waitReady();
   await waitAccountClosed(carol);
-  evidence.push({ scenario: 'tasks back', closedAccount: 401 });
-  compose('stop', 'api');
-  try {
-    const unavailable = await waitGatewayUnavailable();
-    assertSecurityHeaders(unavailable, 'gateway 503 con la API caída');
-    assert.match(unavailable.headers.get('content-type') ?? '', /application\/problem\+json/,
-      'El 503 del gateway es ProblemDetails');
-    assert.equal((await unavailable.json()).code, 'Http.ServiceUnavailable', 'El 503 del gateway lleva su code');
-    const gatewayReady = await fetch(new URL('/health/ready', base), { signal: AbortSignal.timeout(3000) });
-    assert.equal(gatewayReady.status, 200, 'El gateway sigue listo aunque la API esté caída');
-  } finally {
-    compose('start', 'api');
-    await waitReady();
-  }
+  evidence.push({ scenario: 'api restarted during a closure', closedAccount: 401 });
   compose('stop', 'db');
   try {
     await anonymous.request('GET', 'health/live');
@@ -454,9 +380,8 @@ if (process.argv.includes('--compose')) {
     compose('start', 'db');
     await waitReady();
   }
-  compose('up', '--detach', '--no-deps', '--force-recreate', 'api', 'tasks');
+  compose('up', '--detach', '--no-deps', '--force-recreate', 'api');
   await waitReady();
-  await waitTasksStatus(alice, 200);
   assert.equal((await alice.request('GET', `tasks/${created.id}`)).payload.title, 'Estado final',
     'Los datos y la sesión deben sobrevivir a reiniciar la DB y a recrear el contenedor de la API');
 }
@@ -468,7 +393,7 @@ await alice.request('POST', 'auth/logout', undefined, { expected: 204 });
 const revokedSession = await revoked.request('GET', 'users/me', undefined, { expected: 401 });
 assert.equal(revokedSession.payload.code, 'Auth.SessionRequired');
 const revokedTasks = await revoked.request('GET', 'tasks', undefined, { expected: 401 });
-assert.equal(revokedTasks.payload.code, 'Auth.SessionRequired', 'Revocar la sesión corta también el proceso de Tasks');
+assert.equal(revokedTasks.payload.code, 'Auth.SessionRequired', 'Revocar la sesión corta también la ruta de tareas');
 await alice.request('GET', 'users/me', undefined, { expected: 401 });
 await alice.open(aliceName);
 await cancelClosure(bob);

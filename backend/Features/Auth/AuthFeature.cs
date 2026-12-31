@@ -33,11 +33,11 @@ internal sealed class AuthFeature : IFeature
         services.AddOutbox<AuthDbContext>();
         services.AddOutboxEvent<AccountDeleted>(AuthEvents.AccountDeleted, AuthEvents.Version);
         services.AddOutboxEvent<AccountClosureRejected>(AuthEvents.AccountClosureRejected, AuthEvents.Version);
-        services.AddIntegrationEventPublication<AccountDeletedInfo>(AuthEvents.AccountDeleted, AuthEvents.Version, AuthEvents.Exchange);
-        services.AddIntegrationEventPublication<AccountClosureRejectedInfo>(AuthEvents.AccountClosureRejected, AuthEvents.Version, AuthEvents.Exchange);
+        services.AddIntegrationEventPublication<AccountDeletedInfo>(AuthEvents.AccountDeleted, AuthEvents.Version);
+        services.AddIntegrationEventPublication<AccountClosureRejectedInfo>(AuthEvents.AccountClosureRejected, AuthEvents.Version);
         services.AddEventHandler<AccountDeleted, PublishAuthEvents.AuthEventPublisher>();
         services.AddEventHandler<AccountClosureRejected, PublishAuthEvents.AuthEventPublisher>();
-        services.AddIntegrationEventHandler<DecideAccountClosureInfo, DecideAccountClosure.DecideAccountClosureCommandsConsumer>(AuthCommands.DecideAccountClosure, AuthCommands.Version, AuthCommands.Exchange, DecideAccountClosure.DecideAccountClosure.Consumer);
+        services.AddIntegrationEventHandler<DecideAccountClosureInfo, DecideAccountClosure.DecideAccountClosureCommandsConsumer>(AuthCommands.DecideAccountClosure, AuthCommands.Version, DecideAccountClosure.DecideAccountClosure.Consumer);
         AddAuthIdentity(services);
         AddAuthSession(services);
         AddAuthHttpPolicy(services);

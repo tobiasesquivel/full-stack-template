@@ -34,8 +34,16 @@ internal sealed partial class DecideAccountClosure
     {
         AccountClosureTrace.Mark(closureId);
         await using IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct);
-        if (!await _db.TryAcceptAsync(context, ct) || await _db.AccountClosures.AnyAsync(c => c.ClosureId == closureId, ct))
+        if (!await _db.TryAcceptAsync(context, ct))
         {
+            await transaction.CommitAsync(ct);
+            return;
+        }
+
+        if (await _db.AccountClosures.SingleOrDefaultAsync(c => c.ClosureId == closureId, ct) is { } decided)
+        {
+            decided.Announce();
+            await _db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return;
         }

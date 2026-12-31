@@ -8,13 +8,13 @@ namespace {{Raiz}}.Features.{{Feature}}.Publish{{Evento}};
 
 internal sealed class {{Evento}}Publisher : IEventHandler<{{Evento}}>
 {
-    private readonly IntegrationEventPublisher _broker;
+    private readonly IntegrationEventPublisher _bus;
 
-    public {{Evento}}Publisher(IntegrationEventPublisher broker)
+    public {{Evento}}Publisher(IntegrationEventPublisher bus)
     {
-        _broker = broker;
+        _bus = bus;
     }
 
     public Task HandleAsync({{Evento}} @event, EventContext context, CancellationToken ct) =>
-        _broker.PublishAsync(new {{Evento}}Info(@event.Id, @event.OccurredAt), context, ct);
+        _bus.PublishAsync(new {{Evento}}Info(@event.Id, @event.OccurredAt), context, ct);
 }

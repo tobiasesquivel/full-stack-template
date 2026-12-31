@@ -139,7 +139,6 @@ const BUS_LIBRARIES = [
 ];
 
 const CHOSEN_BUS_PACKAGES = [
-  'WolverineFx.RabbitMQ',
   'WolverineFx.HealthChecks',
   'WolverineFx.EntityFrameworkCore',
   'WolverineFx.Postgresql',
@@ -243,7 +242,6 @@ function isTransitiveOnly(name) {
 async function resilienceProjectFiles() {
   const all = [];
   await collectFiles(backend, all);
-  await collectFiles(path.join(root, 'gateway'), all);
   const msbuild = all.filter((file) => /\.(csproj|props|targets)$/.test(file));
   return [...new Set([...msbuild, ...(await buildSources())])];
 }
@@ -422,8 +420,8 @@ async function checkNoNestedGit() {
   if (offenders.length > 0) fail(`git anidado: ${offenders.join(', ')}`);
 }
 
-const GATEWAY_RULE = 'gateway como única entrada';
-const PUBLISHED_SERVICES = new Set(['gateway', 'web', 'db', 'otel', 'prometheus']);
+const ENTRANCE_RULE = 'la API como única entrada';
+const PUBLISHED_SERVICES = new Set(['api', 'web', 'db', 'otel', 'prometheus']);
 
 function composePublishers(text) {
   const publishes = new Map();
@@ -458,37 +456,31 @@ function composePublishers(text) {
   return publishes;
 }
 
-async function checkGatewayIsTheOnlyEntrance() {
+async function checkApiIsTheOnlyEntrance() {
   const composeFile = path.join(root, 'compose.yaml');
   if (!(await exists(composeFile))) {
-    fail(`${GATEWAY_RULE}: falta compose.yaml`);
+    fail(`${ENTRANCE_RULE}: falta compose.yaml`);
   } else {
     const publishers = composePublishers(await readText(composeFile));
-    if (!publishers.get('gateway')) {
-      fail(`${GATEWAY_RULE}: compose.yaml necesita el servicio gateway con el puerto publicado de la API`);
+    if (!publishers.get('api')) {
+      fail(`${ENTRANCE_RULE}: compose.yaml necesita el servicio api con su puerto publicado`);
     }
     for (const [name, publishes] of publishers) {
       if (!PUBLISHED_SERVICES.has(name) && publishes) {
-        fail(`${GATEWAY_RULE}: el servicio ${name} de compose.yaml publica puertos; un proceso de la API se alcanza solo por el gateway`);
+        fail(`${ENTRANCE_RULE}: el servicio ${name} de compose.yaml publica puertos; otro proceso de la API se alcanza solo por la red interna`);
       }
     }
   }
   const nginx = path.join(root, 'frontend', 'nginx.conf');
   if (!(await exists(path.join(root, 'frontend')))) {
-    notes.push(`${GATEWAY_RULE}: sin frontend/, no hay nginx que revisar`);
+    notes.push(`${ENTRANCE_RULE}: sin frontend/, no hay nginx que revisar`);
   } else if (!(await exists(nginx))) {
-    fail(`${GATEWAY_RULE}: falta frontend/nginx.conf`);
+    fail(`${ENTRANCE_RULE}: falta frontend/nginx.conf`);
   } else {
     const targets = [...(await readText(nginx)).matchAll(/proxy_pass\s+([^;\s]+)/g)].map((match) => match[1]);
-    if (targets.length === 0 || targets.some((target) => !target.startsWith('http://gateway:'))) {
-      fail(`${GATEWAY_RULE}: frontend/nginx.conf reenvía a ${targets.join(', ') || 'nada'}; tiene que reenviar solo a http://gateway:`);
+    if (targets.length === 0 || targets.some((target) => !target.startsWith('http://api:'))) {
+      fail(`${ENTRANCE_RULE}: frontend/nginx.conf reenvía a ${targets.join(', ') || 'nada'}; tiene que reenviar solo a http://api:`);
     }
-  }
-  const project = path.join(root, 'gateway', 'TemplateApp.Gateway.csproj');
-  if (!(await exists(project))) {
-    fail(`${GATEWAY_RULE}: falta gateway/TemplateApp.Gateway.csproj`);
-  } else if (/<ProjectReference\b/.test(await readText(project))) {
-    fail(`${GATEWAY_RULE}: gateway/TemplateApp.Gateway.csproj referencia otro proyecto; el gateway reparte requests y no compila código de features`);
   }
 }
 
@@ -509,7 +501,7 @@ export async function checkStructure({ root: target = process.cwd(), tracked } =
   await checkNoToggleAlias();
   await checkTrackedArtifacts();
   await checkNoNestedGit();
-  await checkGatewayIsTheOnlyEntrance();
+  await checkApiIsTheOnlyEntrance();
   if (failures.length > 0) {
     return { code: 1, output: ['check-structure: FAIL', ...failures.map((failure) => `- ${failure}`)].join('\n') };
   }
