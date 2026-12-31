@@ -16,18 +16,18 @@ internal sealed class TasksModule : ITasksModule
         _db = db;
     }
 
-    public async Task<TaskCountsSnapshot> SnapshotTaskCountsAsync(CancellationToken ct)
+    public async Task<TaskCountsDetails> SnapshotTaskCountsAsync(CancellationToken ct)
     {
         await using IDbContextTransaction snapshot = await _db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-        List<ProjectTaskCount> counts = await _db.TaskItems
+        List<ProjectTaskCountDetails> counts = await _db.TaskItems
             .Where(t => t.ProjectId != null)
             .GroupBy(t => t.ProjectId!.Value)
-            .Select(g => new ProjectTaskCount(g.Key, g.Count(), g.Count(t => t.CompletedAt != null)))
+            .Select(g => new ProjectTaskCountDetails(g.Key, g.Count(), g.Count(t => t.CompletedAt != null)))
             .ToListAsync(ct);
         List<Guid> counted = await _db.Set<OutboxMessage>()
             .Select(m => m.MessageId)
             .ToListAsync(ct);
 
-        return new TaskCountsSnapshot(counts, counted);
+        return new TaskCountsDetails(counts, counted);
     }
 }

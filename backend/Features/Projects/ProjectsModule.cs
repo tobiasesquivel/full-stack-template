@@ -15,7 +15,7 @@ internal sealed class ProjectsModule : IProjectsModule
         _db = db;
     }
 
-    public async Task<ProjectAssignment?> LockAssignableAsync(string ownerId, Guid projectId, CancellationToken ct)
+    public async Task<ProjectAssignmentDetails?> LockAssignableAsync(string ownerId, Guid projectId, CancellationToken ct)
     {
         if (Transaction.Current is null)
             throw new InvalidOperationException("The project stays locked until the transaction that asked for it ends: ask inside an Atomic command.");
@@ -25,6 +25,6 @@ internal sealed class ProjectsModule : IProjectsModule
             .AsNoTracking()
             .ToListAsync(ct)).SingleOrDefault();
 
-        return project is null ? null : new ProjectAssignment(project.IsArchived);
+        return project is null ? null : new ProjectAssignmentDetails(project.IsArchived);
     }
 }

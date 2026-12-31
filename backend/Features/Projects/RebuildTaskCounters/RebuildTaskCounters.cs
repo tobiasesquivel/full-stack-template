@@ -27,7 +27,7 @@ internal sealed partial class RebuildTaskCounters
     {
         await using IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct);
         await TaskCountersProjection.EnterExclusiveAsync(_db, ct);
-        TaskCountsSnapshot snapshot = await _tasks.SnapshotTaskCountsAsync(ct);
+        TaskCountsDetails snapshot = await _tasks.SnapshotTaskCountsAsync(ct);
         DateTimeOffset now = _clock.GetUtcNow();
         Guid[] projectIds = [.. snapshot.Counts.Select(c => c.ProjectId)];
         int[] totals = [.. snapshot.Counts.Select(c => c.Total)];

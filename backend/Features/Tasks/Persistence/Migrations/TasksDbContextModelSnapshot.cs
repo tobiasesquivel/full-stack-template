@@ -18,7 +18,7 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("tasks")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -35,45 +35,6 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
                     b.HasKey("OwnerId");
 
                     b.ToTable("DeletedOwners", "tasks");
-                });
-
-            modelBuilder.Entity("TemplateApp.Features.Tasks.Domain.OwnerHold", b =>
-                {
-                    b.Property<string>("OwnerId")
-                        .HasMaxLength(450)
-                        .HasColumnType("character varying(450)");
-
-                    b.Property<Guid>("ClosureId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("HeldAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("OwnerId");
-
-                    b.ToTable("OwnerHolds", "tasks");
-                });
-
-            modelBuilder.Entity("TemplateApp.Features.Tasks.Domain.ReleasedClosure", b =>
-                {
-                    b.Property<Guid>("ClosureId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("OwnerId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("character varying(450)");
-
-                    b.Property<DateTimeOffset>("ReleasedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("ClosureId");
-
-                    b.HasIndex("OwnerId");
-
-                    b.ToTable("ReleasedClosures", "tasks");
-
-                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "OwnerId");
                 });
 
             modelBuilder.Entity("TemplateApp.Features.Tasks.Domain.TaskItem", b =>
@@ -118,23 +79,6 @@ namespace TemplateApp.Features.Tasks.Persistence.Migrations
                     b.ToTable("TaskItems", "tasks");
 
                     b.HasAnnotation("TemplateApp:ErasedWithOwner", "OwnerId");
-                });
-
-            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.Inbox.InboxMessage", b =>
-                {
-                    b.Property<Guid>("MessageId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Consumer")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<DateTimeOffset>("ProcessedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("MessageId", "Consumer");
-
-                    b.ToTable("InboxMessages", "tasks");
                 });
 
             modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.Outbox.OutboxMessage", b =>

@@ -34,7 +34,7 @@ internal sealed partial record CreateTaskCommand
 
             if (command.ProjectId is Guid projectId)
             {
-                ProjectAssignment? project = await _projects.LockAssignableAsync(command.CallerId, projectId, ct);
+                ProjectAssignmentDetails? project = await _projects.LockAssignableAsync(command.CallerId, projectId, ct);
                 if (project is null)
                     return TaskErrors.ProjectNotAssignable;
                 if (project.IsArchived)
@@ -47,7 +47,6 @@ internal sealed partial record CreateTaskCommand
 
             var item = TaskItem.Create(owner.Value, TaskItem.NormalizeTitle(command.Title), command.ProjectId, _clock.GetUtcNow());
             _db.TaskItems.Add(item);
-            await _db.SaveChangesAsync(ct);
             _metrics.TaskCreated();
 
             return TaskResponses.From(item);

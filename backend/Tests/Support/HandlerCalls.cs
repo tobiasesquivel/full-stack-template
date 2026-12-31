@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TemplateApp.Features.Auth.Contracts;
 using TemplateApp.Features.Tasks;
 using TemplateApp.Features.Tasks.CreateTask;
+using TemplateApp.Features.Tasks.Persistence;
 using Xunit;
 
 namespace TemplateApp.Tests.Support;
@@ -19,8 +20,12 @@ internal static class HandlerCalls
         var created = await scope.Handler<CreateTaskCommand.Handler>()
             .Handle(new CreateTaskCommand(ownerId, title, null), TestContext.Current.CancellationToken);
         Assert.False(created.IsError, string.Join(", ", created.ErrorsOrEmptyList.Select(error => error.Code)));
+        await scope.SaveTasksAsync();
         return created.Value;
     }
+
+    public static Task SaveTasksAsync(this IServiceScope scope) =>
+        scope.ServiceProvider.GetRequiredService<TasksDbContext>().SaveChangesAsync(TestContext.Current.CancellationToken);
 
     private sealed class WithCallerGrants : IServiceProvider
     {

@@ -27,6 +27,7 @@ public sealed class CreateTaskCommandHandlerTests : IClassFixture<ApiFixture>
             .Handle(new CreateTaskCommand(owner, "  Sin HTTP  ", null), TestContext.Current.CancellationToken);
 
         Assert.False(created.IsError);
+        await scope.SaveTasksAsync();
         Assert.Equal("Sin HTTP", created.Value.Title);
         string storedOwner = await scope.ServiceProvider.GetRequiredService<TasksDbContext>().TaskItems
             .Where(t => t.Id == created.Value.Id)

@@ -32,8 +32,8 @@ public sealed class ProjectsModuleTests : IClassFixture<ApiFixture>
         archive.Payload?.Dispose();
         Assert.Equal(HttpStatusCode.OK, archive.Status);
 
-        Assert.Equal(new ProjectAssignment(IsArchived: false), await LockAsync(alice.AuthId, active));
-        Assert.Equal(new ProjectAssignment(IsArchived: true), await LockAsync(alice.AuthId, archived));
+        Assert.Equal(new ProjectAssignmentDetails(IsArchived: false), await LockAsync(alice.AuthId, active));
+        Assert.Equal(new ProjectAssignmentDetails(IsArchived: true), await LockAsync(alice.AuthId, archived));
     }
 
     [Fact]
@@ -83,11 +83,11 @@ public sealed class ProjectsModuleTests : IClassFixture<ApiFixture>
         return session;
     }
 
-    private async Task<ProjectAssignment?> LockAsync(string ownerId, string projectId)
+    private async Task<ProjectAssignmentDetails?> LockAsync(string ownerId, string projectId)
     {
         await using AsyncServiceScope scope = _fixture.Services.CreateAsyncScope();
         using TransactionScope transaction = CrossContextTransaction.Begin();
-        ProjectAssignment? project = await scope.ServiceProvider.GetRequiredService<IProjectsModule>()
+        ProjectAssignmentDetails? project = await scope.ServiceProvider.GetRequiredService<IProjectsModule>()
             .LockAssignableAsync(ownerId, Guid.Parse(projectId), TestContext.Current.CancellationToken);
         transaction.Complete();
         return project;

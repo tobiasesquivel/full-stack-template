@@ -28,6 +28,7 @@ public sealed class DeleteTaskCommandHandlerTests : IClassFixture<ApiFixture>
             .Handle(new DeleteTaskCommand(HandlerCalls.Caller(TasksPermissions.Delete), task.Id), TestContext.Current.CancellationToken);
 
         Assert.False(deleted.IsError);
+        await scope.SaveTasksAsync();
         Assert.False(await scope.ServiceProvider.GetRequiredService<TasksDbContext>().TaskItems
             .AnyAsync(t => t.Id == task.Id, TestContext.Current.CancellationToken));
     }

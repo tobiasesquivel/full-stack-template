@@ -30,7 +30,6 @@ internal sealed partial record DeleteTaskCommand
 
             item.MarkDeleted();
             _db.TaskItems.Remove(item);
-            await _db.SaveChangesAsync(ct);
 
             return Result.Success;
         }
