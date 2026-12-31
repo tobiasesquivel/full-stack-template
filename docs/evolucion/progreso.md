@@ -467,6 +467,9 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 - Ronda 3 (Codex `gpt-6.3-astra`): no aprobó, con 1 alto y 1 medio.
   - Alto: si se perdía la respuesta de Auth, y no su comando, el cierre seguía trabado. Ahora Auth vuelve a publicar la decisión guardada, y la guía para actualizar pide vaciar también los mensajes recibidos sin procesar.
   - Medio: el control de salud de las colas daba siempre sano, porque el de Wolverine no mira colas locales. Ahora hay uno propio.
+- Ronda 4 (Codex `gpt-6.3-astra`): los dos hallazgos anteriores, resueltos; no aprobó, con 1 alto y 1 bajo.
+  - Alto: la guía para actualizar comprobaba las colas antes de apagar, y en ese hueco podía perderse el aviso de una cuenta borrada. Ahora se comprueba con todo parado, con la consulta escrita en ADR-0008.
+  - Bajo: tres textos todavía describían a `Tasks` en su propio proceso.
 - Evidencia: el CI del PR #151 (pruebas del backend en cuatro partes, Dune, gates de Node, Compose con smoke y SLOs, y el proyecto que genera el template). `verify-template` local y e2e: `NOT_RUN`, por la memoria de la máquina.
 
 ### Mejoras traídas de un proyecto creado desde el template — 2026-12-31

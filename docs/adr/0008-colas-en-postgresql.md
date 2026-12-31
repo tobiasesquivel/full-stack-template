@@ -29,12 +29,25 @@ Los eventos entre features viajaban por RabbitMQ porque una de ellas corría en 
 
 Los mensajes que quedan en el broker no pasan a la base. El orden es:
 
-1. Cortar el tráfico y dejar corriendo la versión vieja hasta que lleguen a cero las colas de RabbitMQ, las filas pendientes de cada `OutboxMessages` las de `wolverine.wolverine_outgoing_envelopes` (los comandos de las sagas que todavía no salieron) y las de `wolverine.wolverine_incoming_envelopes` con `status` `Incoming` (los mensajes que ya llegaron y nadie procesó: guardan la dirección de RabbitMQ, y la versión nueva no los entrega). Las colas de mensajes fallidos se revisan a mano.
-2. Parar todos los procesos viejos.
-3. Arrancar la versión nueva. Migra la base, vacía las marcas de cierre de Tasks y retoma los cierres de cuenta en curso: los que esperaban a un participante que ya no está configurado y los que esperaban la decisión de Auth.
-4. Borrar el contenedor y el volumen de RabbitMQ.
+1. Cortar el tráfico y dejar corriendo la versión vieja hasta que no quede nada pendiente.
+2. Parar todos los procesos viejos. RabbitMQ y PostgreSQL siguen prendidos.
+3. Comprobar que no quedó nada pendiente, **con todo parado**. Antes no alcanza: entre la comprobación y el apagado puede vencer un período de gracia, y un `users.user-deleted` perdido deja las tareas de una cuenta borrada.
+   - `rabbitmqctl list_queues name messages` da cero en cada cola.
+   - Esta consulta da cero:
 
-Volver a la versión vieja también pide vaciar antes las colas, que ahora están en `wolverine.wolverine_incoming_envelopes`.
+     ```sql
+     SELECT (SELECT count(*) FROM auth."OutboxMessages" WHERE "ProcessedAt" IS NULL)
+          + (SELECT count(*) FROM users."OutboxMessages" WHERE "ProcessedAt" IS NULL)
+          + (SELECT count(*) FROM tasks."OutboxMessages" WHERE "ProcessedAt" IS NULL)
+          + (SELECT count(*) FROM wolverine.wolverine_outgoing_envelopes)
+          + (SELECT count(*) FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Incoming');
+     ```
+
+   - Si algo no da cero, volver a arrancar la versión vieja sin tráfico, esperar y repetir desde el paso 2. Un mensaje fallido (cola de fallidos, o fila del outbox con `FailedAt`) no se vacía solo: se resuelve a mano antes de seguir.
+4. Arrancar la versión nueva. Migra la base, vacía las marcas de cierre de Tasks y retoma los cierres de cuenta en curso: los que esperaban a un participante que ya no está configurado y los que esperaban la decisión de Auth.
+5. Borrar el contenedor y el volumen de RabbitMQ.
+
+Volver a la versión vieja pide lo mismo al revés: parar la nueva y comprobar, con todo parado, que la consulta da cero.
 
 ## Alternativas descartadas
 
