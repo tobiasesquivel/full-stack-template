@@ -452,6 +452,7 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 - Preguntas: ninguna.
 - Arreglo de `main` (PR #152): `check-slo-alerts.mjs` leía las reglas antes de que Prometheus las evaluara por primera vez.
 - Cambio 1, pruebas lentas de noche: las alertas en vivo y el proyecto creado desde el template salen de `ci.yml` a `slos.yml` y `template.yml`. Marcaban el tiempo total, con unos 250 s cada una.
+- Cambio 2, PRs que solo tocan docs: el job `changes` de `ci.yml` saltea el build, los tests, el frontend y Compose.
 
 ### Un solo proceso, sin gateway ni RabbitMQ — 2026-12-31
 - Estado: PR #151.
