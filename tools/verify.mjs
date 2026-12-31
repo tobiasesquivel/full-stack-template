@@ -178,7 +178,7 @@ function selectTests(passed) {
   };
 }
 
-const CHEAP_GATES = ['check-comments', 'check-structure', 'check-runbooks', 'check-doc-paths', 'check-doc-names'];
+const CHEAP_GATES = ['check-comments', 'check-structure', 'check-runbooks', 'check-ci-timeouts', 'check-doc-paths', 'check-doc-names'];
 const TESTS = ['backend-tests', 'dune-analyzer-tests', 'molde-tests', 'comment-verifier', 'check-codegen'];
 const GATE_TEST_INPUTS = [
   GATES,

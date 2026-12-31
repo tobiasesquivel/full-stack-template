@@ -89,6 +89,8 @@ const GATES = [
   { name: 'check-comments-test', ...node('--test', 'dune/gates/check-comments.test.mjs') },
   { name: 'check-runbooks', ...node('dune/gates/check-runbooks.mjs') },
   { name: 'check-runbooks-test', ...node('--test', 'dune/gates/check-runbooks.test.mjs') },
+  { name: 'check-ci-timeouts', ...node('dune/gates/check-ci-timeouts.mjs') },
+  { name: 'check-ci-timeouts-test', ...node('--test', 'dune/gates/check-ci-timeouts.test.mjs') },
   { name: 'check-doc-paths', ...node('dune/gates/check-doc-paths.mjs') },
   { name: 'check-doc-paths-test', ...node('--test', 'dune/gates/check-doc-paths.test.mjs') },
   { name: 'check-doc-names', ...node('dune/gates/check-doc-names.mjs') },

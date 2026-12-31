@@ -35,7 +35,7 @@ env:
 jobs:
   template-plan:
     name: Template fst, creación con tools/Molde y verificaciones del proyecto generado
-    timeout-minutes: 30
+    timeout-minutes: 8
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -204,7 +204,7 @@ jobs:
   template:
     name: Template fst, job ${{ matrix.job }} del ci.yml generado
     needs: template-plan
-    timeout-minutes: 30
+    timeout-minutes: 7
     runs-on: ubuntu-latest
     permissions:
       contents: read

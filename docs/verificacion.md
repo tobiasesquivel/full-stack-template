@@ -33,6 +33,8 @@ Un PR que solo toca `docs/` o archivos `.md` saltea en `ci.yml` el build, los te
 
 La lista exacta de rutas de las nocturnas está en `on.pull_request.paths` de cada archivo. Las dos nocturnas son las más lentas: fuera de esas rutas, lo que rompan se ve a la mañana siguiente. Para correr una en cualquier rama: `gh workflow run template.yml --ref <rama>`. Si una nocturna queda en rojo, se arregla antes de seguir con otro paso.
 
+`check-ci-timeouts` exige que cada job tenga `timeout-minutes` y que no pase de 8. Si un job no entra en su límite, se hace más rápido o se parte.
+
 ## Ejecutar gates
 
 Esta es la lista única de comandos de verificación. Ejecutalos sin desactivar analyzers ni omitir tests.
@@ -70,6 +72,8 @@ node dune/gates/check-comments.mjs --root .
 node --test dune/gates/check-comments.test.mjs
 node dune/gates/check-runbooks.mjs
 node --test dune/gates/check-runbooks.test.mjs
+node dune/gates/check-ci-timeouts.mjs
+node --test dune/gates/check-ci-timeouts.test.mjs
 node dune/gates/check-doc-paths.mjs
 node --test dune/gates/check-doc-paths.test.mjs
 node dune/gates/check-doc-names.mjs
