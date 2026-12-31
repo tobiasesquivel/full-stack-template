@@ -29,7 +29,9 @@ En local, los tests reusan el contenedor de PostgreSQL (sin `fsync`) entre corri
 | `slos.yml` | Las alertas de SLO, disparadas en vivo | De noche (06:17 UTC) y en los PRs que tocan las alertas, Compose, `deploy/` o la observabilidad |
 | `template.yml` | Un proyecto creado con `dotnet new fst` y el `ci.yml` que recibe | De noche (06:17 UTC) y en los PRs que tocan `.template.config/`, `tools/`, `dune/`, los workflows o Compose |
 
-La lista exacta de rutas está en `on.pull_request.paths` de cada archivo. Las dos nocturnas son las más lentas: fuera de esas rutas, lo que rompan se ve a la mañana siguiente. Para correr una en cualquier rama: `gh workflow run template.yml --ref <rama>`. Si una nocturna queda en rojo, se arregla antes de seguir con otro paso.
+Un PR que solo toca `docs/` o archivos `.md` saltea en `ci.yml` el build, los tests, el frontend y Compose: corren los gates de Node y el escaneo de secretos. En `main` corre todo.
+
+La lista exacta de rutas de las nocturnas está en `on.pull_request.paths` de cada archivo. Las dos nocturnas son las más lentas: fuera de esas rutas, lo que rompan se ve a la mañana siguiente. Para correr una en cualquier rama: `gh workflow run template.yml --ref <rama>`. Si una nocturna queda en rojo, se arregla antes de seguir con otro paso.
 
 ## Ejecutar gates
 
