@@ -25,7 +25,7 @@ Template full-stack con ASP.NET Core 10, Angular 22 y PostgreSQL. Trae registro,
 
 ### Requisitos
 
-- [.NET SDK 10.0.401](https://dotnet.microsoft.com/download/dotnet/10.0) (fijado en `global.json`)
+- [.NET SDK 10.0.405](https://dotnet.microsoft.com/download/dotnet/10.0) (fijado en `global.json`)
 - [Node.js 26.7](https://nodejs.org/)
 - [Docker](https://www.docker.com/) con Compose v2 y contenedores Linux
 
