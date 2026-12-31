@@ -30,8 +30,8 @@ public static class Cli
               Evento de dominio guardado en el outbox de la feature, con su nombre en MessageNames/.
           contract <Evento> --feature <Feature> --para <Otra> [--slice <Slice>]
               Publica el evento como <Evento>Info en Contracts/ y genera en <Otra> el consumidor que lo pide.
-          consumidor <Slice> --feature <Feature> (--contract <Origen>.<Evento> | --de <Proceso> --evento <Evento>)
-              Slice que consume, con inbox: el contrato de otra feature o el evento de otro proceso.
+          consumidor <Slice> --feature <Feature> --contract <Origen>.<Evento>
+              Slice que consume el contrato de otra feature, con inbox.
 
         Cada pieza registra lo suyo en <Feature>Feature.cs, compila el monolito y los tests, crea la migración si el modelo
         cambió y corre `codegen write`. --alta, --por-id y --edicion crean la entidad con <Entidad>.Create(ownerId, now).

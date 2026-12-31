@@ -21,7 +21,7 @@ public sealed class DeleteTaskCommandHandlerTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Handle_ByAnAdminWithDeletePermission_RemovesAForeignTask()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
+        using IServiceScope scope = _fixture.Services.CreateScope();
         TaskResponse task = await scope.CreateTaskAsync(HandlerCalls.Caller(TasksPermissions.Create), "Ajena");
 
         var deleted = await scope.Handler<DeleteTaskCommand.Handler>()
@@ -35,7 +35,7 @@ public sealed class DeleteTaskCommandHandlerTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Handle_AMissingTask_IsNotFound()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
+        using IServiceScope scope = _fixture.Services.CreateScope();
 
         var deleted = await scope.Handler<DeleteTaskCommand.Handler>()
             .Handle(new DeleteTaskCommand(HandlerCalls.Caller(TasksPermissions.Delete), Guid.NewGuid()), TestContext.Current.CancellationToken);

@@ -11,10 +11,10 @@ public sealed class MessagingRegistrationTests
     public void ASecondHandlerForTheSameName_IsRejected()
     {
         ServiceCollection services = new();
-        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "billing.events", "orders.apply-paid");
+        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "orders.apply-paid");
 
         InvalidOperationException rejected = Assert.Throws<InvalidOperationException>(() =>
-            services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.paid", 1, "billing.events", "audits.record-paid"));
+            services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.paid", 1, "audits.record-paid"));
 
         Assert.Contains("billing.paid v1", rejected.Message, StringComparison.Ordinal);
     }
@@ -23,38 +23,38 @@ public sealed class MessagingRegistrationTests
     public void ASagaMessageForANameThatAlreadyHasAHandler_IsRejected()
     {
         ServiceCollection services = new();
-        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "billing.events", "orders.apply-paid");
+        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "orders.apply-paid");
 
-        Assert.Throws<InvalidOperationException>(() => services.AddSagaMessage<Paid>("billing.paid", 1, "billing.events", "users.account-closures"));
+        Assert.Throws<InvalidOperationException>(() => services.AddSagaMessage<Paid>("billing.paid", 1, "users.account-closures"));
     }
 
     [Fact]
     public void TheSameTypeUnderAnotherName_IsRejected()
     {
         ServiceCollection services = new();
-        services.AddSagaMessage<Paid>("billing.paid", 1, "billing.events", "users.account-closures");
+        services.AddSagaMessage<Paid>("billing.paid", 1, "users.account-closures");
 
         Assert.Throws<InvalidOperationException>(() =>
-            services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.settled", 1, "billing.events", "orders.apply-paid"));
+            services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.settled", 1, "orders.apply-paid"));
     }
 
     [Fact]
     public void AnotherVersionOfTheSameName_IsRejected_BecauseWolverineRegistersOneTypePerName()
     {
         ServiceCollection services = new();
-        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "billing.events", "orders.apply-paid");
+        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "orders.apply-paid");
 
         Assert.Throws<InvalidOperationException>(() =>
-            services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.paid", 2, "billing.events", "orders.apply-paid"));
+            services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.paid", 2, "orders.apply-paid"));
     }
 
     [Fact]
     public void ConsumersOfDifferentNames_AreAccepted()
     {
         ServiceCollection services = new();
-        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "billing.events", "orders.apply-paid");
+        services.AddIntegrationEventHandler<Paid, PaidConsumer>("billing.paid", 1, "orders.apply-paid");
 
-        services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.refunded", 1, "billing.events", "orders.apply-refunded");
+        services.AddIntegrationEventHandler<PaidCopy, PaidCopyConsumer>("billing.refunded", 1, "orders.apply-refunded");
 
         Assert.Equal(2, services.Count(descriptor => descriptor.ImplementationInstance is IntegrationEventSubscription));
     }

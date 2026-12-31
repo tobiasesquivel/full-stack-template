@@ -37,7 +37,7 @@ public sealed class DeclarePermissionsTests : IClassFixture<ApiFixture>
         string remote = RemoteFeature(_fixture.Services);
         feature = feature.Replace("{remota}", remote, StringComparison.Ordinal);
         permission = permission.Replace("{remota}", remote, StringComparison.Ordinal);
-        using HttpClient monolith = _fixture.CreateMonolithClient();
+        using HttpClient monolith = _fixture.CreateClient();
         List<string> before = await GrantsAsync(_fixture.Services);
 
         using HttpResponseMessage response = await DeclareAsync(_fixture.Services, monolith, feature, Grant(permission, role));
@@ -50,7 +50,7 @@ public sealed class DeclarePermissionsTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task ADeclarationNotSealedWithTheseKeys_Expired_OrForAnotherFeature_Answers403_AndChangesNothing()
     {
-        using HttpClient monolith = _fixture.CreateMonolithClient();
+        using HttpClient monolith = _fixture.CreateClient();
         IDataProtectionProvider keys = _fixture.Services.GetRequiredService<IDataProtectionProvider>();
         string remote = RemoteFeature(_fixture.Services);
         FeaturePermissions escalation = new(remote, [Grant($"Permissions.{remote}.Delete", "User")]);
@@ -79,51 +79,51 @@ public sealed class DeclarePermissionsTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task ADeclarationTwice_Answers204_AndGrantsEachPermissionOnce()
     {
-        using ApiPair api = await FreshApiAsync();
-        string remote = RemoteFeature(api.Monolith.Services);
-        using HttpClient monolith = api.CreateMonolithClient();
+        using ApiHost api = await FreshApiAsync();
+        string remote = RemoteFeature(api.Services);
+        using HttpClient monolith = api.CreateClient();
 
-        using (HttpResponseMessage first = await DeclareAsync(api.Monolith.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "User", "Admin")))
+        using (HttpResponseMessage first = await DeclareAsync(api.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "User", "Admin")))
             Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
-        using (HttpResponseMessage second = await DeclareAsync(api.Monolith.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "User", "Admin")))
+        using (HttpResponseMessage second = await DeclareAsync(api.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "User", "Admin")))
             Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
 
-        Assert.Equal([$"Admin:Permissions.{remote}.Read", $"User:Permissions.{remote}.Read"], await GrantsAsync(api.Monolith.Services, $"Permissions.{remote}."));
+        Assert.Equal([$"Admin:Permissions.{remote}.Read", $"User:Permissions.{remote}.Read"], await GrantsAsync(api.Services, $"Permissions.{remote}."));
     }
 
     [Fact]
     public async Task ADeclaration_OnlyAdds_AndLeavesTheOtherFeaturesAlone()
     {
-        using ApiPair api = await FreshApiAsync();
-        string remote = RemoteFeature(api.Monolith.Services);
-        using HttpClient monolith = api.CreateMonolithClient();
-        List<string> others = await GrantsAsync(api.Monolith.Services);
+        using ApiHost api = await FreshApiAsync();
+        string remote = RemoteFeature(api.Services);
+        using HttpClient monolith = api.CreateClient();
+        List<string> others = await GrantsAsync(api.Services);
 
-        using (HttpResponseMessage first = await DeclareAsync(api.Monolith.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "Admin")))
+        using (HttpResponseMessage first = await DeclareAsync(api.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "Admin")))
             Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
-        using (HttpResponseMessage wider = await DeclareAsync(api.Monolith.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "User", "Admin")))
+        using (HttpResponseMessage wider = await DeclareAsync(api.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "User", "Admin")))
             Assert.Equal(HttpStatusCode.NoContent, wider.StatusCode);
-        Assert.Equal([$"Admin:Permissions.{remote}.Read", $"User:Permissions.{remote}.Read"], await GrantsAsync(api.Monolith.Services, $"Permissions.{remote}."));
+        Assert.Equal([$"Admin:Permissions.{remote}.Read", $"User:Permissions.{remote}.Read"], await GrantsAsync(api.Services, $"Permissions.{remote}."));
 
-        using (HttpResponseMessage older = await DeclareAsync(api.Monolith.Services, monolith, remote))
+        using (HttpResponseMessage older = await DeclareAsync(api.Services, monolith, remote))
             Assert.Equal(HttpStatusCode.NoContent, older.StatusCode);
-        Assert.Equal([$"Admin:Permissions.{remote}.Read", $"User:Permissions.{remote}.Read"], await GrantsAsync(api.Monolith.Services, $"Permissions.{remote}."));
-        List<string> after = await GrantsAsync(api.Monolith.Services);
+        Assert.Equal([$"Admin:Permissions.{remote}.Read", $"User:Permissions.{remote}.Read"], await GrantsAsync(api.Services, $"Permissions.{remote}."));
+        List<string> after = await GrantsAsync(api.Services);
         Assert.Equal(others, after.Where(grant => !grant.Contains($":Permissions.{remote}.", StringComparison.Ordinal)));
     }
 
     [Fact]
     public async Task DeclarationsRunningTogether_GrantEachPermissionOnce()
     {
-        using ApiPair api = await FreshApiAsync();
-        string remote = RemoteFeature(api.Monolith.Services);
+        using ApiHost api = await FreshApiAsync();
+        string remote = RemoteFeature(api.Services);
         TaskCompletionSource start = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<HttpStatusCode>[] declarations = Enumerable.Range(0, 8)
             .Select(_ => Task.Run(async () =>
             {
-                using HttpClient monolith = api.CreateMonolithClient();
+                using HttpClient monolith = api.CreateClient();
                 await start.Task;
-                using HttpResponseMessage response = await DeclareAsync(api.Monolith.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "User", "Admin", "SuperAdmin"));
+                using HttpResponseMessage response = await DeclareAsync(api.Services, monolith, remote, Grant($"Permissions.{remote}.Read", "User", "Admin", "SuperAdmin"));
                 return response.StatusCode;
             }))
             .ToArray();
@@ -132,12 +132,12 @@ public sealed class DeclarePermissionsTests : IClassFixture<ApiFixture>
         Assert.All(await Task.WhenAll(declarations), status => Assert.Equal(HttpStatusCode.NoContent, status));
         Assert.Equal(
             [$"Admin:Permissions.{remote}.Read", $"SuperAdmin:Permissions.{remote}.Read", $"User:Permissions.{remote}.Read"],
-            await GrantsAsync(api.Monolith.Services, $"Permissions.{remote}."));
+            await GrantsAsync(api.Services, $"Permissions.{remote}."));
     }
 
-    private async Task<ApiPair> FreshApiAsync()
+    private async Task<ApiHost> FreshApiAsync()
     {
-        ApiPair api = new(await TestDatabases.CreateEmptyAsync(_server), new Dictionary<string, string>(), _ => { });
+        ApiHost api = new(await TestDatabases.CreateEmptyAsync(_server), new Dictionary<string, string>(), _ => { });
         api.Start();
         return api;
     }

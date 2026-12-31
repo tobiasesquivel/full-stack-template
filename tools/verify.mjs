@@ -24,7 +24,7 @@ Corre solo los pasos cuyas entradas cambiaron desde la última vez que pasaron e
   --only    corre solo esos pasos (más los que necesitan)`;
 
 const NOT_CODE = [':(exclude)**/*.md', ':(exclude)**/*.html', ':(exclude)docs', `:(exclude)${GATES}`, ':(exclude)dune/node_modules', ':(exclude)dune/package.json', ':(exclude)dune/package-lock.json'];
-const DOTNET = ['backend', 'gateway', 'dune', 'tools', 'TemplateApp.slnx', 'Directory.Build.props', 'global.json', '.editorconfig', '.config', ...NOT_CODE, ':(exclude)tools/verify.mjs'];
+const DOTNET = ['backend', 'dune', 'tools', 'TemplateApp.slnx', 'Directory.Build.props', 'global.json', '.editorconfig', '.config', ...NOT_CODE, ':(exclude)tools/verify.mjs'];
 const PROJECT_FILES = [':(glob)**/*.csproj', ':(glob)**/*.props', ':(glob)**/*.targets', 'global.json', ':(glob)**/NuGet.config', ':(glob)**/nuget.config', ':(glob).config/dotnet-tools.json'];
 const PRODUCT_CORE = [...DOTNET, ':(exclude)backend/Features', ':(exclude)dune/Dune.Analyzers.Tests', ':(exclude)tools'];
 const EVERYTHING = ['.', ':(exclude).verify'];

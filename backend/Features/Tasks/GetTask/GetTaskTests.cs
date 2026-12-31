@@ -76,7 +76,7 @@ public sealed class GetTaskTests : IClassFixture<ApiFixture>
     public async Task Read_IsOneQuery_And_LeavesNoTaskTracked()
     {
         CapturedCommands commands = new();
-        HttpClient client = _fixture.CreateIsolatedTasksClient(
+        HttpClient client = _fixture.CreateIsolatedClient(
             services => services.ConfigureDbContext<TasksDbContext>(options => options.AddInterceptors(commands)),
             out IServiceProvider services);
         var alice = new TestSession(client);
@@ -86,7 +86,7 @@ public sealed class GetTaskTests : IClassFixture<ApiFixture>
         using IServiceScope scope = services.CreateScope();
         commands.Reset();
         ErrorOr<TaskResponse> read = await ActivatorUtilities.CreateInstance<GetTaskQuery.Handler>(scope.ServiceProvider)
-            .Handle(new GetTaskQuery(new Caller(alice.AuthId, new HashSet<string>()), Guid.Parse(id)), TestContext.Current.CancellationToken);
+            .Handle(new GetTaskQuery(alice.AuthId, Guid.Parse(id)), TestContext.Current.CancellationToken);
 
         Assert.False(read.IsError);
         Assert.Equal("Sin rastreo", read.Value.Title);

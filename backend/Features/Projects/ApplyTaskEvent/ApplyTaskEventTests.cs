@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using TemplateApp.Features.Tasks.Contracts;
 using TemplateApp.Features.Tasks.Persistence;
 using TemplateApp.Tests.Messaging;
 using TemplateApp.Tests.Support;
@@ -13,20 +14,15 @@ using Xunit;
 
 namespace TemplateApp.Features.Projects.ApplyTaskEvent;
 
-public sealed class ApplyTaskEventTests : IAsyncDisposable
+public sealed class ApplyTaskEventTests : IDisposable
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     private readonly string _server;
-    private readonly Uri _broker;
-    private readonly RabbitMqFixture _rabbit;
     private readonly List<IsolatedApi> _apis = [];
-    private readonly List<TaskEventsBroker> _brokers = [];
 
-    public ApplyTaskEventTests(PostgresFixture postgres, RabbitMqFixture broker)
+    public ApplyTaskEventTests(PostgresFixture postgres)
     {
-        _broker = broker.Uri;
-        _rabbit = broker;
         _server = postgres.ConnectionString;
     }
 
@@ -49,7 +45,7 @@ public sealed class ApplyTaskEventTests : IAsyncDisposable
         await api.DrainAsync();
 
         Assert.Equal((2, 1), await CountersAsync(api, project));
-        Assert.Equal(await api.Pair.Monolith.Services.CountedTasksAsync(), await api.Pair.Monolith.Services.AllTaskCountersAsync());
+        Assert.Equal(await api.Services.CountedTasksAsync(), await api.Services.AllTaskCountersAsync());
     }
 
     [Fact]
@@ -73,14 +69,13 @@ public sealed class ApplyTaskEventTests : IAsyncDisposable
     public async Task TheSameMessageTwice_CountsOnce()
     {
         IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await BrokerAsync(api);
         TestSession alice = await api.SignUpAsync("alice");
         string project = await alice.CreateProjectAsync("Casa");
         Guid message = Guid.NewGuid();
 
-        await broker.PublishAsync("tasks.task-created", message, new { projectId = project });
-        await broker.PublishAsync("tasks.task-created", message, new { projectId = project });
-        await ConsumedAsync(api, broker);
+        await api.PublishAsync(message, Created(project));
+        await api.PublishAsync(message, Created(project));
+        await api.UntilHandledAsync();
 
         Assert.Equal((1, 0), await CountersAsync(api, project));
     }
@@ -89,16 +84,15 @@ public sealed class ApplyTaskEventTests : IAsyncDisposable
     public async Task EventsOutOfOrder_EndInTheSameCounters()
     {
         IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await BrokerAsync(api);
         TestSession alice = await api.SignUpAsync("alice");
         string project = await alice.CreateProjectAsync("Casa");
 
-        await broker.PublishAsync("tasks.task-deleted", Guid.NewGuid(), new { projectId = project, wasCompleted = true });
-        await ConsumedAsync(api, broker);
+        await api.PublishAsync(Guid.NewGuid(), new TaskDeletedInfo(Guid.NewGuid(), "owner", Guid.Parse(project), WasCompleted: true));
+        await api.UntilHandledAsync();
         Assert.Equal((-1, -1), await CountersAsync(api, project));
-        await broker.PublishAsync("tasks.task-completed", Guid.NewGuid(), new { projectId = project });
-        await broker.PublishAsync("tasks.task-created", Guid.NewGuid(), new { projectId = project });
-        await ConsumedAsync(api, broker);
+        await api.PublishAsync(Guid.NewGuid(), new TaskCompletedInfo(Guid.NewGuid(), "owner", Guid.Parse(project), DateTimeOffset.UtcNow));
+        await api.PublishAsync(Guid.NewGuid(), Created(project));
+        await api.UntilHandledAsync();
 
         Assert.Equal((0, 0), await CountersAsync(api, project));
     }
@@ -107,40 +101,20 @@ public sealed class ApplyTaskEventTests : IAsyncDisposable
     public async Task AnEventForAnUnknownProject_HasNoEffect()
     {
         IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await BrokerAsync(api);
         string unknown = Guid.NewGuid().ToString();
         Guid message = Guid.NewGuid();
 
-        await broker.PublishAsync("tasks.task-created", message, new { projectId = unknown });
-        await ConsumedAsync(api, broker);
+        await api.PublishAsync(message, Created(unknown));
+        await api.UntilHandledAsync();
 
         Assert.Equal(1, await InboxRowsAsync(api, message));
-        Assert.Null(await api.Pair.Monolith.Services.TaskCountersAsync(unknown));
-    }
-
-    [Fact]
-    public async Task AnEventTypeTheQueueDoesNotBind_NeverReachesTheConsumer()
-    {
-        IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await BrokerAsync(api);
-        TestSession alice = await api.SignUpAsync("alice");
-        string project = await alice.CreateProjectAsync("Casa");
-        Guid renamed = Guid.NewGuid();
-
-        await broker.PublishAsync("tasks.task-renamed", renamed, new { projectId = project });
-        await broker.PublishAsync("tasks.task-created", Guid.NewGuid(), new { projectId = project });
-        await ConsumedAsync(api, broker);
-
-        Assert.Equal(0, await InboxRowsAsync(api, renamed));
-        Assert.Equal(0u, await broker.CountAsync(TaskEventsBroker.DeadLetterQueue));
-        Assert.Equal((1, 0), await CountersAsync(api, project));
+        Assert.Null(await api.Services.TaskCountersAsync(unknown));
     }
 
     [Fact]
     public async Task WhileTheCountersAreRebuilt_AnEventWaits_AndCountsOnceAfterwards()
     {
         IsolatedApi api = await StartAsync();
-        TaskEventsBroker broker = await BrokerAsync(api);
         TestSession alice = await api.SignUpAsync("alice");
         string project = await alice.CreateProjectAsync("Casa");
         Guid message = Guid.NewGuid();
@@ -151,7 +125,7 @@ public sealed class ApplyTaskEventTests : IAsyncDisposable
             await using NpgsqlCommand exclusive = new("SELECT pg_advisory_xact_lock(7164253024)", rebuild, transaction);
             await exclusive.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
 
-            await broker.PublishAsync("tasks.task-created", message, new { projectId = project });
+            await api.PublishAsync(message, Created(project));
             await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
             Assert.Equal((0, 0), await CountersAsync(api, project));
@@ -164,65 +138,50 @@ public sealed class ApplyTaskEventTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task WithTheMonolithDownForADay_TheEventWaitsInTheQueue_AndCountsWhenItReturns()
+    public async Task WithTheConsumerStoppedForADay_TheEventWaitsInTheQueue_AndCountsWhenItReturns()
     {
         IsolatedApi api = await StartAsync();
         TestSession alice = await api.SignUpAsync("alice");
         string project = await alice.CreateProjectAsync("Casa");
         string task = await alice.CreateTaskAsync("Comprar pan", project);
-        await MonolithListener.StopAsync(api);
+        await QueueListener.StopAsync(api);
 
         await api.PublishOutboxAsync<TasksDbContext>();
         api.Clock.Advance(TimeSpan.FromDays(1));
         await api.PublishOutboxAsync<TasksDbContext>();
 
-        OutboxRow published = Assert.Single(await api.Pair.Tasks.Services.OutboxRowsAsync(task));
+        OutboxRow published = Assert.Single(await api.Services.OutboxRowsAsync(task));
         Assert.Equal((0, null), (published.Attempts, published.FailedAt));
         Assert.NotNull(published.ProcessedAt);
         Assert.Equal((0, 0), await CountersAsync(api, project));
 
-        await MonolithListener.StartAsync(api);
+        await QueueListener.StartAsync(api);
         await api.DrainAsync();
 
         Assert.Equal((1, 0), await CountersAsync(api, project));
     }
 
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
-        foreach (TaskEventsBroker broker in _brokers)
-            await broker.DisposeAsync();
         foreach (IsolatedApi api in _apis)
             api.Dispose();
     }
 
-    private static async Task ConsumedAsync(IsolatedApi api, TaskEventsBroker broker)
-    {
-        Guid marker = Guid.NewGuid();
-        await broker.PublishAsync("tasks.task-created", marker, new { projectId = Guid.NewGuid() });
-        Assert.Equal(1, await Eventually.Async(() => InboxRowsAsync(api, marker), rows => rows == 1, Wait));
-    }
+    private static TaskCreatedInfo Created(string projectId) =>
+        new(Guid.NewGuid(), "owner", Guid.Parse(projectId), DateTimeOffset.UtcNow);
 
     private static async Task<(int Tasks, int Completed)> CountersAsync(IsolatedApi api, string projectId) =>
-        await api.Pair.Monolith.Services.TaskCountersAsync(projectId) ?? throw new InvalidOperationException($"Project {projectId} has no task counters.");
+        await api.Services.TaskCountersAsync(projectId) ?? throw new InvalidOperationException($"Project {projectId} has no task counters.");
 
     private static Task<long> InboxRowsAsync(IsolatedApi api) =>
-        api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM projects."InboxMessages" """);
+        api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM projects."InboxMessages" """);
 
     private static Task<long> InboxRowsAsync(IsolatedApi api, Guid messageId) =>
-        api.Pair.Monolith.Services.CountAsync($"""SELECT count(*) AS "Value" FROM projects."InboxMessages" WHERE "MessageId" = {messageId}""");
+        api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM projects."InboxMessages" WHERE "MessageId" = {messageId}""");
 
-    private async Task<TaskEventsBroker> BrokerAsync(IsolatedApi api)
+    private async Task<IsolatedApi> StartAsync(Action<IServiceCollection>? configure = null)
     {
-        TaskEventsBroker broker = await TaskEventsBroker.ConnectAsync(_rabbit, api.Prefix);
-        _brokers.Add(broker);
-        return broker;
-    }
-
-    private async Task<IsolatedApi> StartAsync(
-        Action<IServiceCollection>? configure = null,
-        Func<HttpRequestMessage, HttpMessageHandler, HttpMessageHandler?>? interceptRemote = null)
-    {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker, configure, interceptRemote);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, configure);
         _apis.Add(api);
         return api;
     }

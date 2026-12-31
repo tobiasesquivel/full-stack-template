@@ -24,10 +24,10 @@ public sealed class BusNameAnalyzerTests
             using Stub.DependencyInjection;
             public static class MessagingRegistration
             {
-                public static IServices AddIntegrationEventPublication<TEvent>(this IServices services, string name, int version, string exchange) => services;
-                public static IServices AddIntegrationEventHandler<TEvent, THandler>(this IServices services, string name, int version, string exchange, string queue) => services;
-                public static IServices AddIntegrationCommand<TCommand>(this IServices services, string name, int version, string exchange) => services;
-                public static IServices AddSagaMessage<TMessage>(this IServices services, string name, int version, string exchange, string queue) => services;
+                public static IServices AddIntegrationEventPublication<TEvent>(this IServices services, string name, int version) => services;
+                public static IServices AddIntegrationEventHandler<TEvent, THandler>(this IServices services, string name, int version, string queue) => services;
+                public static IServices AddIntegrationCommand<TCommand>(this IServices services, string name, int version) => services;
+                public static IServices AddSagaMessage<TMessage>(this IServices services, string name, int version, string queue) => services;
                 public static IServices AddMessaging(this IServices services, string queue) => services;
             }
         }
@@ -41,11 +41,11 @@ public sealed class BusNameAnalyzerTests
         }
         namespace TemplateApp.Infrastructure.Messaging.Bus
         {
-            public sealed record RetiredBinding(string Exchange, string RoutingKey, string Queue);
+            public sealed record IntegrationEventType(System.Type ClrType, string Name, int Version);
         }
         """;
 
-    private const string SagaMessageRegistration = "public static IServices AddSagaMessage<TMessage>(this IServices services, string name, int version, string exchange, string queue) => services;";
+    private const string SagaMessageRegistration = "public static IServices AddSagaMessage<TMessage>(this IServices services, string name, int version, string queue) => services;";
 
     private const string SagaMessageMovedOut = """
         namespace TemplateApp.Infrastructure.Topology
@@ -53,7 +53,7 @@ public sealed class BusNameAnalyzerTests
             using Stub.DependencyInjection;
             public static class SagaRegistration
             {
-                public static IServices AddSagaMessage<TMessage>(this IServices services, string name, int version, string exchange, string queue) => services;
+                public static IServices AddSagaMessage<TMessage>(this IServices services, string name, int version, string queue) => services;
             }
         }
         """;
@@ -62,7 +62,6 @@ public sealed class BusNameAnalyzerTests
         namespace TemplateApp.Features.Tasks.MessageNames;
         internal static partial class TaskEvents
         {
-            public const string Exchange = "tasks.task-events";
             public const string Created = "tasks.task-created";
             public const int Version = 1;
         }
@@ -72,7 +71,7 @@ public sealed class BusNameAnalyzerTests
         namespace TemplateApp.Features.Tasks.MessageNames;
         internal static class UserEvents
         {
-            public const string Exchange = "users.user-events";
+            public const int Version = 1;
             public const string AccountClosureRequested = "users.account-closure-requested";
         }
         """;
@@ -109,11 +108,11 @@ public sealed class BusNameAnalyzerTests
                     public static IServices AddTasksFeature(this IServices services)
                     {
                         services.AddOutboxEvent<TaskCreated>(TaskEvents.Created, TaskEvents.Version);
-                        services.AddIntegrationEventPublication<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, TaskEvents.Exchange);
-                        services.AddIntegrationEventHandler<TaskCreatedIntegrationEvent, TaskEventsConsumer>(TaskEvents.Created, TaskEvents.Version, TaskEvents.Exchange, OwnerTombstones.Consumer);
-                        services.AddIntegrationCommand<HoldOwnerTasksIntegrationCommand>(TaskEvents.Created, TaskEvents.Version, TaskEvents.Exchange);
-                        services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, TaskEvents.Exchange, OwnerTombstones.Consumer);
-                        services.AddSingleton(new RetiredBinding(UserEvents.Exchange, UserEvents.AccountClosureRequested, "tasks.anything"));
+                        services.AddIntegrationEventPublication<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version);
+                        services.AddIntegrationEventHandler<TaskCreatedIntegrationEvent, TaskEventsConsumer>(TaskEvents.Created, TaskEvents.Version, OwnerTombstones.Consumer);
+                        services.AddIntegrationCommand<HoldOwnerTasksIntegrationCommand>(TaskEvents.Created, TaskEvents.Version);
+                        services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, OwnerTombstones.Consumer);
+                        services.AddSingleton(new IntegrationEventType(typeof(TaskCreatedIntegrationEvent), UserEvents.AccountClosureRequested, UserEvents.Version));
                         return services.AddMessaging("tasks.anything");
                     }
                 }
@@ -144,7 +143,7 @@ public sealed class BusNameAnalyzerTests
                 namespace TemplateApp.Features.Users.MessageNames;
                 internal static class UserEvents
                 {
-                    public const string Exchange = "users.user-events";
+                    public const string Deleted = "users.user-deleted";
                 }
                 """),
             ("backend/Features/Tasks/TasksFeature.cs", """
@@ -160,11 +159,11 @@ public sealed class BusNameAnalyzerTests
                     public static IServices AddTasksFeature(this IServices services)
                     {
                         services.AddOutboxEvent<TaskCreated>("tasks.task-created", LocalVersion);
-                        services.AddIntegrationEventPublication<TaskCreatedIntegrationEvent>(LegacyEvents.Deleted, 1, TemplateApp.Features.Users.MessageNames.UserEvents.Exchange);
+                        services.AddIntegrationEventPublication<TaskCreatedIntegrationEvent>(LegacyEvents.Deleted, 1);
                         services.AddIntegrationCommand<HoldOwnerTasksIntegrationCommand>(TaskEvents.Reopened, unchecked((byte)TaskEvents.Version), TaskEvents.Exchange);
-                        services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, "tasks.task-events", OwnerTombstones.Consumer);
-                        services.AddSingleton(new RetiredBinding("tasks.task-events", TaskEvents.Created, "tasks.anything"));
-                        return services.AddSingleton(new RetiredBinding(Exchange: TaskEvents.Exchange, RoutingKey: TaskEvents.Created + "-v2", Queue: "tasks.anything"));
+                        services.AddSagaMessage<TaskCreatedIntegrationEvent>(TemplateApp.Features.Users.MessageNames.UserEvents.Deleted, TaskEvents.Version, OwnerTombstones.Consumer);
+                        services.AddSingleton(new IntegrationEventType(typeof(TaskCreated), "tasks.task-created", TaskEvents.Version));
+                        return services.AddSingleton(new IntegrationEventType(ClrType: typeof(TaskCreated), Name: TaskEvents.Created + "-v2", Version: TaskEvents.Version));
                     }
                 }
                 """));
@@ -174,7 +173,6 @@ public sealed class BusNameAnalyzerTests
             {
                 ("backend/Features/Tasks/TasksFeature.cs", 12),
                 ("backend/Features/Tasks/TasksFeature.cs", 12),
-                ("backend/Features/Tasks/TasksFeature.cs", 13),
                 ("backend/Features/Tasks/TasksFeature.cs", 13),
                 ("backend/Features/Tasks/TasksFeature.cs", 13),
                 ("backend/Features/Tasks/TasksFeature.cs", 14),
@@ -194,7 +192,6 @@ public sealed class BusNameAnalyzerTests
                 namespace TemplateApp.Features.Tasks.MessageNames;
                 internal static class TaskCommands
                 {
-                    public const string Exchange = "tasks.commands";
                     public static readonly string HoldOwnerTasks = "tasks.hold-owner-tasks";
                 }
                 """),
@@ -263,7 +260,7 @@ public sealed class BusNameAnalyzerTests
                     public static IServices AddTasksFeature(this IServices services)
                     {
                         services.AddOutboxEvent<TaskCreated>(TaskEvents.Created, TaskEvents.Version);
-                        return services.AddSagaMessage<TaskCreatedIntegrationEvent>("tasks.task-created", 1, "tasks.task-events", "tasks.anything");
+                        return services.AddSagaMessage<TaskCreatedIntegrationEvent>("tasks.task-created", 1, "tasks.anything");
                     }
                 }
                 """));
@@ -276,7 +273,7 @@ public sealed class BusNameAnalyzerTests
     public async Task WhenARegistrationRenamesOneOfItsNameParameters_TheRuleSaysItWentBlindForThatOne()
     {
         var diagnostics = await AnalyzeWithAsync(
-            Registrations.Replace(SagaMessageRegistration, SagaMessageRegistration.Replace("string exchange", "string topic", System.StringComparison.Ordinal), System.StringComparison.Ordinal),
+            Registrations.Replace(SagaMessageRegistration, SagaMessageRegistration.Replace("string name", "string topic", System.StringComparison.Ordinal), System.StringComparison.Ordinal),
             ("backend/Features/Tasks/TasksFeature.cs", """
                 using Stub.DependencyInjection;
                 using TemplateApp.Features.Tasks.MessageNames;
@@ -285,7 +282,7 @@ public sealed class BusNameAnalyzerTests
                 internal static class TasksFeature
                 {
                     public static IServices AddTasksFeature(this IServices services) =>
-                        services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, "tasks.task-events", "tasks.anything");
+                        services.AddSagaMessage<TaskCreatedIntegrationEvent>("tasks.task-created", TaskEvents.Version, "tasks.anything");
                 }
                 """));
 
@@ -297,7 +294,7 @@ public sealed class BusNameAnalyzerTests
     public async Task ARegistrationThatOnlyChangesTheCaseOfAParameter_IsStillCovered()
     {
         var diagnostics = await AnalyzeWithAsync(
-            Registrations.Replace(SagaMessageRegistration, SagaMessageRegistration.Replace("string exchange", "string Exchange", System.StringComparison.Ordinal), System.StringComparison.Ordinal),
+            Registrations.Replace(SagaMessageRegistration, SagaMessageRegistration.Replace("string name", "string Name", System.StringComparison.Ordinal), System.StringComparison.Ordinal),
             ("backend/Features/Tasks/TasksFeature.cs", """
                 using Stub.DependencyInjection;
                 using TemplateApp.Features.Tasks.MessageNames;
@@ -306,30 +303,11 @@ public sealed class BusNameAnalyzerTests
                 internal static class TasksFeature
                 {
                     public static IServices AddTasksFeature(this IServices services) =>
-                        services.AddSagaMessage<TaskCreatedIntegrationEvent>(TaskEvents.Created, TaskEvents.Version, "tasks.task-events", "tasks.anything");
+                        services.AddSagaMessage<TaskCreatedIntegrationEvent>("tasks.task-created", TaskEvents.Version, "tasks.anything");
                 }
                 """));
 
         Assert.Equal(new[] { ("backend/Features/Tasks/TasksFeature.cs", 8) }, Locations(diagnostics));
-    }
-
-    [Fact]
-    public async Task RetiredBindingsLiveInTheHostConfiguration_SoTheRuleNoLongerAsksForAddRetiredBinding()
-    {
-        var diagnostics = await AnalyzeAsync(
-            ("backend/Features/Tasks/TasksFeature.cs", """
-                using Stub.DependencyInjection;
-                using TemplateApp.Features.Tasks.MessageNames;
-                using TemplateApp.Infrastructure.Messaging.Outbox;
-                namespace TemplateApp.Features.Tasks;
-                internal static class TasksFeature
-                {
-                    public static IServices AddTasksFeature(this IServices services) =>
-                        services.AddOutboxEvent<TaskCreated>(TaskEvents.Created, TaskEvents.Version);
-                }
-                """));
-
-        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Id == "DUNE0030");
     }
 
     [Fact]
@@ -343,7 +321,7 @@ public sealed class BusNameAnalyzerTests
                 internal static class CreateTaskTests
                 {
                     public static IServices Arrange(IServices services) =>
-                        services.AddSingleton(new RetiredBinding("tasks.task-events", "tasks.task-created", "tests.queue"));
+                        services.AddSingleton(new IntegrationEventType(typeof(TaskCreated), "tasks.task-created", 1));
                 }
                 """));
 

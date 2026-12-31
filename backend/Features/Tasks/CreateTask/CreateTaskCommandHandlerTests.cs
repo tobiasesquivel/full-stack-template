@@ -20,8 +20,8 @@ public sealed class CreateTaskCommandHandlerTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Handle_WithCreatePermission_StoresTheTaskForTheCaller()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
-        var owner = HandlerCalls.Caller(TasksPermissions.Create);
+        using IServiceScope scope = _fixture.Services.CreateScope();
+        string owner = HandlerCalls.Caller(TasksPermissions.Create);
 
         var created = await scope.Handler<CreateTaskCommand.Handler>()
             .Handle(new CreateTaskCommand(owner, "  Sin HTTP  ", null), TestContext.Current.CancellationToken);
@@ -32,13 +32,13 @@ public sealed class CreateTaskCommandHandlerTests : IClassFixture<ApiFixture>
             .Where(t => t.Id == created.Value.Id)
             .Select(t => t.OwnerId)
             .SingleAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(owner.Id, storedOwner);
+        Assert.Equal(owner, storedOwner);
     }
 
     [Fact]
     public async Task Handle_WithoutCreatePermission_IsForbidden()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
+        using IServiceScope scope = _fixture.Services.CreateScope();
 
         var created = await scope.Handler<CreateTaskCommand.Handler>()
             .Handle(new CreateTaskCommand(HandlerCalls.Caller(), "Sin permiso", null), TestContext.Current.CancellationToken);

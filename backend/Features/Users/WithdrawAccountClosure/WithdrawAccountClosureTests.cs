@@ -18,20 +18,18 @@ public sealed class WithdrawAccountClosureTests : IDisposable
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public WithdrawAccountClosureTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public WithdrawAccountClosureTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
     public async Task CancellingMidGracePeriod_StopsTheRemindersAndTheClosure_AndBringsTheAccountBack()
     {
         IsolatedApi api = await StartAsync(AccountClosures.GracePeriod(6, 2, 4));
-        using RecordedMeasurements reminders = new(api.Pair.Monolith.Services, "TemplateApp.Users", "templateapp.account_closures.reminders");
+        using RecordedMeasurements reminders = new(api.Services, "TemplateApp.Users", "templateapp.account_closures.reminders");
         TestSession bob = await api.SignUpAsync("bob");
         (_, Guid closure, _) = await AccountClosures.ScheduleClosureAsync(bob, "api/v1/users/me");
         string[] firstReminder = await Eventually.Async(() => AccountClosures.HistoryAsync(api, closure), facts => facts.Length == 2, Wait);
@@ -51,7 +49,7 @@ public sealed class WithdrawAccountClosureTests : IDisposable
         Assert.Equal(JsonValueKind.Null, me.GetProperty("closureId").ValueKind);
         Assert.Equal((closure, "cancelled"), (me.GetProperty("lastClosure").GetProperty("closureId").GetGuid(), me.GetProperty("lastClosure").GetProperty("outcome").GetString()));
         Assert.Null(await AccountClosures.SagaStateAsync(api, closure));
-        Assert.Equal(bob.AuthId, await api.Pair.Monolith.Services.TextAsync(
+        Assert.Equal(bob.AuthId, await api.Services.TextAsync(
             $"""SELECT "Actor" AS "Value" FROM users."AccountClosureHistory" WHERE "ClosureId" = {closure} AND "Kind" = 'cancelled'"""));
 #if (LABORATORIO)
         await bob.CreateTaskAsync("Después de cancelar");
@@ -67,7 +65,7 @@ public sealed class WithdrawAccountClosureTests : IDisposable
         TestSession alice = await api.SignUpAsync("alice");
         TestSession eve = await api.SignUpAsync("eve");
         TestSession admin = await api.SignUpAsync("admin");
-        await api.Pair.Monolith.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
+        await api.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
         (_, Guid scheduled, _) = await AccountClosures.ScheduleClosureAsync(alice, "api/v1/users/me");
         Dictionary<string, string> key = new() { ["Idempotency-Key"] = Guid.NewGuid().ToString() };
 
@@ -88,7 +86,7 @@ public sealed class WithdrawAccountClosureTests : IDisposable
         Assert.Equal("true", Assert.Contains("Idempotent-Replayed", replayed.Headers));
         ProblemAssert.Problem(again, HttpStatusCode.Conflict, "User.ClosureNotCancellable");
         ProblemAssert.Problem(tooLate, HttpStatusCode.Conflict, "User.ClosureNotCancellable");
-        Assert.Equal(admin.AuthId, await api.Pair.Monolith.Services.TextAsync(
+        Assert.Equal(admin.AuthId, await api.Services.TextAsync(
             $"""SELECT "Actor" AS "Value" FROM users."AccountClosureHistory" WHERE "ClosureId" = {scheduled} AND "Kind" = 'cancelled'"""));
         Assert.Equal(["requested", "cancelled"], await AccountClosures.HistoryAsync(api, scheduled));
         Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, started));
@@ -102,7 +100,7 @@ public sealed class WithdrawAccountClosureTests : IDisposable
 
     private async Task<IsolatedApi> StartAsync(Dictionary<string, string>? settings = null)
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker, FastScheduledMessages.Install, settings: settings);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, FastScheduledMessages.Install, settings: settings);
         _apis.Add(api);
         return api;
     }

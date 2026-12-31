@@ -14,9 +14,10 @@ try
 
     builder.Services.AddBackendInfrastructure(migratesPlatformSchema: true);
     builder.Services.AddTemplateObservability(builder.Environment, "templateapp-api");
-    builder.Services.AddMessaging(typeof(TemplateApp.Hosts.Monolith.MonolithHost).Assembly, storesSagas: true);
+    builder.Services.AddMessaging(typeof(TemplateApp.Hosts.Monolith.MonolithHost).Assembly);
     builder.Services.AddFeatures(typeof(TemplateApp.Hosts.Monolith.MonolithHost).Assembly);
     builder.Services.AddVersionedApi();
+    builder.Services.AddApiRequestTimeouts();
     builder.Services.AddApiRateLimiting();
     builder.Services.AddApiSecurityHeaders();
 
@@ -31,12 +32,13 @@ try
     app.UseSerilogRequestLogging(options => options.Logger = app.Services.GetRequiredService<Serilog.ILogger>());
     app.UseExceptionHandler();
     app.UseStatusCodePages();
+    app.UseRequestTimeouts();
     app.UseAuthentication();
     app.UseRateLimiter();
     app.UseAuthorization();
     app.UseSessionAntiforgery();
 
-    app.MapFeatures();
+    app.MapFeatures(includeInternal: app.Environment.IsEnvironment("Testing"));
 
     return await app.RunWithMessagingCommandsAsync(args);
 }

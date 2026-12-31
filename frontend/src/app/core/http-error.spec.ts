@@ -95,7 +95,7 @@ describe('describeHttpError', () => {
     );
   });
 
-  it('says the server took too long when the gateway answers 504', () => {
+  it('says the server took too long when the API answers 504', () => {
     const gatewayTimeout = {
       status: 504,
       title: 'Gateway Timeout',

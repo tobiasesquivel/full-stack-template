@@ -27,7 +27,7 @@ public sealed class MediatorFailureTests : IClassFixture<ApiFixture>
     public async Task DatabaseErrorInsideAHandler_Returns500AtOnce_AndRunsTheHandlerOnce()
     {
         var failure = new FailAfterSaving<TaskItem>(error: () => new NpgsqlException("The database dropped the connection."));
-        HttpClient client = _fixture.CreateIsolatedTasksClient(
+        HttpClient client = _fixture.CreateIsolatedClient(
             services => services.ConfigureDbContext<TasksDbContext>((_, options) => options.AddInterceptors(failure)),
             out _);
         var alice = new TestSession(client);

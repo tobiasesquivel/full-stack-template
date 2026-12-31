@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TemplateApp.Features.Tasks.Domain;
 using TemplateApp.Features.Tasks.Persistence;
-using TemplateApp.Infrastructure.Messaging;
+using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Faults;
 using TemplateApp.Tests.Support.Hosts;
@@ -71,9 +71,9 @@ public sealed class CreateTaskOwnerDeletedTests : IClassFixture<ApiFixture>
     public async Task Create_HoldsTheOwnerLockUntilItSaves_SoADeletionThatArrivesMeanwhileWaitsAndDeletesTheTask(bool withIdempotencyKey)
     {
         PauseBeforeSaving<TaskItem> pause = new();
-        HttpClient client = _fixture.CreateIsolatedTasksClient(
-            services => services.ConfigureDbContext<TasksDbContext>((_, options) => options.AddInterceptors(pause)),
-            out IServiceProvider tasks);
+        HttpClient client = _fixture.CreateIsolatedClient(
+            collection => collection.ConfigureDbContext<TasksDbContext>((_, options) => options.AddInterceptors(pause)),
+            out IServiceProvider services);
         TestSession alice = new(client);
         await alice.RegisterAsync(TestAccounts.UniqueName("alice"));
         Dictionary<string, string>? headers = withIdempotencyKey
@@ -82,7 +82,7 @@ public sealed class CreateTaskOwnerDeletedTests : IClassFixture<ApiFixture>
 
         Task<SessionResponse> create = alice.SendAsync(HttpMethod.Post, "api/v1/tasks", new { title = "En carrera" }, headers: headers);
         await pause.Reached.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        Task deletion = DeleteByEventAsync(tasks, alice.AuthId);
+        Task deletion = services.EraseTasksOfAsync(alice.AuthId);
         bool waited = await HeldOwnerLock.SomeoneWaitsAsync(_database, alice.AuthId, deletion);
         pause.Release();
         SessionResponse created = await create;
@@ -91,14 +91,6 @@ public sealed class CreateTaskOwnerDeletedTests : IClassFixture<ApiFixture>
 
         Assert.True(waited, "The deletion did not wait for the POST that had already passed the tombstone: CreateTask let the owner lock go before saving.");
         Assert.Equal(HttpStatusCode.Created, created.Status);
-        Assert.Equal(0, (await tasks.OwnedRowsAsync(alice.AuthId))["tasks.TaskItems"]);
-    }
-
-    private static async Task DeleteByEventAsync(IServiceProvider tasks, string ownerId)
-    {
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        await using AsyncServiceScope scope = tasks.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<DeleteOwnedTasks.DeleteOwnedTasks>()
-            .ExecuteAsync(ownerId, now, new EventContext(Guid.NewGuid(), OwnerTombstones.Consumer, now, now), TestContext.Current.CancellationToken);
+        Assert.Equal(0, (await services.OwnedRowsAsync(alice.AuthId))["tasks.TaskItems"]);
     }
 }

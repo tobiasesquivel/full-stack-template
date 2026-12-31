@@ -44,9 +44,6 @@ const VALID_COMPOSE = [
   '      context: ./backend',
   '    healthcheck:',
   '      test: ["CMD", "bash", "-c", "true"]',
-  '  gateway:',
-  '    build:',
-  '      context: ./gateway',
   '    ports:',
   '      - "${API_PORT:-8080}:8080"',
   '  web:',
@@ -57,11 +54,7 @@ const VALID_COMPOSE = [
   '',
 ].join('\n');
 
-const VALID_NGINX = 'location /api/v1/ {\n  proxy_pass http://gateway:8080;\n}\n';
-
-const VALID_GATEWAY_PROJECT = '<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup>'
-  + '<PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />'
-  + '</ItemGroup></Project>';
+const VALID_NGINX = 'location /api/v1/ {\n  proxy_pass http://api:8080;\n}\n';
 
 const HOST_PROPERTIES = '<PropertyGroup><EnableDefaultCompileItems>false</EnableDefaultCompileItems>'
   + "<BackendRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</BackendRoot></PropertyGroup>";
@@ -119,7 +112,6 @@ async function seedValid(repo) {
   );
   await repo.write('compose.yaml', VALID_COMPOSE);
   await repo.write('frontend/nginx.conf', VALID_NGINX);
-  await repo.write('gateway/TemplateApp.Gateway.csproj', VALID_GATEWAY_PROJECT);
   await repo.git(['init']);
   await repo.git(['add', '.']);
 }
@@ -267,11 +259,11 @@ describe('check-structure', { concurrency: true }, () => {
         'backend/Platform/TemplateApp.Platform.csproj',
         PLATFORM_PROJECT.replace(
           '</Project>',
-          '<ItemGroup><PackageReference Include="WolverineFx.RabbitMQ" Version="6.64.2" />'
+          '<ItemGroup><PackageReference Include="WolverineFx.Postgresql" Version="6.64.2" />'
             + '<PackageReference Include="WolverineFx.HealthChecks" Version="6.64.2" /></ItemGroup></Project>',
         ),
       );
-      await repo.write('backend/Infrastructure/Messaging/MessagingRegistration.cs', 'using JasperFx.CodeGeneration;\nusing Wolverine;\nusing Wolverine.RabbitMQ;\n');
+      await repo.write('backend/Infrastructure/Messaging/MessagingRegistration.cs', 'using JasperFx.CodeGeneration;\nusing Wolverine;\nusing Wolverine.Postgresql;\n');
       const result = await runGate(repo.dir);
       assert.equal(result.code, 0, result.output);
     } finally {
@@ -377,6 +369,7 @@ describe('check-structure', { concurrency: true }, () => {
     ['global using de Rebus en el código', 'backend/Shared/GlobalUsings.cs', 'global using Rebus.Bus;\n'],
     ['alias de MediatR en el código', 'backend/Features/Tasks/TaskModule.cs', 'using Bus = MediatR.IMediator;\n'],
     ['Wolverine en el host de Tasks', 'backend/Hosts/Tasks/TemplateApp.Tasks.csproj', tasksHostProject().replace('</Project>', '<ItemGroup><PackageReference Include="WolverineFx" Version="6.64.2" /></ItemGroup></Project>')],
+    ['WolverineFx.RabbitMQ en Platform, un transporte que el template no eligió', 'backend/Platform/TemplateApp.Platform.csproj', PLATFORM_PROJECT.replace('</Project>', '<ItemGroup><PackageReference Include="WolverineFx.RabbitMQ" Version="6.64.2" /></ItemGroup></Project>')],
     ['WolverineFx.RabbitMQ en el monolito', 'backend/Hosts/Monolith/TemplateApp.csproj', monolithProject('<PackageReference Include="WolverineFx.RabbitMQ" Version="6.64.2" />')],
     ['un paquete de Wolverine no elegido en Platform', 'backend/Platform/TemplateApp.Platform.csproj', PLATFORM_PROJECT.replace('</Project>', '<ItemGroup><PackageReference Include="WolverineFx.Marten" Version="6.64.2" /></ItemGroup></Project>')],
     ['WolverineFx.Postgresql en el monolito', 'backend/Hosts/Monolith/TemplateApp.csproj', monolithProject('<PackageReference Include="WolverineFx.Postgresql" Version="6.64.2" />')],
@@ -430,7 +423,6 @@ describe('check-structure', { concurrency: true }, () => {
   for (const [name, rel, content, expected] of [
     ['la librería de resiliencia en el monolito', 'backend/Hosts/Monolith/TemplateApp.csproj', monolithProject('<PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />'), /backend\/Hosts\/Monolith\/TemplateApp\.csproj \(Microsoft\.Extensions\.Http\.Resilience\)/],
     ['Polly.Core directo en Platform', 'backend/Platform/TemplateApp.Platform.csproj', PLATFORM_PROJECT.replace('</Project>', '<ItemGroup><PackageReference Include="Polly.Core" Version="8.9.1" /></ItemGroup></Project>'), /TemplateApp\.Platform\.csproj \(Polly\.Core\)/],
-    ['Polly en el gateway', 'gateway/TemplateApp.Gateway.csproj', VALID_GATEWAY_PROJECT.replace('</ItemGroup>', '<PackageReference Include="Polly" Version="8.9.1" /></ItemGroup>'), /gateway\/TemplateApp\.Gateway\.csproj \(Polly\)/],
     ['el paquete deprecado Microsoft.Extensions.Http.Polly en Directory.Build.props', 'Directory.Build.props', '<Project><ItemGroup><PackageReference Include="Microsoft.Extensions.Http.Polly" Version="10.0.0" /></ItemGroup></Project>', /Directory\.Build\.props \(Microsoft\.Extensions\.Http\.Polly\)/],
     ['Polly.Core con comillas simples y espacios en el monolito', 'backend/Hosts/Monolith/TemplateApp.csproj', monolithProject("<PackageReference Version='8.9.1' Include = 'Polly.Core' />"), /backend\/Hosts\/Monolith\/TemplateApp\.csproj \(Polly\.Core\)/],
     ['Polly en un Directory.Build.props del host de Tasks', 'backend/Hosts/Tasks/Directory.Build.props', '<Project><ItemGroup><PackageReference Include="Polly" Version="8.9.1" /></ItemGroup></Project>', /backend\/Hosts\/Tasks\/Directory\.Build\.props \(Polly\)/],
@@ -554,52 +546,40 @@ describe('check-structure', { concurrency: true }, () => {
 
   for (const [name, rel, content, message] of [
     [
-      'la API con puerto publicado',
-      'compose.yaml',
-      VALID_COMPOSE.replace('      context: ./backend\n', '      context: ./backend\n    ports:\n      - "8080:8080"\n'),
-      /el servicio api de compose\.yaml publica puertos/,
-    ],
-    [
       'un servicio nuevo de la API con puerto publicado',
       'compose.yaml',
       VALID_COMPOSE.replace('  web:\n', '  tasks:\n    ports:\n      - "8082:8080"\n  web:\n'),
       /el servicio tasks de compose\.yaml publica puertos/,
     ],
     [
-      'la API con la clave "ports" entre comillas',
+      'un servicio nuevo con la clave "ports" entre comillas',
       'compose.yaml',
-      VALID_COMPOSE.replace('      context: ./backend\n', '      context: ./backend\n    "ports":\n      - "8080:8080"\n'),
-      /el servicio api de compose\.yaml publica puertos/,
+      VALID_COMPOSE.replace('  web:\n', '  tasks:\n    "ports":\n      - "8082:8080"\n  web:\n'),
+      /el servicio tasks de compose\.yaml publica puertos/,
     ],
     [
-      'la API con puertos en forma de lista en línea',
+      'un servicio nuevo con puertos en forma de lista en línea',
       'compose.yaml',
-      VALID_COMPOSE.replace('      context: ./backend\n', '      context: ./backend\n    ports: ["8080:8080"]\n'),
-      /el servicio api de compose\.yaml publica puertos/,
+      VALID_COMPOSE.replace('  web:\n', '  tasks:\n    ports: ["8082:8080"]\n  web:\n'),
+      /el servicio tasks de compose\.yaml publica puertos/,
     ],
     [
-      'el gateway con una lista de puertos vacía',
+      'la API con una lista de puertos vacía',
       'compose.yaml',
       VALID_COMPOSE.replace('    ports:\n      - "${API_PORT:-8080}:8080"\n', '    ports: []\n'),
-      /necesita el servicio gateway con el puerto publicado/,
+      /necesita el servicio api con su puerto publicado/,
     ],
     [
-      'el gateway sin puerto publicado',
+      'la API sin puerto publicado',
       'compose.yaml',
       VALID_COMPOSE.replace('    ports:\n      - "${API_PORT:-8080}:8080"\n', ''),
-      /necesita el servicio gateway con el puerto publicado/,
+      /necesita el servicio api con su puerto publicado/,
     ],
     [
-      'nginx que reenvía directo a la API',
+      'nginx que reenvía a otro servicio',
       'frontend/nginx.conf',
-      'location /api/v1/ {\n  proxy_pass http://api:8080;\n}\n',
-      /frontend\/nginx\.conf reenvía a http:\/\/api:8080/,
-    ],
-    [
-      'un gateway que referencia el backend',
-      'gateway/TemplateApp.Gateway.csproj',
-      '<Project><ItemGroup><ProjectReference Include="../backend/Hosts/Monolith/TemplateApp.csproj" /></ItemGroup></Project>',
-      /el gateway reparte requests y no compila código de features/,
+      'location /api/v1/ {\n  proxy_pass http://tasks:8080;\n}\n',
+      /frontend\/nginx\.conf reenvía a http:\/\/tasks:8080/,
     ],
   ]) {
     it(`rechaza ${name}`, async () => {
@@ -609,7 +589,7 @@ describe('check-structure', { concurrency: true }, () => {
         await repo.write(rel, content);
         const result = await runGate(repo.dir);
         assert.equal(result.code, 1, result.output);
-        assert.match(result.output, /gateway como única entrada/);
+        assert.match(result.output, /la API como única entrada/);
         assert.match(result.output, message);
       } finally {
         await repo.cleanup();
@@ -638,7 +618,7 @@ describe('check-structure', { concurrency: true }, () => {
       await repo.write('frontend/package.json', '{}');
       const result = await runGate(repo.dir);
       assert.equal(result.code, 1, result.output);
-      assert.match(result.output, /gateway como única entrada: falta frontend\/nginx\.conf/);
+      assert.match(result.output, /la API como única entrada: falta frontend\/nginx\.conf/);
     } finally {
       await repo.cleanup();
     }

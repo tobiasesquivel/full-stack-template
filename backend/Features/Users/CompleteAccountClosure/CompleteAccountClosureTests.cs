@@ -17,13 +17,11 @@ namespace TemplateApp.Features.Users.CompleteAccountClosure;
 public sealed class CompleteAccountClosureTests : IDisposable
 {
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public CompleteAccountClosureTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public CompleteAccountClosureTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
@@ -32,10 +30,9 @@ public sealed class CompleteAccountClosureTests : IDisposable
         FailAfterSaving<UserProfile> fault = new(EntityState.Deleted, times: 1);
         IsolatedApi api = await IsolatedApi.StartAsync(
             _server,
-            _broker,
             services => services.ConfigureDbContext<UsersDbContext>((_, options) => options.AddInterceptors(fault)));
         _apis.Add(api);
-        using RecordedMeasurements finished = new(api.Pair.Monolith.Services, "TemplateApp.Users", "templateapp.account_closures.finished");
+        using RecordedMeasurements finished = new(api.Services, "TemplateApp.Users", "templateapp.account_closures.finished");
         TestSession bob = await api.SignUpAsync("bob");
         await bob.CreateProjectAsync("Mudanza");
         await bob.CreateTaskAsync("Embalar");
@@ -46,8 +43,8 @@ public sealed class CompleteAccountClosureTests : IDisposable
         Assert.Equal(1, fault.Failures);
         Assert.Equal(["completed"], finished.Values.Select(v => (string)v.Tags["templateapp.account_closure.outcome"]!));
         Assert.Equal("Completed", await AccountClosures.SagaStateAsync(api, closure));
-        Assert.Empty((await api.Pair.OwnedRowsAsync(bob.AuthId)).NonZero);
-        Assert.Equal(1, await api.Pair.Monolith.Services.CountAsync(
+        Assert.Empty((await api.Services.OwnedRowsAsync(bob.AuthId)).NonZero);
+        Assert.Equal(1, await api.Services.CountAsync(
             $"""SELECT count(*) AS "Value" FROM users."OutboxMessages" WHERE "Type" = 'users.user-deleted' AND "Payload"->>'authId' = {bob.AuthId}"""));
     }
 

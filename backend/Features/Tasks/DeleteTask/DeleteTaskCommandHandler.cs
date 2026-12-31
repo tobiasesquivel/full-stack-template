@@ -1,5 +1,6 @@
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
+using TemplateApp.Features.Auth.Contracts;
 using TemplateApp.Features.Tasks.Access;
 using TemplateApp.Features.Tasks.Persistence;
 
@@ -10,10 +11,12 @@ internal sealed partial record DeleteTaskCommand
     public sealed class Handler
     {
         private readonly TasksDbContext _db;
+        private readonly IAuthModule _auth;
 
-        public Handler(TasksDbContext db)
+        public Handler(TasksDbContext db, IAuthModule auth)
         {
             _db = db;
+            _auth = auth;
         }
 
         public async Task<ErrorOr<Success>> Handle(DeleteTaskCommand command, CancellationToken ct)
@@ -22,7 +25,7 @@ internal sealed partial record DeleteTaskCommand
             if (item is null)
                 return TaskErrors.NotFound(command.Id);
 
-            if (!command.Caller.CanAccess(item, TasksPermissions.Delete))
+            if (!await _auth.CanAccessAsync(command.CallerId, item, TasksPermissions.Delete, ct))
                 return TaskErrors.Forbidden;
 
             item.MarkDeleted();

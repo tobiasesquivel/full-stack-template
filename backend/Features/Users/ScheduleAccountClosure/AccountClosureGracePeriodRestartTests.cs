@@ -12,13 +12,11 @@ namespace TemplateApp.Features.Users.ScheduleAccountClosure;
 public sealed class AccountClosureGracePeriodRestartTests : IDisposable
 {
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public AccountClosureGracePeriodRestartTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public AccountClosureGracePeriodRestartTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
@@ -33,7 +31,7 @@ public sealed class AccountClosureGracePeriodRestartTests : IDisposable
         long pending = await AccountClosures.ScheduledTimersAsync(before);
         before.Dispose();
         _apis.Remove(before);
-        IsolatedApi after = IsolatedApi.StartOn(before.Database, _broker, before.Prefix, FastScheduledMessages.Install, settings: settings);
+        IsolatedApi after = IsolatedApi.StartOn(before.Database, FastScheduledMessages.Install, settings: settings);
         _apis.Add(after);
         TimeSpan restarted = elapsed.Elapsed;
         List<(string Fact, TimeSpan At)> seen = await AccountClosureGracePeriodTests.WatchAsync(after, closure, AccountClosureFacts.ClosureStarted, elapsed);
@@ -58,7 +56,7 @@ public sealed class AccountClosureGracePeriodRestartTests : IDisposable
 
     private async Task<IsolatedApi> StartAsync(Dictionary<string, string> settings)
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker, FastScheduledMessages.Install, settings: settings);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server, FastScheduledMessages.Install, settings: settings);
         _apis.Add(api);
         return api;
     }

@@ -84,21 +84,5 @@ public sealed class MediatorTransactionTests : IClassFixture<ApiFixture>
         });
     }
 
-#if (LABORATORIO)
-    [Fact]
-    public void TheTasksHost_LeavesTheTransactionToItsSlices()
-    {
-        HandlerGraph graph = _fixture.TasksServices.GetRequiredService<HandlerGraph>();
-
-        Assert.All(_fixture.TasksServices.GetServices<MediatorHandlerType>(), registered =>
-        {
-            HandlerChain chain = ((MessageHandler)graph.HandlerFor(MessageOf(registered.ClrType))!).Chain!;
-            Assert.Equal(MediatorTransaction.None, registered.Transaction);
-            Assert.Empty(chain.Middleware.OfType<OpenCrossContextTransaction>());
-            Assert.False(chain.Tags.ContainsKey(ModeTag));
-        });
-    }
-
-#endif
     private static Type MessageOf(Type handler) => handler.GetMethod("Handle")!.GetParameters()[0].ParameterType;
 }

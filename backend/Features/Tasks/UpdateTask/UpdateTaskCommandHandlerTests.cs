@@ -19,8 +19,8 @@ public sealed class UpdateTaskCommandHandlerTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Handle_ByTheOwner_CompletesTheTask()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
-        var owner = HandlerCalls.Caller(TasksPermissions.Create);
+        using IServiceScope scope = _fixture.Services.CreateScope();
+        string owner = HandlerCalls.Caller(TasksPermissions.Create);
         TaskResponse task = await scope.CreateTaskAsync(owner, "Antes");
 
         var updated = await scope.Handler<UpdateTaskCommand.Handler>()
@@ -33,7 +33,7 @@ public sealed class UpdateTaskCommandHandlerTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Handle_ByAStrangerWithoutPermission_IsForbidden()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
+        using IServiceScope scope = _fixture.Services.CreateScope();
         TaskResponse task = await scope.CreateTaskAsync(HandlerCalls.Caller(TasksPermissions.Create), "Ajena");
 
         var updated = await scope.Handler<UpdateTaskCommand.Handler>()

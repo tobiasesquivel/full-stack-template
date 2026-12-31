@@ -55,7 +55,6 @@ function check(root, configuration, target, build) {
   if (!tracked.ok) return tracked;
   run(root, 'dotnet', ['run', '--project', target.project, '--configuration', configuration, ...(build ? [] : ['--no-build']), '--', 'codegen', 'write'], {
     ConnectionStrings__DefaultConnection: 'Host=localhost;Database=codegen;Username=codegen;Password=codegen',
-    Messaging__RabbitMqUri: 'amqp://localhost:5672/',
   });
   toLf(path.join(root, target.generated));
   const lines = (args, status) => run(root, 'git', args).split(/\r?\n/).filter(Boolean).map((file) => `${status} ${file}`);

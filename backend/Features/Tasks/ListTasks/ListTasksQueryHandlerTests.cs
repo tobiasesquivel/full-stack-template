@@ -19,8 +19,8 @@ public sealed class ListTasksQueryHandlerTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Handle_ListsOnlyTheCallersTasks_NewestFirst()
     {
-        using IServiceScope scope = _fixture.TasksServices.CreateScope();
-        var owner = HandlerCalls.Caller(TasksPermissions.Create);
+        using IServiceScope scope = _fixture.Services.CreateScope();
+        string owner = HandlerCalls.Caller(TasksPermissions.Create);
         await scope.CreateTaskAsync(owner, "Primera");
         await scope.CreateTaskAsync(owner, "Segunda");
         await scope.CreateTaskAsync(HandlerCalls.Caller(TasksPermissions.Create), "De otro");

@@ -7,13 +7,13 @@ namespace TemplateApp.Features.Users.PublishUserEvents;
 
 internal sealed class UserEventPublisher : IEventHandler<UserDeleted>
 {
-    private readonly IntegrationEventPublisher _broker;
+    private readonly IntegrationEventPublisher _bus;
 
-    public UserEventPublisher(IntegrationEventPublisher broker)
+    public UserEventPublisher(IntegrationEventPublisher bus)
     {
-        _broker = broker;
+        _bus = bus;
     }
 
     public Task HandleAsync(UserDeleted @event, EventContext context, CancellationToken ct) =>
-        _broker.PublishAsync(new UserDeletedIntegrationEvent(@event.AuthId, @event.DeletedAt), context, ct);
+        _bus.PublishAsync(new UserDeletedIntegrationEvent(@event.AuthId, @event.DeletedAt), context, ct);
 }

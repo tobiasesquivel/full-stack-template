@@ -1,9 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using Microsoft.Extensions.DependencyInjection;
-using TemplateApp.Features.Tasks;
-using TemplateApp.Features.Tasks.DeleteOwnedTasks;
-using TemplateApp.Infrastructure.Messaging;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Hosts;
@@ -35,7 +31,7 @@ public sealed class TaskEventsTests : IClassFixture<ApiFixture>
         using (created.Payload)
             id = created.Payload!.RootElement.GetProperty("id").GetString()!;
 
-        OutboxRow row = Assert.Single(await _fixture.TasksServices.OutboxRowsAsync(id));
+        OutboxRow row = Assert.Single(await _fixture.Services.OutboxRowsAsync(id));
         Assert.Equal(("tasks.task-created", 1, 0), (row.Type, row.Version, row.Attempts));
         Assert.Equal((id, alice.AuthId), (row.Event.GetProperty("taskId").GetString(), row.Event.GetProperty("ownerId").GetString()));
         Assert.Null(row.ProcessedAt);
@@ -55,7 +51,7 @@ public sealed class TaskEventsTests : IClassFixture<ApiFixture>
         var deleted = await alice.SendAsync(HttpMethod.Delete, $"api/v1/tasks/{id}");
         Assert.Equal(HttpStatusCode.NoContent, deleted.Status);
 
-        List<OutboxRow> rows = await _fixture.TasksServices.OutboxRowsAsync(id);
+        List<OutboxRow> rows = await _fixture.Services.OutboxRowsAsync(id);
         Assert.Equal(
             ["tasks.task-created", "tasks.task-completed", "tasks.task-reopened", "tasks.task-deleted"],
             rows.Select(r => r.Type));
@@ -71,13 +67,10 @@ public sealed class TaskEventsTests : IClassFixture<ApiFixture>
         string open = await bob.CreateTaskAsync("Abierta");
         await PutAsync(bob, done, "Hecha", isCompleted: true);
 
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        await using (AsyncServiceScope scope = _fixture.TasksServices.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<DeleteOwnedTasks>().ExecuteAsync(
-                bob.AuthId, now, new EventContext(Guid.NewGuid(), OwnerTombstones.Consumer, now, now), TestContext.Current.CancellationToken);
+        await _fixture.Services.EraseTasksOfAsync(bob.AuthId);
 
-        OutboxRow doneDeleted = (await _fixture.TasksServices.OutboxRowsAsync(done)).Last();
-        OutboxRow openDeleted = (await _fixture.TasksServices.OutboxRowsAsync(open)).Last();
+        OutboxRow doneDeleted = (await _fixture.Services.OutboxRowsAsync(done)).Last();
+        OutboxRow openDeleted = (await _fixture.Services.OutboxRowsAsync(open)).Last();
         Assert.Equal(("tasks.task-deleted", true), (doneDeleted.Type, doneDeleted.Event.GetProperty("wasCompleted").GetBoolean()));
         Assert.Equal(("tasks.task-deleted", false), (openDeleted.Type, openDeleted.Event.GetProperty("wasCompleted").GetBoolean()));
     }
@@ -104,7 +97,7 @@ public sealed class TaskEventsTests : IClassFixture<ApiFixture>
 
         Assert.Equal(
             ["tasks.task-created", "tasks.task-completed"],
-            (await _fixture.TasksServices.OutboxRowsAsync(id)).Select(r => r.Type));
+            (await _fixture.Services.OutboxRowsAsync(id)).Select(r => r.Type));
     }
 
     private static async Task PutAsync(TestSession session, string id, string title, bool isCompleted)

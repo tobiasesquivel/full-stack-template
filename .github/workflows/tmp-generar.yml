@@ -1,0 +1,40 @@
+name: Temporal, generar migración y código de Wolverine
+on:
+  push:
+    branches: [t3/sacar-el-gateway-y-rabbitmq-del-template]
+permissions:
+  contents: read
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ConnectionStrings__DefaultConnection: Host=localhost;Database=codegen;Username=codegen;Password=codegen
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - run: dotnet build backend/Tests/TemplateApp.Tests.csproj -p:RunAnalyzers=false -p:EnforceCodeStyleInBuild=false -clp:ErrorsOnly
+      - if: ${{ !cancelled() }}
+        run: dotnet build TemplateApp.slnx -clp:ErrorsOnly
+      - if: ${{ !cancelled() }}
+        run: |
+          dotnet build backend/Hosts/Monolith/TemplateApp.csproj -p:RunAnalyzers=false -clp:ErrorsOnly
+          dotnet tool restore
+          cd backend
+          if ! ls Features/Tasks/Persistence/Migrations/*_StopMappingOwnerHolds.cs 2>/dev/null; then
+            dotnet ef migrations add StopMappingOwnerHolds --no-build --context TasksDbContext --project Hosts/Monolith/TemplateApp.csproj --startup-project Hosts/Monolith/TemplateApp.csproj --output-dir ../../Features/Tasks/Persistence/Migrations
+          fi
+          cd ..
+          dotnet run --project backend/Hosts/Monolith --no-build -- codegen write
+          git status --short
+          mkdir -p "$RUNNER_TEMP/out"
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/out/generado.patch"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: generado
+          path: ${{ runner.temp }}/out/
+          retention-days: 1

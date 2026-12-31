@@ -18,7 +18,7 @@ internal sealed partial record ListTasksQuery
 
         public async Task<ErrorOr<TaskListResponse>> Handle(ListTasksQuery query, CancellationToken ct)
         {
-            string ownerId = query.Caller.Id;
+            string ownerId = query.CallerId;
             var owned = _db.TaskItems.Where(t => t.OwnerId == ownerId);
             if (query.Cursor is not null)
             {

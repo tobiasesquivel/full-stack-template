@@ -110,7 +110,8 @@ public sealed partial class AccountClosureSaga : Saga
         ILogger<AccountClosureSaga> logger,
         CancellationToken ct)
     {
-        if (Participants is not null || !Accepts(Resume, logger, AccountClosureState.Holding, AccountClosureState.Releasing))
+        bool answerable = Participants?.All(participant => steps.RemoteParticipants.Contains(participant, StringComparer.Ordinal)) ?? false;
+        if (answerable || !Accepts(Resume, logger, AccountClosureState.Holding, AccountClosureState.Releasing))
             return [];
 
         Participants = [.. steps.RemoteParticipants];

@@ -8,7 +8,6 @@ public sealed class Procesos
     private static readonly IReadOnlyDictionary<string, string> DisenoSinServicios = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["ConnectionStrings__DefaultConnection"] = "Host=localhost;Database=codegen;Username=codegen;Password=codegen",
-        ["Messaging__RabbitMqUri"] = "amqp://localhost:5672/",
     };
 
     private readonly TextWriter _salida;

@@ -13,24 +13,22 @@ namespace TemplateApp.Features.Users.GetAccountClosure;
 public sealed class GetAccountClosureTests : IDisposable
 {
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public GetAccountClosureTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public GetAccountClosureTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
     public async Task TheOwnerAndASuperAdminSeeTheClosure_EvenAfterTheAccountIsGone_AndNobodyElseDoes()
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server);
         _apis.Add(api);
         TestSession bob = await api.SignUpAsync("bob");
         TestSession eve = await api.SignUpAsync("eve");
         TestSession admin = await api.SignUpAsync("admin");
-        await api.Pair.Monolith.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
+        await api.Services.SetRoleAsync(admin.UserName, "SuperAdmin", member: true);
 
         (_, Guid closure) = await AccountClosures.RequestClosureAsync(api, bob, "api/v1/users/me");
         JsonElement seenByBob = await AccountClosures.ClosureAsync(bob, closure);
@@ -54,7 +52,7 @@ public sealed class GetAccountClosureTests : IDisposable
     [Fact]
     public async Task AScheduledClosure_ReadsAsScheduledWithItsDate_AndAsCancelledOnceWithdrawn()
     {
-        IsolatedApi api = await IsolatedApi.StartAsync(_server, _broker);
+        IsolatedApi api = await IsolatedApi.StartAsync(_server);
         _apis.Add(api);
         TestSession bob = await api.SignUpAsync("bob");
         TestSession eve = await api.SignUpAsync("eve");

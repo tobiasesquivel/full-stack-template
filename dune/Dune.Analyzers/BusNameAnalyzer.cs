@@ -14,15 +14,15 @@ namespace Dune.Analyzers;
 public sealed class BusNameAnalyzer : DiagnosticAnalyzer
 {
     private const string MessagingNamespace = "TemplateApp.Infrastructure.Messaging";
-    private static readonly string[] NameParameters = { "name", "version", "exchange", "routingKey" };
+    private static readonly string[] NameParameters = { "name", "version" };
 
     private static readonly (string Method, string[] Parameters)[] Registrations =
     {
         ("AddOutboxEvent", new[] { "name", "version" }),
-        ("AddIntegrationEventPublication", new[] { "name", "version", "exchange" }),
-        ("AddIntegrationEventHandler", new[] { "name", "version", "exchange" }),
-        ("AddIntegrationCommand", new[] { "name", "version", "exchange" }),
-        ("AddSagaMessage", new[] { "name", "version", "exchange" }),
+        ("AddIntegrationEventPublication", new[] { "name", "version" }),
+        ("AddIntegrationEventHandler", new[] { "name", "version" }),
+        ("AddIntegrationCommand", new[] { "name", "version" }),
+        ("AddSagaMessage", new[] { "name", "version" }),
     };
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>

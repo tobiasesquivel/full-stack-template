@@ -3,11 +3,8 @@ using System.Text.Json;
 using JasperFx.CodeGeneration;
 using JasperFx.CodeGeneration.Model;
 using FluentValidation;
-using Microsoft.Extensions.Options;
 using Wolverine;
 using Wolverine.FluentValidation;
-using Wolverine.RabbitMQ;
-using Wolverine.RabbitMQ.Internal;
 using TemplateApp.Infrastructure.Messaging.Bus;
 using TemplateApp.Infrastructure.Messaging.Mediator;
 using TemplateApp.Infrastructure.Messaging.Sagas;
@@ -16,11 +13,6 @@ namespace TemplateApp.Infrastructure.Messaging;
 
 internal sealed class MessagingExtension : IWolverineExtension
 {
-    private static readonly TimeSpan BrokerHeartbeat = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan BrokerReplyTimeout = TimeSpan.FromSeconds(5);
-
-    private readonly MessagingOptions _options;
-    private readonly string _connectionName;
     private readonly IReadOnlyList<IntegrationEventType> _published;
     private readonly IReadOnlyList<IntegrationEventSubscription> _subscriptions;
     private readonly IReadOnlyList<IntegrationCommandType> _commands;
@@ -29,8 +21,6 @@ internal sealed class MessagingExtension : IWolverineExtension
     private readonly IReadOnlyList<MediatorHandlerType> _mediatorHandlers;
 
     public MessagingExtension(
-        IOptions<MessagingOptions> options,
-        IHostEnvironment environment,
         IEnumerable<IntegrationEventType> published,
         IEnumerable<IntegrationEventSubscription> subscriptions,
         IEnumerable<IntegrationCommandType> commands,
@@ -38,10 +28,6 @@ internal sealed class MessagingExtension : IWolverineExtension
         IEnumerable<SagaSubscription> sagaMessages,
         IEnumerable<MediatorHandlerType> mediatorHandlers)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(environment);
-        _options = options.Value;
-        _connectionName = _options.Prefix.Length > 0 ? $"{environment.ApplicationName}/{_options.Prefix}" : environment.ApplicationName;
         _published = published.ToList();
         _subscriptions = subscriptions.ToList();
         _commands = commands.ToList();
@@ -61,67 +47,50 @@ internal sealed class MessagingExtension : IWolverineExtension
         QueueFailureRules.Apply(options.Policies);
         options.Policies.Add(new MessagingChainPolicy(_mediatorHandlers.Select(handler => handler.ClrType).ToHashSet()));
 
-        RabbitMqTransportExpression rabbit = options.UseRabbitMq(_options.RabbitMqUri!)
-            .AutoProvision()
-            .DisableSystemRequestReplyQueueDeclaration()
-            .ConfigureConnection(connection =>
-            {
-                connection.ClientProvidedName = _connectionName;
-                connection.RequestedHeartbeat = BrokerHeartbeat;
-                connection.ContinuationTimeout = BrokerReplyTimeout;
-            })
-            .ConfigureChannelCreation(channel =>
-            {
-                channel.PublisherConfirmationsEnabled = true;
-                channel.PublisherConfirmationTrackingEnabled = true;
-            });
+        MessageQueues queues = new(_subscriptions, _sagaMessages);
         foreach (IntegrationEventSubscription subscription in _subscriptions)
         {
-            IntegrationEventNaming.Register(subscription.Event);
-            options.RegisterMessageType(subscription.Event.ClrType, subscription.Event.Name);
-            Listen(options, rabbit, subscription.Event, subscription.Queue).ProcessInline();
+            Listen(options, subscription.Event, subscription.Queue);
             options.AddMessageHandler(subscription.Event.ClrType, CreateHandler(subscription));
         }
+
+        foreach (SagaType saga in _sagas)
+            options.Discovery.IncludeType(saga.ClrType);
+
+        foreach (SagaSubscription subscription in _sagaMessages)
+        {
+            IntegrationEnvelopeCheck.Expect(subscription.Message);
+            Listen(options, subscription.Message, subscription.Queue);
+        }
+
+        HashSet<Type> checkedMessages = _sagaMessages.Select(subscription => subscription.Message.ClrType).ToHashSet();
+        options.Policies.AddMiddleware(typeof(IntegrationEnvelopeCheck), chain => checkedMessages.Contains(chain.MessageType));
 
         foreach (IntegrationEventType type in _published)
         {
             IntegrationEventNaming.Register(type);
-            rabbit.DeclareExchange(Named(type.Exchange), exchange => exchange.ExchangeType = ExchangeType.Direct);
-            options.PublishMessage(type.ClrType).ToRabbitRoutingKey(Named(type.Exchange), type.Name).SendInline();
+            if (queues.Of(type) is { } queue)
+                options.PublishMessage(type.ClrType).ToLocalQueue(queue);
+        }
+
+        foreach (IntegrationCommandType command in _commands)
+        {
+            IntegrationEventNaming.Register(command.Command);
+            if (queues.Of(command.Command) is { } queue)
+                options.PublishMessage(command.Command.ClrType)
+                    .To(new Uri($"local://{queue}"))
+                    .CustomizeOutgoing(envelope => Stamp(envelope, command.Command));
         }
 
         foreach (MediatorHandlerType handler in _mediatorHandlers)
             IncludeMediatorHandler(options, handler.ClrType);
-
-        if (_sagas.Count > 0)
-            ConfigureSagas(options, rabbit);
     }
 
-    private void ConfigureSagas(WolverineOptions options, RabbitMqTransportExpression rabbit)
+    private static void Listen(WolverineOptions options, IntegrationEventType message, string queue)
     {
-        foreach (SagaType saga in _sagas)
-            options.Discovery.IncludeType(saga.ClrType);
-
-        HashSet<Type> checkedMessages = [];
-        foreach (SagaSubscription subscription in _sagaMessages)
-        {
-            IntegrationEnvelopeCheck.Expect(subscription.Message);
-            checkedMessages.Add(subscription.Message.ClrType);
-            Listen(options, rabbit, subscription.Message, subscription.Queue).UseDurableInbox();
-        }
-
-        options.Policies.AddMiddleware(typeof(IntegrationEnvelopeCheck), chain => checkedMessages.Contains(chain.MessageType));
-
-        foreach (IntegrationCommandType command in _commands)
-        {
-            IntegrationEventType type = command.Command;
-            IntegrationEventNaming.Register(type);
-            rabbit.DeclareExchange(Named(type.Exchange), exchange => exchange.ExchangeType = ExchangeType.Direct);
-            options.PublishMessage(type.ClrType)
-                .ToRabbitRoutingKey(Named(type.Exchange), type.Name)
-                .UseDurableOutbox()
-                .CustomizeOutgoing(envelope => Stamp(envelope, type));
-        }
+        IntegrationEventNaming.Register(message);
+        options.RegisterMessageType(message.ClrType, message.Name);
+        options.LocalQueue(queue).UseDurableInbox().Sequential();
     }
 
     private static void IncludeMediatorHandler(WolverineOptions options, Type handler)
@@ -138,28 +107,12 @@ internal sealed class MessagingExtension : IWolverineExtension
             options.CodeGeneration.AlwaysUseServiceLocationFor(dependency);
     }
 
-    private RabbitMqListenerConfiguration Listen(WolverineOptions options, RabbitMqTransportExpression rabbit, IntegrationEventType message, string queue)
-    {
-        string named = Named(queue);
-        IntegrationEventNaming.Register(message);
-        rabbit.DeclareQueue(named, declared =>
-        {
-            declared.QueueType = QueueType.quorum;
-            declared.Arguments["x-single-active-consumer"] = true;
-        });
-        rabbit.BindExchange(Named(message.Exchange), ExchangeType.Direct).ToQueue(named, message.Name);
-        return options.ListenToRabbitQueue(named)
-            .DeadLetterQueueing(new DeadLetterQueue($"{named}.dlq") { ConfigureQueue = dlq => dlq.QueueType = QueueType.quorum });
-    }
-
     private static void Stamp(Envelope envelope, IntegrationEventType type)
     {
         envelope.Headers[MessageHeaders.MessageId] = envelope.Id.ToString("D");
         envelope.Headers[MessageHeaders.Version] = type.Version.ToString(CultureInfo.InvariantCulture);
         envelope.Headers[MessageHeaders.OccurredAt] = (envelope.SentAt == default ? DateTimeOffset.UtcNow : envelope.SentAt).ToString("O", CultureInfo.InvariantCulture);
     }
-
-    private string Named(string identifier) => _options.Prefix.Length > 0 ? $"{_options.Prefix}-{identifier}" : identifier;
 
     private static Wolverine.Runtime.Handlers.MessageHandler CreateHandler(IntegrationEventSubscription subscription) =>
         (Wolverine.Runtime.Handlers.MessageHandler)Activator.CreateInstance(

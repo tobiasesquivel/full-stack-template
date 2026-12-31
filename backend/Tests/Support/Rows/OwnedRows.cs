@@ -10,5 +10,5 @@ internal sealed class OwnedRows
 
     public long this[string table] => _byTable.TryGetValue(table, out long rows)
         ? rows
-        : throw new KeyNotFoundException($"No context of these hosts erases {table} with its owner. They erase: {string.Join(", ", _byTable.Keys)}.");
+        : throw new KeyNotFoundException($"No context of this host erases {table} with its owner. They erase: {string.Join(", ", _byTable.Keys)}.");
 }

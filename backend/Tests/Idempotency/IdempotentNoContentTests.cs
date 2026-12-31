@@ -13,13 +13,11 @@ namespace TemplateApp.Tests.Idempotency;
 public sealed class IdempotentNoContentTests : IDisposable
 {
     private readonly string _server;
-    private readonly Uri _broker;
     private readonly List<IsolatedApi> _apis = [];
 
-    public IdempotentNoContentTests(PostgresFixture postgres, RabbitMqFixture rabbit)
+    public IdempotentNoContentTests(PostgresFixture postgres)
     {
         _server = postgres.ConnectionString;
-        _broker = rabbit.Uri;
     }
 
     [Fact]
@@ -28,7 +26,6 @@ public sealed class IdempotentNoContentTests : IDisposable
         CapturedLogs logs = new();
         IsolatedApi api = await IsolatedApi.StartAsync(
             _server,
-            _broker,
             services => services.AddSingleton<ILoggerFactory>(new LoggerFactory([logs])),
             kestrel: true);
         _apis.Add(api);

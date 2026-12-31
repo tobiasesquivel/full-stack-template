@@ -64,7 +64,7 @@ public sealed class CheckSessionTests : IClassFixture<ApiFixture>
 
     private async Task<HttpResponseMessage> CheckAsync(string userId, Guid sessionId)
     {
-        using HttpClient monolith = _fixture.CreateMonolithClient();
+        using HttpClient monolith = _fixture.CreateClient();
         return await monolith.PostAsJsonAsync(
             "internal/v1/session-checks",
             new { userId, sessionId },

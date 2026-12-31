@@ -17,12 +17,6 @@ public sealed class RouteAmbiguityTests : IClassFixture<ApiFixture>
     public void TheMonolith_HasNoTwoRoutesThatCanServeTheSameRequest() =>
         Assert.Empty(Ambiguous(_fixture.Services));
 
-#if (LABORATORIO)
-    [Fact]
-    public void TheTasksHost_HasNoTwoRoutesThatCanServeTheSameRequest() =>
-        Assert.Empty(Ambiguous(_fixture.TasksServices));
-
-#endif
     [Theory]
     [InlineData("/x/{id:guid}", "/x/{legacyId:guid:regex(^ab{{2}}$)}")]
     [InlineData("/x/{id:guid}", "/x/{prefix}-{suffix}")]

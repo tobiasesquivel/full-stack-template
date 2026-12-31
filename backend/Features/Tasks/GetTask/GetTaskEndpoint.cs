@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using ErrorOr;
-using TemplateApp.Features.Tasks.Access;
 using TemplateApp.Shared.Http;
 using Wolverine;
 
@@ -13,11 +12,10 @@ internal static class GetTaskEndpoint
     private static async Task<IResult> HandleAsync(
         Guid id,
         IMessageBus bus,
-        TaskAccess access,
         ClaimsPrincipal user,
         CancellationToken ct)
     {
-        var command = new GetTaskQuery(access.CallerOf(user), id);
+        var command = new GetTaskQuery(user.GetCallerId(), id);
         var result = await bus.InvokeAsync<ErrorOr<TaskResponse>>(command, ct);
         return ApiResults.ToResult(result, value => Results.Ok(value));
     }

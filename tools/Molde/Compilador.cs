@@ -220,7 +220,7 @@ public sealed partial class Compilador
         ILookup<bool, string> fuentes = partes[false].Select(fuente => fuente.Trim('"')).ToLookup(fuente =>
         {
             string completa = Path.GetFullPath(Path.Combine(carpeta, fuente));
-            return _proyecto.CarpetasDeCodigo.Any(raiz => completa.StartsWith(raiz + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) && !completa.StartsWith(obj, StringComparison.OrdinalIgnoreCase);
+            return completa.StartsWith(_proyecto.Backend + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && !completa.StartsWith(obj, StringComparison.OrdinalIgnoreCase);
         });
         ExigirMismasFuentes(ensamblado, fuentes[true]);
 

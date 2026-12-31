@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using ErrorOr;
-using TemplateApp.Features.Tasks.Access;
 using TemplateApp.Shared.Http;
 using Wolverine;
 
@@ -12,13 +11,12 @@ internal static class ListTasksEndpoint
 
     private static async Task<IResult> HandleAsync(
         IMessageBus bus,
-        TaskAccess access,
         ClaimsPrincipal user,
         string? cursor = null,
         int pageSize = 20,
         CancellationToken ct = default)
     {
-        var command = new ListTasksQuery(access.CallerOf(user), cursor, pageSize);
+        var command = new ListTasksQuery(user.GetCallerId(), cursor, pageSize);
         var result = await bus.InvokeAsync<ErrorOr<TaskListResponse>>(command, ct);
         return ApiResults.ToResult(result, value => Results.Ok(value));
     }
