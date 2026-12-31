@@ -44,6 +44,21 @@ public sealed class TandaTests : IDisposable
         Assert.Contains("inicializar va solo", errores, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Ejecutar_ConOtroMoldeCorriendoEnElProyecto_FallaSinEscribir()
+    {
+        string obj = Directory.CreateDirectory(Path.Combine(_raiz, "backend", "obj")).FullName;
+        using (new FileStream(Path.Combine(obj, "molde.turno"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            (int codigo, string errores) = Ejecutar("feature", "Invoices");
+
+            Assert.Equal(1, codigo);
+            Assert.Contains("ya hay otro molde corriendo", errores, StringComparison.Ordinal);
+        }
+
+        Assert.False(Directory.Exists(Path.Combine(_raiz, "backend", "Features")));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_raiz))

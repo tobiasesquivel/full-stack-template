@@ -53,6 +53,7 @@ internal sealed class AuthFeature : IFeature
         services.AddMediatorHandler<RegisterUser.RegisterUserCommand.Handler>(MediatorTransaction.Atomic);
         services.AddSingleton<IValidator<RegisterUser.RegisterUserCommand>, RegisterUser.RegisterUserCommandValidator>();
         services.AddMediatorHandler<OpenSession.OpenSessionCommand.Handler>(MediatorTransaction.None);
+        services.AddSingleton<IValidator<OpenSession.OpenSessionCommand>, OpenSession.OpenSessionCommandValidator>();
         services.AddMediatorHandler<CloseSession.CloseSessionCommand.Handler>(MediatorTransaction.None);
         services.AddMediatorHandler<CheckSession.CheckSessionCommand.Handler>(MediatorTransaction.None);
         services.AddMediatorHandler<DeclarePermissions.DeclarePermissionsCommand.Handler>(MediatorTransaction.Atomic);

@@ -242,9 +242,11 @@ export function actionFor(uses) {
   const name = uses.split('@')[0];
   const actions = {
     'actions/checkout': () => 'el proyecto ya está en la carpeta de trabajo',
-    'actions/setup-dotnet': ({ withs }) => {
-      const wanted = withs['dotnet-version'];
-      const installed = spawnSync('dotnet', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' }).stdout.trim();
+    'actions/setup-dotnet': ({ withs, root }) => {
+      const pinned = withs['global-json-file'];
+      const wanted = pinned ? JSON.parse(readFileSync(path.join(root, pinned), 'utf8')).sdk.version : withs['dotnet-version'];
+      const version = spawnSync('dotnet', ['--version'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' });
+      const installed = version.status === 0 ? version.stdout.trim() : 'ninguno que sirva';
       if (wanted && installed !== String(wanted)) throw new Error(`el workflow pide el SDK ${wanted} y el ejecutor tiene ${installed}`);
       return `SDK ${installed}`;
     },

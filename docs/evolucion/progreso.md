@@ -152,6 +152,10 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 
 Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
+- `EmailIndex`, el índice no único que Identity crea sobre `NormalizedEmail`, quedó de más desde que existe `UniqueEmailIndex`: cada alta mantiene los dos. Se borra con una migración `Contract` en el release siguiente al que crea el único. Visto en la revisión del 2026-12-31. Sin paso asignado.
+- `Messaging:RabbitMqUri` y `Services:*:BaseAddress` tienen un valor de `localhost` en el `appsettings.json` de los dos hosts: producción sin esas variables busca en `localhost` en vez de decir qué falta, como pasaba con la conexión a la base. Visto al traer las mejoras de un proyecto (2026-12-31). Sin paso asignado.
+- El contrato de la API no tiene una copia versionada que avise cuando cambia. Un proyecto creado desde el template ya lo tiene (documento OpenAPI de `v1` y un test que lo compara). Traerlo toca cada endpoint, las plantillas de Molde y `inicializar`, que tendría que regenerar la copia en cada proyecto nuevo. Sin paso asignado.
+- Varios consumidores del mismo evento: un proyecto creado desde el template lo resolvió con una cola por consumidor, sin RabbitMQ. Acá no se comprobó qué pasa con dos consumidores del mismo evento. Espera la decisión sobre RabbitMQ. Sin paso asignado.
 - "Decidir con un dato de otra feature del mismo proceso" (`FOR SHARE` dentro de la transacción del comando) no tiene un caso en el template: la referencia decide entre `Tasks` y `Projects`, que corren en procesos distintos. Se midió con el test del proyecto A de la ronda 1 (verde con `FOR SHARE`, rojo sin él), que no viaja. Salida posible: un caso con dos features del monolito y su test de la carrera. Visto en P3 (revisión, medio). Sin paso asignado.
 - `tools/Molde` no genera un test de plan de consulta para un listado keyset (como `ListTasksPlanTests` del template): el índice de un listado nuevo no tiene verificación. `QueryPlan` ya viaja para escribirlo a mano. Salida posible: que `query --listado` y `feature --con-dueño` generen el índice y su test de plan. Visto en P4. Sin paso asignado.
 - `.github/backend-test-timings.json` viaja al proyecto con los nombres de los tests del laboratorio (los de Tasks y Projects incluidos). No rompe nada: el reparto en shards los ignora si no existen. Visto en P4. Sin paso asignado.
@@ -444,6 +448,29 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 - Un nombre de proyecto tiene que usar solo letras ASCII, dígitos y puntos, y empezar con letra (investigación de T7, sección 1.4): `-n 東京` deja vacío el nombre en minúsculas y Compose no arranca (revisión de T7, ronda 3, bajo), `-n Acme.Identité` compila pero `check-host-items` y `check-codegen` rechazan la `é` (ronda 12), y un segmento que es palabra reservada de C# (`-n Acme.event`) no compila (ronda 13). `dotnet new` no valida el nombre; el `AGENTS.md` generado lo dice. Salida posible: que `tools/Molde inicializar` (T8) lo valide; con guion (`-n My-App`) los archivos quedan `My_App.*` y la solución los encuentra, pero no se compiló ni se probó ese caso. Visto en T7. Resuelto en T8: `inicializar` lee el nombre de `fst.json` y lo rechaza antes de tocar nada (`NombresTests`, con `東京`, `Acme.Identité`, `My-App` y `Acme.event`).
 
 ## Cierres
+
+### Mejoras traídas de un proyecto creado desde el template — 2026-12-31
+- Estado: PR #150, sin mergear.
+- Enseñado: nada todavía; es un traspaso de mejoras, no un paso del plan.
+- Preguntas: ninguna.
+- Qué cambió:
+  - **Molde.** Compila con el compilador directo, con los argumentos que MSBuild informa una vez y quedan en `backend/obj/molde/`. La migración y el código de Wolverine salen de un solo proceso. Se corre con `node tools/molde.mjs`.
+  - **Plataforma.** .NET 10.0.16 y SDK 10.0.405; los Dockerfile compilan sin emular.
+  - **CI.** Acciones fijadas por commit, permisos de solo lectura por defecto y SDK desde `global.json`.
+  - **DUNE0018.** Acepta `MigrationTypeChange` declarado con su motivo.
+  - **Fallas heredadas.** Mail único por índice, login sin un campo responde 400, y producción sin conexión a la base lo dice al arrancar.
+- Decisiones: siete filas del 2026-12-31 en `docs/decisions.tsv`.
+- Revisión independiente (Codex `gpt-6.3-astra`, esfuerzo alto), ronda 1: no aprobó, con 2 altos, 4 medios y 2 bajos. Aplicados 7. Queda en Pendientes el índice `EmailIndex`, que se borra en un release posterior.
+- Ronda 2: no aprobó, con 1 alto y 2 medios, los tres aplicados con su prueba. Molde guarda el snapshot recién cuando lo va a reemplazar, un segundo Molde en el mismo proyecto avisa y no escribe, y la fecha en el nombre del archivo solo se ignora para `MigrationTypeChange`.
+- Ronda 3, sobre esos arreglos: 1 medio, aplicado con dos pruebas. Al deshacer, Molde devuelve solo los snapshots que él reemplazó, también si alguien creó o borró el archivo durante la corrida.
+- Evidencia:
+  - Rojo antes de verde: sin los arreglos fallan los 6 casos nuevos de cuentas. El de producción pasaba sin el arreglo porque leía el `appsettings.json` del gateway; corregido, falla en los dos hosts con la configuración vieja.
+  - Molde: `main` y la rama generan las mismas 12 piezas, con diferencia solo en la versión de EF anotada. 9 min 58 s contra 5 min 23 s en total. La primera pieza de la carpeta tarda más que antes (150 s contra 105 s), porque prepara la compilación.
+  - Proyecto generado (antes de la revisión): build, 171/171 tests, `check-codegen` y gates `PASS`. Una pieza que no compila deja la carpeta como estaba.
+  - Molde 163/163 y Dune 483/483.
+  - Molde con dos procesos, en una copia del template: antes fallaba siempre, porque DUNE0032 se quejaba al listar las reglas sobre un archivo vacío. Con el arreglo genera la pieza. Con una biblioteca compartida cambiada que rompe `Tasks`, la caché sin el arreglo daba la pieza por buena (salida 0); con el arreglo frena con el error de `Tasks`.
+  - `check-all` local: `FAIL` en `dotnet-test`, por tiempo y con la PC sin memoria libre; las etapas siguientes quedaron `NOT_RUN`. e2e: `NOT_RUN`.
+  - CI, corrida 1: 16 controles `PASS`; falló el shard 3 porque `PerFeatureContextsTransitionTests` lista las migraciones esperadas y faltaba la nueva. Corregido: 5/5 local. Corrida 2 (`6b3dcda`): 18 de 18 `PASS`.
 
 ### Paso P4 — 2026-12-01
 - Enseñado: modo autónomo: sin explicación previa.

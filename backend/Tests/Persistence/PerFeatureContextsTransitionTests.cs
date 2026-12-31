@@ -19,7 +19,7 @@ public sealed class PerFeatureContextsTransitionTests : IClassFixture<ApiFixture
     private const string Owner = "owner-transition";
     private static readonly (string Schema, string[] Migrations)[] ContextMigrations =
     [
-        ("auth", ["_InitialCreate", "_MoveAuthToSchema", "_AddAccountClosures"]),
+        ("auth", ["_InitialCreate", "_MoveAuthToSchema", "_AddAccountClosures", "_AddUniqueEmailIndex"]),
         ("users", ["_InitialCreate", "_MoveUsersToSchema", "_AddOutboxMessages", "_AddAccountClosure", "_AddAccountClosureSagas", "_AddAccountClosureGracePeriods", "_ProtectAccountClosureHistory", "_AddAccountClosureParticipants", "_TranslateAccountClosureStates"]),
         ("tasks", ["_InitialCreate", "_MoveTasksToSchema", "_AddTaskProjectId", "_AddTaskProjectIdIndex", "_AddOutboxMessages", "_AddInboxMessages", "_AddDeletedOwners", "_AddOwnerHolds", "_AddReleasedClosures", "_ContractXminTaskVersion", "_AddTaskVersion"]),
         ("platform", ["_InitialCreate", "_MovePlatformToSchema"]),

@@ -269,8 +269,10 @@ public sealed class TransactionOwnerAnalyzerTests
         Assert.Single(Locations(diagnostics));
     }
 
-    [Fact]
-    public async Task AnExemptionWrittenInAnotherPartOfAPartialFeatureClass_DoesNotExempt()
+    [Theory]
+    [InlineData("Registration.cs")]
+    [InlineData("20261231000000_InvoicesFeature.cs")]
+    public async Task AnExemptionWrittenInAnotherPartOfAPartialFeatureClass_DoesNotExempt(string otherPart)
     {
         var diagnostics = await AnalyzeAsync(
             (ExemptionFixture.Path, ExemptionFixture.Source),
@@ -283,7 +285,7 @@ public sealed class TransactionOwnerAnalyzerTests
                         MessagingRegistration.AddMediatorHandler<IssueInvoice.IssueInvoiceCommand.Handler>(services, MediatorTransaction.None);
                 }
                 """),
-            ("backend/Features/Invoices/Registration.cs", """
+            ($"backend/Features/Invoices/{otherPart}", """
                 using TemplateApp.Shared.Architecture;
                 namespace TemplateApp.Features.Invoices;
                 [DuneExemption(DuneCheck.TransactionOwner, "En otra parte de la clase no cuenta.")]

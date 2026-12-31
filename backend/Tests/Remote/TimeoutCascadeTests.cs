@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 using TemplateApp.Infrastructure.Http.Remote;
+using TemplateApp.Tests.Support;
 
 namespace TemplateApp.Tests.Remote;
 
@@ -12,15 +13,13 @@ public sealed partial class TimeoutCascadeTests
 
     private static readonly TimeSpan NginxDefaultReadTimeout = TimeSpan.FromSeconds(60);
 
-    private static readonly string Root = FindRoot();
-
     [Theory]
     [InlineData("backend/Hosts/Monolith/appsettings.json", "Tasks")]
     [InlineData("backend/Hosts/Tasks/appsettings.json", "Monolith")]
     public void EachLevelGivesUpBeforeTheLevelThatCallsIt(string settings, string service)
     {
         RemoteServiceOptions client = new ConfigurationBuilder()
-            .AddJsonFile(Path.Combine(Root, settings))
+            .AddJsonFile(Path.Combine(RepositoryRoot.Path, settings))
             .Build()
             .GetSection($"{RemoteServiceOptions.Section}:{service}")
             .Get<RemoteServiceOptions>()!;
@@ -40,7 +39,7 @@ public sealed partial class TimeoutCascadeTests
     [Fact]
     public void ComposeDoesNotOverrideTheTimeouts()
     {
-        string compose = File.ReadAllText(Path.Combine(Root, "compose.yaml"));
+        string compose = File.ReadAllText(Path.Combine(RepositoryRoot.Path, "compose.yaml"));
 
         Assert.DoesNotMatch(ComposeTimeoutOverride(), compose);
     }
@@ -48,7 +47,7 @@ public sealed partial class TimeoutCascadeTests
     private static Dictionary<string, TimeSpan> GatewayActivityTimeouts()
     {
         using JsonDocument gateway = JsonDocument.Parse(
-            File.ReadAllText(Path.Combine(Root, "gateway", "appsettings.json")),
+            File.ReadAllText(Path.Combine(RepositoryRoot.Path, "gateway", "appsettings.json")),
             new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         return gateway.RootElement.GetProperty("ReverseProxy").GetProperty("Clusters").EnumerateObject()
             .ToDictionary(
@@ -61,21 +60,10 @@ public sealed partial class TimeoutCascadeTests
 
     private static TimeSpan NginxReadTimeout()
     {
-        Match setting = NginxReadTimeoutSetting().Match(File.ReadAllText(Path.Combine(Root, "frontend", "nginx.conf")));
+        Match setting = NginxReadTimeoutSetting().Match(File.ReadAllText(Path.Combine(RepositoryRoot.Path, "frontend", "nginx.conf")));
         return setting.Success
             ? TimeSpan.FromSeconds(int.Parse(setting.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
             : NginxDefaultReadTimeout;
-    }
-
-    private static string FindRoot()
-    {
-        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "TemplateApp.slnx")))
-                return directory.FullName;
-        }
-
-        throw new InvalidOperationException("TemplateApp.slnx not found above the test output.");
     }
 
     [GeneratedRegex(@"proxy_read_timeout\s+(\d+)s?\s*;")]

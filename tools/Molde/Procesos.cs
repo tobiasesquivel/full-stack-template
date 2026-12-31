@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace Molde;
 
@@ -30,12 +31,25 @@ public sealed class Procesos
     public (int Codigo, string Salida) Capturar(string carpeta, string archivo, params string[] argumentos)
     {
         _salida.WriteLine($"> {archivo} {string.Join(' ', argumentos)}");
-        using Process proceso = Process.Start(Preparar(carpeta, archivo, argumentos, redirigir: true))
-            ?? throw new MoldeException($"no pude arrancar {archivo}");
+        return Capturar(carpeta, null, archivo, argumentos);
+    }
+
+    public (int Codigo, string Salida) Capturar(string carpeta, IReadOnlyDictionary<string, string>? entorno, string archivo, params string[] argumentos)
+    {
+        using Process proceso = Arrancar(carpeta, entorno, archivo, argumentos);
         Task<string> salida = proceso.StandardOutput.ReadToEndAsync();
         Task<string> errores = proceso.StandardError.ReadToEndAsync();
         proceso.WaitForExit();
         return (proceso.ExitCode, salida.GetAwaiter().GetResult() + errores.GetAwaiter().GetResult());
+    }
+
+    public Process Arrancar(string carpeta, IReadOnlyDictionary<string, string>? entorno, string archivo, params string[] argumentos)
+    {
+        ProcessStartInfo inicio = Preparar(carpeta, archivo, argumentos, redirigir: true);
+        foreach ((string clave, string valor) in entorno ?? new Dictionary<string, string>(StringComparer.Ordinal))
+            inicio.Environment[clave] = valor;
+
+        return Process.Start(inicio) ?? throw new MoldeException($"no pude arrancar {archivo}");
     }
 
     private static ProcessStartInfo Preparar(string carpeta, string archivo, string[] argumentos, bool redirigir)
@@ -44,9 +58,16 @@ public sealed class Procesos
         {
             WorkingDirectory = carpeta,
             UseShellExecute = false,
+            RedirectStandardInput = redirigir,
             RedirectStandardOutput = redirigir,
             RedirectStandardError = redirigir,
         };
+        if (redirigir)
+        {
+            inicio.StandardOutputEncoding = Encoding.UTF8;
+            inicio.StandardErrorEncoding = Encoding.UTF8;
+        }
+
         foreach (string argumento in argumentos)
             inicio.ArgumentList.Add(argumento);
 

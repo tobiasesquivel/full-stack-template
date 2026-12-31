@@ -1,5 +1,6 @@
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using TemplateApp.Features.Auth.Access;
 using TemplateApp.Features.Auth.Contracts;
 using TemplateApp.Features.Auth.Domain;
@@ -37,7 +38,20 @@ internal sealed partial record RegisterUserCommand
 
             AppIdentityUser identity = new() { UserName = userName, Email = email };
 
-            IdentityResult created = await _users.CreateAsync(identity, command.Password);
+            IdentityResult created;
+            try
+            {
+                created = await _users.CreateAsync(identity, command.Password);
+            }
+            catch (DbUpdateException exception) when (AccountUniqueness.IsEmailTaken(exception))
+            {
+                return AuthErrors.EmailAlreadyExists;
+            }
+            catch (DbUpdateException exception) when (AccountUniqueness.IsUserNameTaken(exception))
+            {
+                return AuthErrors.UserNameAlreadyExists;
+            }
+
             if (!created.Succeeded)
                 return MapIdentityErrors(created);
 

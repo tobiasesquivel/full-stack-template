@@ -9,4 +9,5 @@ public enum DuneCheck
     OwnedResourceAccess,
     ConcurrencyToken,
     ClosureParticipant,
+    MigrationTypeChange,
 }

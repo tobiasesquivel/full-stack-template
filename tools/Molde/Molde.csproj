@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Plantillas/**/*.txt" LogicalName="Plantillas/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="Captura.targets" LogicalName="Captura.targets" />
   </ItemGroup>
 
 </Project>

@@ -10,7 +10,7 @@ Crea un repositorio desde la copia completa mediante la opción GitHub **Use thi
 
 ## Preparar herramientas y secrets
 
-Instala SDK .NET 10.0.401, Node 26.7 y Docker con Compose v2 y soporte de contenedores Linux. Las versiones Microsoft runtime y paquetes son 10.0.12. Angular está fijado en 22.2.1. Respeta `global.json` y `frontend/package-lock.json`.
+Instala SDK .NET 10.0.405, Node 26.7 y Docker con Compose v2 y soporte de contenedores Linux. Las versiones Microsoft runtime y paquetes son 10.0.16. Angular está fijado en 22.2.1. Respeta `global.json` y `frontend/package-lock.json`.
 
 Para ejecutar el backend fuera de Compose, configura `ConnectionStrings__DefaultConnection` en el entorno del proceso. La conexión debe apuntar a PostgreSQL con una base y credenciales reales. Los dos guiones bajos representan la jerarquía de configuración ASP.NET. No hay secrets de respaldo en appsettings. La sesión no necesita una clave propia: la cookie la cifra Data Protection de ASP.NET Core con sus claves. `DataProtection:KeysDirectory` elige la carpeta de esas claves. Sin ese valor, ASP.NET Core usa la carpeta del perfil del usuario, que sobrevive entre corridas locales. `Session:AbsoluteExpirationDays` y `Session:IdleTimeoutMinutes` fijan el vencimiento absoluto y la inactividad. `Otel:Endpoint` (o `OTEL_EXPORTER_OTLP_ENDPOINT`, que tiene prioridad) es la URL del collector OTLP; sin valor, usa `http://localhost:4318`.
 

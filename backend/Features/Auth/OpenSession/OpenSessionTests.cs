@@ -114,6 +114,23 @@ public sealed class OpenSessionTests : IClassFixture<ApiFixture>
         Assert.False(attempt.Cookies.ContainsKey(TestAccounts.SessionCookieName));
     }
 
+    [Theory]
+    [InlineData("""{"password":"x"}""", "UserName")]
+    [InlineData("""{"userName":null,"password":"x"}""", "UserName")]
+    [InlineData("""{"userName":"alice"}""", "Password")]
+    public async Task Login_WithoutAField_Returns400_NamingTheField(string body, string field)
+    {
+        TestSession attempt = new(_fixture.CreateIsolatedClient(
+            new Dictionary<string, string> { ["AuthRateLimiting:PermitLimit"] = "100" },
+            out _));
+        await attempt.CsrfAsync();
+
+        SessionResponse rejected = await attempt.SendRawAsync(HttpMethod.Post, "api/v1/auth/login", body, "application/json");
+
+        JsonElement problem = ProblemAssert.Problem(rejected, HttpStatusCode.BadRequest, "Validation.Failed");
+        Assert.Equal([field], problem.GetProperty("errors").EnumerateObject().Select(error => error.Name).ToArray());
+    }
+
     private const string Outcome = "templateapp.auth.login.outcome";
 
     private static async Task<HttpStatusCode> LoginAsync(HttpClient client, string userName, string password)

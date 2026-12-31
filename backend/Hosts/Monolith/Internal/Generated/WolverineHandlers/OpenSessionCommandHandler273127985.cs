@@ -32,6 +32,10 @@ namespace Internal.Generated.WolverineHandlers
             var sessions = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TemplateApp.Features.Auth.Access.Sessions>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var userManagerOfAppIdentityUser = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<TemplateApp.Features.Auth.Persistence.AppIdentityUser>>(serviceScope.ServiceProvider);
+            // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
+            var failureActionOfOpenSessionCommand = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Wolverine.FluentValidation.IFailureAction<TemplateApp.Features.Auth.OpenSession.OpenSessionCommand>>(serviceScope.ServiceProvider);
+            // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
+            var validatorOfOpenSessionCommand = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<FluentValidation.IValidator<TemplateApp.Features.Auth.OpenSession.OpenSessionCommand>>(serviceScope.ServiceProvider);
             
             /*
             * Concrete type TemplateApp.Features.Auth.Persistence.AuthDbContext is not public, so requires service location
@@ -48,6 +52,7 @@ namespace Internal.Generated.WolverineHandlers
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "TemplateApp.Features.Auth.OpenSession.OpenSessionCommand.Handler");
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "TemplateApp.Features.Auth.OpenSession.OpenSessionCommand.Handler");
+            await Wolverine.FluentValidation.Internals.FluentValidationExecutor.ExecuteOne<TemplateApp.Features.Auth.OpenSession.OpenSessionCommand>(validatorOfOpenSessionCommand, failureActionOfOpenSessionCommand, openSessionCommand).ConfigureAwait(false);
             var handler = new TemplateApp.Features.Auth.OpenSession.OpenSessionCommand.Handler(userManagerOfAppIdentityUser, sessions, authModule, usersModule, authMetrics);
             
             // The actual message execution

@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace Molde;
 
 public static class Plantillas
@@ -21,19 +19,20 @@ public static class Plantillas
         return texto;
     }
 
-    public static bool Existe(string plantilla) => Recurso(plantilla) is not null;
+    public static bool Existe(string plantilla) => NombreDe(plantilla) is not null;
 
-    private static string? Recurso(string plantilla) =>
-        typeof(Plantillas).Assembly.GetManifestResourceNames()
-            .FirstOrDefault(n => string.Equals(n.Replace('\\', '/'), "Plantillas/" + plantilla + ".txt", StringComparison.Ordinal));
-
-    private static string Leer(string plantilla)
+    public static string Recurso(string nombre)
     {
-        Assembly assembly = typeof(Plantillas).Assembly;
-        string recurso = Recurso(plantilla) ?? throw new MoldeException($"el molde no trae la plantilla Plantillas/{plantilla}.txt");
-
-        using Stream stream = assembly.GetManifestResourceStream(recurso)!;
+        using Stream stream = typeof(Plantillas).Assembly.GetManifestResourceStream(nombre)
+            ?? throw new MoldeException($"el molde no trae {nombre}");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd().ReplaceLineEndings("\n");
     }
+
+    private static string? NombreDe(string plantilla) =>
+        typeof(Plantillas).Assembly.GetManifestResourceNames()
+            .FirstOrDefault(n => string.Equals(n.Replace('\\', '/'), "Plantillas/" + plantilla + ".txt", StringComparison.Ordinal));
+
+    private static string Leer(string plantilla) =>
+        Recurso(NombreDe(plantilla) ?? throw new MoldeException($"el molde no trae la plantilla Plantillas/{plantilla}.txt"));
 }

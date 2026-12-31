@@ -18,7 +18,7 @@ namespace TemplateApp.Features.Auth.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("auth")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -134,6 +134,8 @@ namespace TemplateApp.Features.Auth.Persistence.Migrations
                     b.HasIndex("RoleId");
 
                     b.ToTable("AspNetUserRoles", "auth");
+
+                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "UserId");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
@@ -210,6 +212,8 @@ namespace TemplateApp.Features.Auth.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Sessions", "auth");
+
+                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "UserId");
                 });
 
             modelBuilder.Entity("TemplateApp.Features.Auth.Persistence.AppIdentityUser", b =>
@@ -273,10 +277,15 @@ namespace TemplateApp.Features.Auth.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
+                    b.HasIndex(new[] { "NormalizedEmail" }, "UniqueEmailIndex")
+                        .IsUnique();
+
                     b.ToTable("AspNetUsers", "auth");
+
+                    b.HasAnnotation("TemplateApp:ErasedWithOwner", "Id");
                 });
 
-            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.InboxMessage", b =>
+            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.Inbox.InboxMessage", b =>
                 {
                     b.Property<Guid>("MessageId")
                         .HasColumnType("uuid");
@@ -293,7 +302,7 @@ namespace TemplateApp.Features.Auth.Persistence.Migrations
                     b.ToTable("InboxMessages", "auth");
                 });
 
-            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.OutboxMessage", b =>
+            modelBuilder.Entity("TemplateApp.Infrastructure.Messaging.Outbox.OutboxMessage", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()

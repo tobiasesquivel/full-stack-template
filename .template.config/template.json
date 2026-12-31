@@ -212,6 +212,7 @@
         "backend/Tests/Persistence/PerFeatureContextsTransitionTests.cs",
         "backend/Tests/Persistence/TaskCompletionMigrationTests.cs",
         "backend/Tests/Persistence/RegisteredContextTests.cs",
+        "backend/Features/Auth/RegisterUser/UniqueEmailMigrationTests.cs",
         "backend/Tests/Auditing/AuditTrailTests.cs",
         "backend/Tests/Authorization/FeaturePermissionsTests.cs",
         "backend/Tests/Authorization/PermissionMemoTests.cs",

@@ -17,6 +17,9 @@ internal static class DuneExemptions
     public const string OwnedResourceAccess = "OwnedResourceAccess";
     public const string ConcurrencyToken = "ConcurrencyToken";
     public const string ClosureParticipant = "ClosureParticipant";
+    public const string MigrationTypeChange = "MigrationTypeChange";
+
+    private const int MigrationIdPrefixLength = 15;
 
     public static bool Exempts(INamedTypeSymbol? type, string check) =>
         type is not null
@@ -24,7 +27,8 @@ internal static class DuneExemptions
             check.Equals(exemption.Check, StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(exemption.Reason)
             && exemption.Attribute.ApplicationSyntaxReference is { } written
-            && IsFileType(type, DunePaths.Normalize(written.SyntaxTree.FilePath)));
+            && DunePaths.Normalize(written.SyntaxTree.FilePath) is var path
+            && (IsFileType(type, path) || (check == MigrationTypeChange && IsMigrationFile(type, path))));
 
     public static IEnumerable<(AttributeData Attribute, string? Check, string? Reason)> Read(INamedTypeSymbol type)
     {
@@ -48,6 +52,10 @@ internal static class DuneExemptions
     public static bool IsFileType(INamedTypeSymbol? type, string normalizedPath) =>
         type is { ContainingType: null }
         && type.Name.Equals(System.IO.Path.GetFileNameWithoutExtension(normalizedPath), StringComparison.Ordinal);
+
+    private static bool IsMigrationFile(INamedTypeSymbol type, string normalizedPath) =>
+        type is { ContainingType: null }
+        && type.Name.Equals(WithoutMigrationId(System.IO.Path.GetFileNameWithoutExtension(normalizedPath)), StringComparison.Ordinal);
 
     public static INamedTypeSymbol? TopLevelType(ISymbol? symbol)
     {
@@ -75,6 +83,13 @@ internal static class DuneExemptions
 
         return compilation.GetTypeByMetadataName(ns.Substring(0, index + marker.Length) + "." + feature + "Feature");
     }
+
+    private static string WithoutMigrationId(string fileName) =>
+        fileName.Length > MigrationIdPrefixLength
+        && fileName[MigrationIdPrefixLength - 1] == '_'
+        && fileName.Take(MigrationIdPrefixLength - 1).All(char.IsDigit)
+            ? fileName.Substring(MigrationIdPrefixLength)
+            : fileName;
 
     private static string? EnumMemberName(TypedConstant constant) =>
         constant.Type is INamedTypeSymbol { TypeKind: TypeKind.Enum } type

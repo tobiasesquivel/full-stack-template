@@ -49,7 +49,7 @@ Cada patrón del proyecto es el estándar, aunque la feature sea chica. Cada uno
 `dotnet new fst -n <Nombre> --origen <sha>` copia y renombra. El nombre usa solo letras ASCII, dígitos y puntos, cada segmento empieza con letra y ninguno es una palabra reservada de C# (`Acme.Shop`, no `Acme.event`). Después, en la carpeta nueva:
 
 ```sh
-dotnet run --project tools/Molde -- inicializar
+node tools/molde.mjs inicializar
 ```
 
 `inicializar` corre una sola vez. Primero valida el nombre y, si no cumple, sale sin tocar nada. Después rehace las migraciones de Auth, Users y Platform sin la historia del template (conserva las escritas a mano que crean objetos que EF no modela, como el trigger que protege el historial del cierre de cuenta), corre `codegen write` (sin el código de Wolverine el host no arranca, porque lo carga en modo estático) y hace `git init -b main` y el primer commit con el sha de `fst.json`, con la identidad de git de la máquina.

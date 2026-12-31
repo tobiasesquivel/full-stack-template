@@ -3,7 +3,8 @@ namespace Molde;
 public sealed class Respaldo
 {
     private readonly Proyecto _proyecto;
-    private readonly List<(string Carpeta, string Nombre, string Contexto, byte[]? Snapshot, HashSet<string> Sueltos, HashSet<string> Previas)> _migraciones = [];
+    private readonly List<(string Carpeta, string Nombre, string Contexto, HashSet<string> Sueltos, HashSet<string> Previas)> _migraciones = [];
+    private readonly Dictionary<string, byte[]?> _snapshots = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, byte[]>? _generado;
 
     public Respaldo(Proyecto proyecto)
@@ -15,8 +16,13 @@ public sealed class Respaldo
 
     public void AntesDeMigrar(string carpeta, string nombre, string contexto)
     {
-        string snapshot = Path.Combine(carpeta, $"{contexto}ModelSnapshot.cs");
-        _migraciones.Add((carpeta, nombre, contexto, File.Exists(snapshot) ? File.ReadAllBytes(snapshot) : null, [.. Sueltos(contexto)], [.. Migraciones(carpeta, nombre)]));
+        _migraciones.Add((carpeta, nombre, contexto, [.. Sueltos(contexto)], [.. Migraciones(carpeta, nombre)]));
+    }
+
+    public void AntesDeMoverSnapshot(string carpeta, string contexto)
+    {
+        string snapshot = Snapshot(carpeta, contexto);
+        _snapshots[snapshot] = File.Exists(snapshot) ? File.ReadAllBytes(snapshot) : null;
     }
 
     public void AntesDeRegenerarWolverine()
@@ -41,21 +47,24 @@ public sealed class Respaldo
             }
         }
 
-        foreach ((string carpeta, string nombre, string contexto, byte[]? snapshot, HashSet<string> sueltos, HashSet<string> previas) in Enumerable.Reverse(_migraciones))
+        foreach ((string carpeta, string nombre, string contexto, HashSet<string> sueltos, HashSet<string> previas) in Enumerable.Reverse(_migraciones))
         {
             foreach (string creada in Migraciones(carpeta, nombre).Where(m => !previas.Contains(m)).ToList())
                 Intentar(creada, () => File.Delete(creada));
 
-            string archivo = Path.Combine(carpeta, $"{contexto}ModelSnapshot.cs");
-            Intentar(archivo, () =>
+            string archivo = Snapshot(carpeta, contexto);
+            if (_snapshots.TryGetValue(archivo, out byte[]? snapshot))
             {
-                if (snapshot is null)
-                    File.Delete(archivo);
-                else
-                    File.WriteAllBytes(archivo, snapshot);
-            });
+                Intentar(archivo, () =>
+                {
+                    if (snapshot is not null)
+                        File.WriteAllBytes(archivo, snapshot);
+                    else if (File.Exists(archivo))
+                        File.Delete(archivo);
+                });
+            }
 
-            if (snapshot is null && previas.Count == 0 && Directory.Exists(carpeta) && !Directory.EnumerateFileSystemEntries(carpeta).Any())
+            if (previas.Count == 0 && Directory.Exists(carpeta) && !Directory.EnumerateFileSystemEntries(carpeta).Any())
                 Intentar(carpeta, () => Directory.Delete(carpeta));
 
             foreach (string suelto in Sueltos(contexto).Where(s => !sueltos.Contains(s)).ToList())
@@ -79,6 +88,8 @@ public sealed class Respaldo
 
         return sinVolver;
     }
+
+    private static string Snapshot(string carpeta, string contexto) => Path.Combine(carpeta, $"{contexto}ModelSnapshot.cs");
 
     private static IEnumerable<string> Migraciones(string carpeta, string nombre) =>
         Directory.Exists(carpeta)

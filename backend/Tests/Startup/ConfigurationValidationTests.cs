@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using TemplateApp.Tests.Support;
 using Xunit;
 
 namespace TemplateApp.Tests.Startup;
@@ -70,9 +71,25 @@ public sealed class ConfigurationValidationTests : IDisposable
     }
 
 #endif
+    [Theory]
+    [InlineData("Monolith", "TemplateApp.dll")]
+#if (LABORATORIO)
+    [InlineData("Tasks", "TemplateApp.Tasks.dll")]
+#endif
+    public async Task InProduction_WithTheShippedSettings_AndNoConnectionString_ExitsNamingTheSetting(string host, string assembly)
+    {
+        File.Copy(Path.Combine(RepositoryRoot.Path, "backend", "Hosts", host, "appsettings.json"), Path.Combine(_contentRoot, "appsettings.json"));
+
+        (int exitCode, string output) = await RunApiAsync("ConnectionStrings__DefaultConnection", null, assembly, "Production");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("ConnectionStrings:DefaultConnection is required.", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("NpgsqlException", output, StringComparison.Ordinal);
+    }
+
     public void Dispose() => Directory.Delete(_contentRoot, recursive: true);
 
-    private async Task<(int ExitCode, string Output)> RunApiAsync(string variable, string? value, string assembly = "TemplateApp.dll")
+    private async Task<(int ExitCode, string Output)> RunApiAsync(string variable, string? value, string assembly = "TemplateApp.dll", string environment = "Testing")
     {
         ProcessStartInfo start = new(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -81,7 +98,7 @@ public sealed class ConfigurationValidationTests : IDisposable
             RedirectStandardError = true,
         };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, assembly));
-        start.Environment["ASPNETCORE_ENVIRONMENT"] = "Testing";
+        start.Environment["ASPNETCORE_ENVIRONMENT"] = environment;
         start.Environment["ConnectionStrings__DefaultConnection"] = UnreachableDatabase;
         start.Environment["Session__AbsoluteExpirationDays"] = "7";
         start.Environment["Session__IdleTimeoutMinutes"] = "30";

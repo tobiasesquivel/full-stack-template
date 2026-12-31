@@ -17,7 +17,7 @@ dotnet new fst -n Acme.Shop --origen "$origen" -o "$destino" --debug:custom-hive
 
 cd "$destino"
 GIT_AUTHOR_NAME=fst GIT_AUTHOR_EMAIL=fst@example.invalid GIT_COMMITTER_NAME=fst GIT_COMMITTER_EMAIL=fst@example.invalid \
-  dotnet run --project tools/Molde -- inicializar
+  node tools/molde.mjs inicializar
 
 ignorados="$(git status --ignored --porcelain | sed -n 's/^!! //p' | grep -Ev '(^|/)(bin|obj)/$' || true)"
 if [ -n "$ignorados" ]; then
