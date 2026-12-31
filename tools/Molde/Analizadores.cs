@@ -1,13 +1,20 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Molde;
 
-public static class Analizadores
+public static partial class Analizadores
 {
     private const string PrefijoDeEstilo = "IDE";
 
     private static readonly string[] Niveles = ["none", "note", "warning", "error"];
+
+    public static bool SoloSeQuejanLasReglas(string salida)
+    {
+        MatchCollection errores = Error().Matches(salida);
+        return errores.Count > 0 && errores.All(error => !error.Groups[1].Value.StartsWith("CS", StringComparison.Ordinal) && error.Groups[1].Value != "AD0001");
+    }
 
     public static (string Config, IReadOnlyList<string> Opciones) SoloLosQueDanError(string sarif, IReadOnlySet<string> tratadasComoError, IReadOnlyList<string> opciones)
     {
@@ -60,4 +67,7 @@ public static class Analizadores
 
         return configuracion.TryGetProperty("level", out JsonElement nivel) ? nivel.GetString()! : "warning";
     }
+
+    [GeneratedRegex(@"\berror ([A-Za-z]+\d+):")]
+    private static partial Regex Error();
 }

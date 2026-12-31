@@ -37,6 +37,16 @@ public sealed class AnalizadoresTests
             """{ "runs": [{ "tool": { "driver": { "rules": [] } }, "invocations": [{}] }] }""", new HashSet<string>(), Opciones));
     }
 
+    [Theory]
+    [InlineData("error DUNE0032: 'backend/Hosts/Tasks' declara Tasks y no compila ningún archivo", true)]
+    [InlineData("error DUNE0032: falta Tasks\nerror CS0006: Metadata file 'x.dll' could not be found", false)]
+    [InlineData("error AD0001: Analyzer 'X' threw an exception", false)]
+    [InlineData("Unhandled exception. System.IO.IOException", false)]
+    public void SoloSeQuejanLasReglas_DistingueUnaReglaDeUnaFallaDelCompilador(string salida, bool esperado)
+    {
+        Assert.Equal(esperado, Analizadores.SoloSeQuejanLasReglas(salida));
+    }
+
     private static string Sarif(string cambio) => $$"""
         { "runs": [{
           "tool": { "driver": { "rules": [

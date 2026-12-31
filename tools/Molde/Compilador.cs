@@ -240,7 +240,7 @@ public sealed partial class Compilador
         File.WriteAllText(vacio, string.Empty);
         (int codigo, string salida) = Csc(
             csc, ensamblado.Carpeta, $"@{ensamblado.Opciones}", "-target:library", $"-errorlog:{sarif},version=2.1", vacio);
-        if (codigo != 0)
+        if (codigo != 0 && !Analizadores.SoloSeQuejanLasReglas(salida))
             throw new MoldeException($"el compilador no pudo listar los analizadores de {_proyecto.Relativa(ensamblado.Proyecto)}:\n{salida}");
 
         const string comoError = "/warnaserror+:";
