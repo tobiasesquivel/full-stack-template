@@ -449,6 +449,27 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
 ## Cierres
 
+### Mejoras traídas de un proyecto creado desde el template — 2026-12-31
+- Estado: PR #150, sin mergear.
+- Enseñado: nada todavía; es un traspaso de mejoras, no un paso del plan.
+- Preguntas: ninguna.
+- Qué cambió:
+  - **Molde.** Compila con el compilador directo, con los argumentos que MSBuild informa una vez y quedan en `backend/obj/molde/`. La migración y el código de Wolverine salen de un solo proceso. Se corre con `node tools/molde.mjs`.
+  - **Plataforma.** .NET 10.0.16 y SDK 10.0.405; los Dockerfile compilan sin emular.
+  - **CI.** Acciones fijadas por commit, permisos de solo lectura por defecto y SDK desde `global.json`.
+  - **DUNE0018.** Acepta `MigrationTypeChange` declarado con su motivo.
+  - **Fallas heredadas.** Mail único por índice, login sin un campo responde 400, y producción sin conexión a la base lo dice al arrancar.
+- Decisiones: siete filas del 2026-12-31 en `docs/decisions.tsv`.
+- Revisión independiente (Codex `gpt-6.3-astra`, esfuerzo alto), ronda 1: no aprobó, con 2 altos, 4 medios y 2 bajos. Aplicados 7. Queda en Pendientes el índice `EmailIndex`, que se borra en un release posterior.
+- Evidencia:
+  - Rojo antes de verde: sin los arreglos fallan los 6 casos nuevos de cuentas. El de producción pasaba sin el arreglo porque leía el `appsettings.json` del gateway; corregido, falla en los dos hosts con la configuración vieja.
+  - Molde: `main` y la rama generan las mismas 12 piezas, con diferencia solo en la versión de EF anotada. 9 min 58 s contra 5 min 23 s en total. La primera pieza de la carpeta tarda más que antes (150 s contra 105 s), porque prepara la compilación.
+  - Proyecto generado (antes de la revisión): build, 171/171 tests, `check-codegen` y gates `PASS`. Una pieza que no compila deja la carpeta como estaba.
+  - Molde 159/159 y Dune 482/482.
+  - Molde con dos procesos, en una copia del template: antes fallaba siempre, porque DUNE0032 se quejaba al listar las reglas sobre un archivo vacío. Con el arreglo genera la pieza. Con una biblioteca compartida cambiada que rompe `Tasks`, la caché sin el arreglo daba la pieza por buena (salida 0); con el arreglo frena con el error de `Tasks`.
+  - `check-all` local: `FAIL` en `dotnet-test`, por tiempo y con la PC sin memoria libre; las etapas siguientes quedaron `NOT_RUN`. e2e: `NOT_RUN`.
+  - CI, corrida 1: 16 controles `PASS`; falló el shard 3 porque `PerFeatureContextsTransitionTests` lista las migraciones esperadas y faltaba la nueva. Corregido: 5/5 local.
+
 ### Paso P4 — 2026-12-01
 - Enseñado: modo autónomo: sin explicación previa.
 - Preguntas: ninguna (modo autónomo).
