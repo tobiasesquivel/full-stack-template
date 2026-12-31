@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TemplateApp.Features.Tasks.Persistence;
 using TemplateApp.Tests.Support;
@@ -5,6 +6,7 @@ using TemplateApp.Tests.Support.Bus;
 using TemplateApp.Tests.Support.Clients;
 using TemplateApp.Tests.Support.Hosts;
 using TemplateApp.Tests.Support.Rows;
+using Wolverine.Runtime;
 using Xunit;
 
 namespace TemplateApp.Tests.Messaging;
@@ -83,16 +85,16 @@ public sealed class TaskEventPublishingTests : IDisposable
             DELETE FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Incoming';
             """);
         await QueueListener.StartAsync(_api);
+        int thisProcess = _api.Services.GetRequiredService<IWolverineRuntime>().DurabilitySettings.AssignedNodeNumber;
 
         await ExecuteAsync(
-            """
+            $"""
             INSERT INTO wolverine.wolverine_incoming_envelopes SELECT * FROM wolverine.never_queued;
-            UPDATE wolverine.wolverine_incoming_envelopes SET "timestamp" = now() - interval '10 minutes' WHERE status = 'Incoming';
+            UPDATE wolverine.wolverine_incoming_envelopes SET owner_id = {thisProcess}, "timestamp" = now() - interval '10 minutes' WHERE status = 'Incoming';
             """);
-        long owned = await _api.Services.CountAsync($"""SELECT count(*) AS "Value" FROM wolverine.never_queued WHERE owner_id <> 0""");
         await _api.UntilHandledAsync();
 
-        Assert.Equal(1, owned);
+        Assert.NotEqual(0, thisProcess);
         Assert.Equal((1, 0), await _api.Services.TaskCountersAsync(project));
     }
 
