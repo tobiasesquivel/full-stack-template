@@ -5,7 +5,7 @@ import os from 'node:os';
 import process from 'node:process';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { Unsupported, bakeSets, condition, evaluate, interpolate, jobsToRun, readFileCommands, runWorkflow, sinks } from './run-workflow.mjs';
+import { Unsupported, actionFor, bakeSets, condition, evaluate, interpolate, jobsToRun, readFileCommands, runWorkflow, sinks } from './run-workflow.mjs';
 
 const context = (values = {}, status = 'success') => ({ status, values: { github: { ref: 'refs/heads/main', sha: 'abc' }, env: { A: 'uno' }, ...values } });
 
@@ -57,6 +57,20 @@ describe('run-workflow', () => {
 
   it('lee GITHUB_OUTPUT y GITHUB_ENV, también con heredoc', () => {
     assert.deepEqual(readFileCommands('a=1\nb<<EOF\nx\ny\nEOF\n'), { a: '1', b: 'x\ny' });
+  });
+
+  it('lee de global.json el SDK que pide actions/setup-dotnet, y falla si el ejecutor tiene otro', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'run-workflow-sdk-'));
+    const setup = () => actionFor('actions/setup-dotnet@v4')({ withs: { 'global-json-file': 'global.json' }, root });
+    try {
+      const installed = spawnSync('dotnet', ['--version'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+      writeFileSync(path.join(root, 'global.json'), JSON.stringify({ sdk: { version: installed } }));
+      assert.equal(setup(), `SDK ${installed}`);
+      writeFileSync(path.join(root, 'global.json'), JSON.stringify({ sdk: { version: '1.2.3' } }));
+      assert.throws(setup, /pide el SDK 1\.2\.3/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('ordena los jobs por needs y encuentra los que ningún otro necesita', () => {
