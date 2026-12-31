@@ -2,7 +2,7 @@
 
 La decisión vigente es [ADR-0004](adr/0004-vertical-slices-deep-modules.md): vertical slices dentro de features que funcionan como módulos profundos. Las reglas para escribir código están en [conventions.md](conventions.md).
 
-El mapa visual del sistema, de lo macro a lo micro (contexto, contenedores, mensajería, componentes, código, datos y calidad), está en [diagramas/arquitectura.excalidraw](diagramas/arquitectura.excalidraw), con una vista previa en [diagramas/arquitectura.png](diagramas/arquitectura.png). Se abre en excalidraw.com o, con el MCP `excalidraw` de `.mcp.json`, en Excalidraw+. Muestra solo lo implementado al 2026-11-25.
+El mapa visual del sistema, de lo macro a lo micro (contexto, contenedores, mensajería, componentes, código, datos y calidad), está en [diagramas/arquitectura.excalidraw](diagramas/arquitectura.excalidraw), con una vista previa en [diagramas/arquitectura.png](diagramas/arquitectura.png). Se abre en excalidraw.com o, con el MCP `excalidraw` de `.mcp.json`, en Excalidraw+. Es una foto del 2026-11-25: todavía muestra el gateway, RabbitMQ y Tasks en su propio proceso, que salieron el 2026-12-31. Cómo es hoy lo dice este documento.
 
 ## Forma del backend
 

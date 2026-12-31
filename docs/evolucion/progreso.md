@@ -154,6 +154,7 @@ Tramo autónomo desde el 2026-11-30 (`AGENTS.md`, "Modo autónomo"). Cada ronda 
 
 Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
 
+- El mapa visual (`docs/diagramas/arquitectura.excalidraw` y su PNG) es una foto del 2026-11-25: muestra el gateway, RabbitMQ y `Tasks` en su propio proceso, con un aviso arriba. Falta redibujar contenedores, mensajería, crear tarea y cierre de cuenta. Visto el 2026-12-31. Sin paso asignado.
 - `EmailIndex`, el índice no único que Identity crea sobre `NormalizedEmail`, quedó de más desde que existe `UniqueEmailIndex`: cada alta mantiene los dos. Se borra con una migración `Contract` en el release siguiente al que crea el único. Visto en la revisión del 2026-12-31. Sin paso asignado.
 - `tasks."OwnerHolds"`, `tasks."ReleasedClosures"` y `tasks."InboxMessages"` quedaron sin uso cuando `Tasks` volvió al monolito. La migración `StopMappingOwnerHolds` deja de mapearlas sin borrarlas; una migración `Contract` las borra en el release siguiente. Visto el 2026-12-31. Sin paso asignado.
 - El contrato de la API no tiene una copia versionada que avise cuando cambia. Un proyecto creado desde el template ya lo tiene (documento OpenAPI de `v1` y un test que lo compara). Traerlo toca cada endpoint, las plantillas de Molde y `inicializar`, que tendría que regenerar la copia en cada proyecto nuevo. Sin paso asignado.
