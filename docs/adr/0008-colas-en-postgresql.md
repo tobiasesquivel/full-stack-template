@@ -29,7 +29,7 @@ Los eventos entre features viajaban por RabbitMQ porque una de ellas corría en 
 
 Los mensajes que quedan en el broker no pasan a la base. El orden es:
 
-1. Cortar el tráfico y dejar corriendo la versión vieja hasta que lleguen a cero las colas de RabbitMQ, las filas pendientes de cada `OutboxMessages` y las de `wolverine.wolverine_outgoing_envelopes` (los comandos de las sagas que todavía no salieron). Las colas de mensajes fallidos se revisan a mano.
+1. Cortar el tráfico y dejar corriendo la versión vieja hasta que lleguen a cero las colas de RabbitMQ, las filas pendientes de cada `OutboxMessages` las de `wolverine.wolverine_outgoing_envelopes` (los comandos de las sagas que todavía no salieron) y las de `wolverine.wolverine_incoming_envelopes` con `status` `Incoming` (los mensajes que ya llegaron y nadie procesó: guardan la dirección de RabbitMQ, y la versión nueva no los entrega). Las colas de mensajes fallidos se revisan a mano.
 2. Parar todos los procesos viejos.
 3. Arrancar la versión nueva. Migra la base, vacía las marcas de cierre de Tasks y retoma los cierres de cuenta en curso: los que esperaban a un participante que ya no está configurado y los que esperaban la decisión de Auth.
 4. Borrar el contenedor y el volumen de RabbitMQ.

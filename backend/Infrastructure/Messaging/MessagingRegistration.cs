@@ -29,7 +29,7 @@ public static class MessagingRegistration
         services.AddHostedService<SagaResumptions>();
         services.AddHealthChecks()
             .AddWolverine("messaging", HealthStatus.Degraded, timeout: HealthCheckTimeout)
-            .AddWolverineListeners("messaging-listeners", failureStatus: HealthStatus.Degraded, timeout: HealthCheckTimeout);
+            .AddCheck<QueuesHealthCheck>("messaging-listeners", HealthStatus.Degraded, tags: [], timeout: HealthCheckTimeout);
         return services;
     }
 

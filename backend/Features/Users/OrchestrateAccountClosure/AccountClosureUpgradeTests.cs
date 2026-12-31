@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using TemplateApp.Features.Auth.Persistence;
 using TemplateApp.Features.Users.Persistence;
 using TemplateApp.Tests.Support;
 using TemplateApp.Tests.Support.Bus;
@@ -88,7 +89,7 @@ public sealed class AccountClosureUpgradeTests : IDisposable
         await before.PublishAsync(Guid.NewGuid(), new OwnerDataHeldIntegrationEvent(closure, alice.AuthId, RemoteParticipantProbe.Name, hold.Attempt, DateTimeOffset.UtcNow));
         string? saved = await Eventually.Async(() => AccountClosures.SagaStateAsync(before, closure), state => state == "Deciding", TimeSpan.FromSeconds(30));
         before.Dispose();
-        int lost = await DeleteDecisionCommandsAsync(before.Database);
+        int lost = await LoseAsync(before.Database, "auth.decide-account-closure");
 
         IsolatedApi after = Restart(before);
         await after.DrainAsync();
@@ -96,6 +97,36 @@ public sealed class AccountClosureUpgradeTests : IDisposable
         Assert.Equal(("Deciding", 1), (saved, lost));
         Assert.Equal("Rejected", await AccountClosures.SagaStateAsync(after, closure));
         Assert.Equal("Rejected", await AccountClosures.DecisionAsync(after, closure));
+    }
+
+    [Fact]
+    public async Task AClosureWhoseDecisionReplyWasLost_HearsItAgainAfterARestart()
+    {
+        IsolatedApi before = await IsolatedApi.StartAsync(_server);
+        _apis.Add(before);
+        TestSession bob = await before.SignUpAsync("bob");
+        await bob.CreateTaskAsync("Embalar");
+        await QueueListener.StopAsync(before, QueueListener.Closures);
+        (_, Guid closure) = await AccountClosures.RequestClosureAsync(before, bob, "api/v1/users/me");
+        string? decision = await Eventually.Async(() => AccountClosures.DecisionAsync(before, closure), outcome => outcome is not null, TimeSpan.FromSeconds(30));
+        await Eventually.Async(
+            async () =>
+            {
+                await before.PublishOutboxAsync<AuthDbContext>();
+                return await before.QueuedAsync();
+            },
+            waiting => waiting == 1,
+            TimeSpan.FromSeconds(30));
+        string? saved = await AccountClosures.SagaStateAsync(before, closure);
+        before.Dispose();
+        int lost = await LoseAsync(before.Database, "auth.account-deleted");
+
+        IsolatedApi after = Restart(before);
+        await after.DrainAsync();
+
+        Assert.Equal(("Completed", "Deciding", 1), (decision, saved, lost));
+        Assert.Equal("Completed", await AccountClosures.SagaStateAsync(after, closure));
+        Assert.Empty((await after.Services.OwnedRowsAsync(bob.AuthId)).NonZero);
     }
 
     public void Dispose()
@@ -112,12 +143,13 @@ public sealed class AccountClosureUpgradeTests : IDisposable
         return await AccountClosures.SagaStateAsync(api, closureId);
     }
 
-    private static async Task<int> DeleteDecisionCommandsAsync(string database)
+    private static async Task<int> LoseAsync(string database, string messageType)
     {
         await using NpgsqlConnection connection = await TestDatabases.OpenAsync(database);
         await using NpgsqlCommand delete = new(
-            "DELETE FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Incoming' AND message_type = 'auth.decide-account-closure'",
+            "DELETE FROM wolverine.wolverine_incoming_envelopes WHERE status = 'Incoming' AND message_type = $1",
             connection);
+        delete.Parameters.Add(new NpgsqlParameter { Value = messageType });
         return await delete.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 

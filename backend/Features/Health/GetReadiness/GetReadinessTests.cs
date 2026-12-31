@@ -7,6 +7,8 @@ using Npgsql;
 using TemplateApp.Tests.Support.Faults;
 using TemplateApp.Tests.Support.Hosts;
 using TemplateApp.Tests.Support.Probes;
+using Wolverine.Runtime;
+using Wolverine.Transports;
 using Xunit;
 
 namespace TemplateApp.Features.Health.GetReadiness;
@@ -37,6 +39,21 @@ public sealed class GetReadinessTests : IClassFixture<ApiFixture>
         Assert.Equal(
             new Dictionary<string, string> { ["database"] = "healthy", ["migrations"] = "healthy", ["messaging"] = "healthy", ["messaging-listeners"] = "healthy" },
             Checks(body));
+    }
+
+    [Fact]
+    public async Task Ready_Returns200_WithTheQueuesDegraded_WhenOneIsPaused()
+    {
+        using HttpClient client = _fixture.CreateIsolatedClient(out IServiceProvider services);
+        IListenerCircuit queue = Assert.IsAssignableFrom<IListenerCircuit>(
+            services.GetRequiredService<IWolverineRuntime>().Endpoints.AgentForLocalQueue("auth.account-closures"));
+        await queue.PauseAsync(TimeSpan.FromHours(1));
+
+        using HttpResponseMessage response = await client.GetAsync("/api/v1/health/ready");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("degraded", Checks(body)["messaging-listeners"]);
     }
 
     [Fact]

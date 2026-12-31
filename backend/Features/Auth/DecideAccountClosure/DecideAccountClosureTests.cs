@@ -60,6 +60,21 @@ public sealed class DecideAccountClosureTests : IDisposable
     }
 
     [Fact]
+    public async Task ARepeatedCommand_AnnouncesTheSameDecisionAgain_WithoutDecidingTwice()
+    {
+        IsolatedApi api = await StartAsync();
+        TestSession bob = await api.SignUpAsync("bob");
+        Guid closure = Guid.CreateVersion7();
+
+        await DecideAsync(api, closure, bob.AuthId);
+        await DecideAsync(api, closure, bob.AuthId);
+
+        Assert.Equal("Completed", await AccountClosures.DecisionAsync(api, closure));
+        Assert.Equal(2, await api.Services.CountAsync(
+            $"""SELECT count(*) AS "Value" FROM auth."OutboxMessages" WHERE "Type" = 'auth.account-deleted' AND "Payload"->>'closureId' = {closure.ToString()}"""));
+    }
+
+    [Fact]
     public async Task ATechnicalFailureInTheDecision_IsRetriedByTheBus_AndNeverBecomesARejection()
     {
         FailAfterSaving<AccountClosure> fault = new(EntityState.Added, times: 1, error: () => new NpgsqlException("The connection dropped after saving (test fault)."));

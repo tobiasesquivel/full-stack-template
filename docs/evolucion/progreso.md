@@ -464,6 +464,9 @@ Cosas vistas durante un paso que no le corresponden. Cada una espera su paso.
   - Alto: un mensaje guardado que no llegó a su cola esperaba hasta el próximo arranque. Ahora se recupera a los 5 minutos.
   - Medio: quedaban ids de usuarios en las tablas viejas de Tasks. La migración las vacía.
   - Bajos: se corrigen la guía de extracción y los nombres de auxiliares borrados. La métrica de altas que cuenta antes de confirmar sigue pendiente (paso 24).
+- Ronda 3 (Codex `gpt-6.3-astra`): no aprobó, con 1 alto y 1 medio.
+  - Alto: si se perdía la respuesta de Auth, y no su comando, el cierre seguía trabado. Ahora Auth vuelve a publicar la decisión guardada, y la guía para actualizar pide vaciar también los mensajes recibidos sin procesar.
+  - Medio: el control de salud de las colas daba siempre sano, porque el de Wolverine no mira colas locales. Ahora hay uno propio.
 - Evidencia: el CI del PR #151 (pruebas del backend en cuatro partes, Dune, gates de Node, Compose con smoke y SLOs, y el proyecto que genera el template). `verify-template` local y e2e: `NOT_RUN`, por la memoria de la máquina.
 
 ### Mejoras traídas de un proyecto creado desde el template — 2026-12-31
